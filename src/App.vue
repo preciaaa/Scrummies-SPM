@@ -2,20 +2,47 @@
 import { ref, onMounted } from 'vue'
 import { supabase } from './lib/supabaseClient'
 
-const Users = ref([])
+const users = ref([])
+const loading = ref(true)
+const error = ref(null)
 
 async function getUsers() {
-  const { data } = await supabase.from('users').select()
-  Users.value = data
+  try {
+    console.log('Fetching users...')
+    const { data, error: supabaseError } = await supabase.from('users').select()
+    
+    console.log('Supabase response:', { data, error: supabaseError })
+    
+    if (supabaseError) {
+      console.error('Supabase error:', supabaseError)
+      error.value = supabaseError.message
+      return
+    }
+    
+    users.value = data || []
+    console.log('Users set:', users.value)
+  } catch (err) {
+    console.error('Error fetching users:', err)
+    error.value = err.message
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(() => {
-   getUsers()
+  getUsers()
 })
 </script>
 
 <template>
-  <ul>
-    <li v-for="instrument in instruments" :key="instrument.id">{{ instrument.name }}</li>
-  </ul>
+  <div>
+    <div v-if="loading">Loading users...</div>
+    <div v-else-if="error" style="color: red;">Error: {{ error }}</div>
+    <div v-else-if="users.length === 0">No users found</div>
+    <ul v-else>
+      <li v-for="user in users" :key="user.id">
+        ID: {{ user.id }} - Name: {{ user.firstname }} {{ user.lastname }}
+      </li>
+    </ul>
+  </div>
 </template>
