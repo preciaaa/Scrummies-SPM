@@ -41,7 +41,7 @@ onMounted(() => {
     <div v-else-if="users.length === 0">No users found</div>
     <ul v-else>
       <li v-for="user in users" :key="user.id">
-        ID: {{ user.id }} - Name: {{ user.firstname }} {{ user.lastname }}
+        ID: {{ user.id }} - Name: {{ user.fullname }} - Email: {{ user.email }}
       </li>
     </ul>
   </div>
