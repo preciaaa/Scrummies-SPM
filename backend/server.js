@@ -17,7 +17,7 @@ app.get('/api/health', (req, res) => {
 });
 
 // Use routes
-app.use('/api/users', userRoutes);
+app.use('/api/profiles', userRoutes);
 
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);

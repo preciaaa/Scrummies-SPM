@@ -14,7 +14,9 @@ async function getProfiles() {
         loading.value = true
         
         const response = await apiService.getProfiles()
-        profiles.value = response.data.profile || []
+        profiles.value = response.data.profiles || []
+        console.log('API response:', response)
+        console.log('Profiles.value:', profiles.value)
         
         console.log('profiles fetched:', profiles.value)
     } catch (err) {
@@ -64,53 +66,6 @@ async function deleteProfile(id) {
 onMounted(() => {
     getProfiles()
 })
-
-// import { ref, onMounted } from 'vue'
-// import { supabase } from '@/supabaseClient'
-// import apiService from '@/services/apiService';
-
-// const users = ref([])
-// const loading = ref(true)
-// const error = ref(null)
-
-// async function getUsers() {
-//   try {
-//     console.log('Fetching users...')
-//     const { data, error: supabaseError } = await supabase.from('users').select()
-    
-//     console.log('Supabase response:', { data, error: supabaseError })
-    
-//     if (supabaseError) {
-//       console.error('Supabase error:', supabaseError)
-//       error.value = supabaseError.message
-//       return
-//     }
-    
-//     users.value = data || []
-//     console.log('Users set:', users.value)
-//   } catch (err) {
-//     console.error('Error fetching users:', err)
-//     error.value = err.message
-//   } finally {
-//     loading.value = false
-//   }
-// }
-
-// async function checkBackendHealth() {
-//   try {
-//     const response = await apiService.checkHealth()
-//     backendStatus.value = response.data.message
-//     console.log('Backend status:', backendStatus.value)
-//   } catch (err) {
-//     console.error('Backend connection error:', err)
-//     backendStatus.value = 'Backend unavailable'
-//   }
-// }
-
-// onMounted(() => {
-//   getUsers()
-//   checkBackendHealth()
-// })
 </script>
 
 <template>
