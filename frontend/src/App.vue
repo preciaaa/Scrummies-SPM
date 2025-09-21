@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { supabase } from './lib/supabaseClient'
+import apiService from '@/services/apiService';
 
 const users = ref([])
 const loading = ref(true)
@@ -29,8 +30,20 @@ async function getUsers() {
   }
 }
 
+async function checkBackendHealth() {
+  try {
+    const response = await apiService.checkHealth()
+    backendStatus.value = response.data.message
+    console.log('Backend status:', backendStatus.value)
+  } catch (err) {
+    console.error('Backend connection error:', err)
+    backendStatus.value = 'Backend unavailable'
+  }
+}
+
 onMounted(() => {
   getUsers()
+  checkBackendHealth()
 })
 </script>
 
