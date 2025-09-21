@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  # Production service
+  vue-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production-stage
+    ports:
+      - "8080:8080"
+    container_name: scrummies-spm-prod
+
+  # Development service (optional)
+  # vue-dev:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.dev
+  #   ports:
+  #     - "8081:5173"
+  #   volumes:
+  #     - .:/app
+  #     - /app/node_modules
+  #   container_name: scrummies-spm-dev
+  #   profiles:
+  #     - dev
