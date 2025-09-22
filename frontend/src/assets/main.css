@@ -1,35 +1,134 @@
 @import './base.css';
 
+/* Layout for entire app */
 #app {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   font-weight: normal;
 }
 
-a,
-.green {
+/* Header */
+.app-header {
+  background: var(--color-background);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  padding: 1rem 2rem;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.app-header .container {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.app-header .brand {
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: var(--color-heading);
+}
+
+/* Navigation */
+.nav-links {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.nav-links a {
+  color: var(--color-text);
+  font-weight: 500;
   text-decoration: none;
-  color: hsla(160, 100%, 37%, 1);
-  transition: 0.4s;
-  padding: 3px;
+  transition: color 0.2s ease;
 }
 
-@media (hover: hover) {
-  a:hover {
-    background-color: hsla(160, 100%, 37%, 0.2);
-  }
+.nav-links a:hover,
+.nav-links a.router-link-exact-active {
+  color: var(--vt-c-black);
+  font-weight: 600;
 }
 
-@media (min-width: 1024px) {
-  body {
-    display: flex;
-    place-items: center;
-  }
+/* Main Content */
+.app-main {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 2rem 1rem;
+  background: var(--color-background-soft);
+}
 
-  #app {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 0 2rem;
-  }
+/* Card */
+.card {
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 2rem;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+/* Form Elements */
+form label {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+  display: inline-block;
+  color: var(--color-heading);
+}
+
+form input,
+form select {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: 0.95rem;
+  margin-bottom: 1rem;
+  transition: border-color 0.2s ease;
+}
+
+form input:focus,
+form select:focus {
+  outline: none;
+  border-color: var(--vt-c-black-soft);
+}
+
+/* Button */
+.btn {
+  display: inline-block;
+  width: 100%;
+  padding: 0.75rem;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.btn-dark {
+  background: var(--vt-c-black);
+  color: var(--vt-c-white);
+}
+
+.btn-dark:hover {
+  background: var(--vt-c-black-soft);
+}
+
+/* Messages */
+.text-success {
+  color: green;
+}
+.text-danger {
+  color: red;
+}
+
+/* Password hint */
+form small {
+  font-size: 0.8rem;
+  color: var(--vt-c-text-light-2);
 }
