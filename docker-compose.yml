@@ -1,26 +1,31 @@
 version: '3.8'
 
 services:
-  # Production service
-  vue-app:
+  frontend:
     build:
-      context: .
+      context: ./frontend
       dockerfile: Dockerfile
-      target: production-stage
     ports:
-      - "8080:8080"
-    container_name: scrummies-spm-prod
+      - "5173:5173"
+    environment:
+      - VITE_API_BASE_URL=http://localhost:5000/api
+      # - VITE_SUPABASE_URL=${SUPABASE_URL}
+      # - VITE_SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+    depends_on:
+      - backend
 
-  # Development service (optional)
-  # vue-dev:
-  #   build:
-  #     context: .
-  #     dockerfile: Dockerfile.dev
-  #   ports:
-  #     - "8081:5173"
-  #   volumes:
-  #     - .:/app
-  #     - /app/node_modules
-  #   container_name: scrummies-spm-dev
-  #   profiles:
-  #     - dev
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=development
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      # - CORS_ORIGIN=http://frontend:5173
+
+networks:
+  app-network:
+    driver: bridge

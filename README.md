@@ -23,10 +23,15 @@ Email: spmscrummies@gmail.com
 Password: scrummies@123
 ```
 
-### How to run the docker file
+### Before running the docker file, remember to do the following:
+```sh
+Download and copy the .env file into the root folder, frontend folder and backend folder
+```
+
+### How to run the docker file (run all of these commands in the root directory)
 ```sh
 docker compose build
-If the build command does not work, try the below:
+# If the build command does not work, try the below:
 # Build the production image
 docker build -t scrummies-spm .
 
