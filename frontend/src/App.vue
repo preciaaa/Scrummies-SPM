@@ -75,7 +75,7 @@ onMounted(() => {
     <div v-else-if="profiles.length === 0">No profiles found</div>
     <ul v-else>
       <li v-for="profile in profiles" :key="profile.id">
-        ID: {{ profile.id }} - Name: {{ profile.fullname }} - Email: {{ profile.email }}
+        ID: {{ profile.id }} - Name: {{ profile.fullname }} - Role id: {{ profile.role_id }}
       </li>
     </ul>
   </div>
