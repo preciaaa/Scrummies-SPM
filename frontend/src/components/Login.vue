@@ -1,41 +1,36 @@
 <script setup>
 import { ref } from 'vue'
-// import { signInEmployee } from '../lib/auth'
 import axios from 'axios'
+import { useRouter } from 'vue-router'
 
 const email = ref('')
 const password = ref('')
 const message = ref('')
-const profile = ref(null)
+const router = useRouter()
 
 async function handleSignIn() {
   try {
-    axios.post('http://localhost:5000/api/profiles/auth', {
+    const response = await axios.post('http://localhost:5000/api/profiles/auth', {
       email: email.value,
       password: password.value,
-    }).then((response) => {
-      console.log(response.data);
-      message.value = `Welcome back, ${response.data.profile.fullname}`
-      profile.value = response.data.profile
-      email.value = ''
-      password.value = ''
-    }).catch((error) => {
-      console.error('Error during sign-in:', error);
-      message.value = `❌ ${error.response?.data?.error || error.message}`
-    });
-    // const { user, profile: userProfile } = await signInEmployee({
-    //   email: email.value,
-    //   password: password.value,
-    // })
-    // message.value = `Welcome back, ${userProfile.fullname}`
-    // profile.value = userProfile
-    // email.value = ''
-    // password.value = ''
-  } catch (err) {
-    message.value = `❌ ${err.message}`
+    })
+
+    console.log(response.data)
+    const profile = response.data.profile
+
+    // clear form
+    email.value = ''
+    password.value = ''
+
+    // ✅ redirect to Home page
+    router.push({ name: 'home' })
+  } catch (error) {
+    console.error('Error during sign-in:', error)
+    message.value = `❌ ${error.response?.data?.error || error.message}`
   }
 }
 </script>
+
 
 <template>
   <div class="card">
@@ -47,22 +42,12 @@ async function handleSignIn() {
     <form @submit.prevent="handleSignIn">
       <div>
         <label>Email</label>
-        <input
-          v-model="email"
-          type="email"
-          placeholder="Enter your email"
-          required
-        />
+        <input v-model="email" type="email" placeholder="Enter your email" required />
       </div>
 
       <div>
         <label>Password</label>
-        <input
-          v-model="password"
-          type="password"
-          placeholder="Enter your password"
-          required
-        />
+        <input v-model="password" type="password" placeholder="Enter your password" required />
       </div>
 
       <button type="submit" class="btn btn-dark">Sign In</button>
@@ -88,15 +73,19 @@ async function handleSignIn() {
 .mb-1 {
   margin-bottom: 0.5rem;
 }
+
 .mb-3 {
   margin-bottom: 1rem;
 }
+
 .mt-3 {
   margin-top: 1rem;
 }
+
 .text-muted {
   color: var(--vt-c-text-light-2);
 }
+
 .profile-info {
   padding: 1rem;
   border-radius: 6px;

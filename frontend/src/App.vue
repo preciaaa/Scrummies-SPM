@@ -1,4 +1,4 @@
-<script setup>
+<!-- <script setup>
 // Your Vue component <script setup>
 import { ref, onMounted } from 'vue'
 import apiService from '@/services/apiService'
@@ -68,7 +68,7 @@ async function deleteProfile(id) {
 onMounted(() => {
     getProfiles()
 })
-</script>
+</script> -->
 
 <template>
     <div id="app">
@@ -84,22 +84,11 @@ onMounted(() => {
             </div>
         </header>
 
-        <!-- Main Content
+        <!-- Main Content -->
     <main class="app-main">
       <router-view />
-    </main> -->
+    </main>
 
-        <!-- <div>
-            <div v-if="loading">Loading users...</div>
-            <div v-else-if="error" style="color: red;">Error: {{ error }}</div>
-            <div v-else-if="profiles.length === 0">No profiles found</div>
-            <ul v-else>
-                <li v-for="profile in profiles" :key="profile.id">
-                    ID: {{ profile.id }} - Name: {{ profile.fullname }} - Email: {{ profile.email }}
-                </li>
-            </ul>
-        </div> -->
-        <Login/>
     </div>
 </template>
 

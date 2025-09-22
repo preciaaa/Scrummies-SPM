@@ -1,5 +1,5 @@
 <script setup>
-import HomeView from './components/Home.vue'
+import HomeView from '../components/Home.vue'
 </script>
 
 <template>
