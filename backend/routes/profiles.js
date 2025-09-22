@@ -2,6 +2,22 @@
 const express = require('express');
 const { supabaseClient } = require('../lib/supabaseClient');
 const router = express.Router();
+const auth = require('../lib/auth');
+
+// make auth route for auth function
+router.post('/auth', async (req, res) => {
+    try {
+        const { email, password } = req.body;
+        auth.signInEmployee({ email, password }).then(({ user, profile }) => {
+            res.json({ user, profile });
+        }).catch(err => {
+            res.status(400).json({ error: err.message });
+        });
+
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
 
 // GET /api/profiles
 router.get('/', async (req, res) => {

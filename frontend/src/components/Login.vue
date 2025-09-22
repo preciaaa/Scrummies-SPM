@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
-import { signInEmployee } from '../lib/auth'
+// import { signInEmployee } from '../lib/auth'
+import axios from 'axios'
 
 const email = ref('')
 const password = ref('')
@@ -9,14 +10,27 @@ const profile = ref(null)
 
 async function handleSignIn() {
   try {
-    const { user, profile: userProfile } = await signInEmployee({
+    axios.post('http://localhost:5000/api/profiles/auth', {
       email: email.value,
       password: password.value,
-    })
-    message.value = `Welcome back, ${userProfile.fullname}`
-    profile.value = userProfile
-    email.value = ''
-    password.value = ''
+    }).then((response) => {
+      console.log(response.data);
+      message.value = `Welcome back, ${response.data.profile.fullname}`
+      profile.value = response.data.profile
+      email.value = ''
+      password.value = ''
+    }).catch((error) => {
+      console.error('Error during sign-in:', error);
+      message.value = `❌ ${error.response?.data?.error || error.message}`
+    });
+    // const { user, profile: userProfile } = await signInEmployee({
+    //   email: email.value,
+    //   password: password.value,
+    // })
+    // message.value = `Welcome back, ${userProfile.fullname}`
+    // profile.value = userProfile
+    // email.value = ''
+    // password.value = ''
   } catch (err) {
     message.value = `❌ ${err.message}`
   }

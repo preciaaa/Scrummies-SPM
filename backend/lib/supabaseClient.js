@@ -24,3 +24,4 @@ const supabaseClient = createClient(supabaseUrl, supabaseServiceKey, {
 });
 
 module.exports = { supabaseClient };
+
