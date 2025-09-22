@@ -28,7 +28,7 @@ Password: scrummies@123
 Download and copy the .env file into the root folder, frontend folder and backend folder
 ```
 
-### How to run the docker file
+### How to run the docker file (run all of these commands in the root directory)
 ```sh
 docker compose build
 # If the build command does not work, try the below:
