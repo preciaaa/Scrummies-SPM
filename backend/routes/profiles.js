@@ -19,6 +19,39 @@ router.post('/auth', async (req, res) => {
     }
 });
 
+// GET /api/profiles/roles
+router.get('/roles', async (req, res) => {
+    try {
+        const roles = [
+      { role_id: 1, name: 'Director' },
+      { role_id: 2, name: 'Manager' },
+      { role_id: 3, name: 'Employee' },
+      { role_id: 4, name: 'Intern' }
+    ];
+    res.json(roles);
+    } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch roles' });
+  }
+});
+
+router.get('/departments', (req, res) => {
+  try {
+    // Replace with your actual database query
+    const departments = [
+      { dept_id: 1, name: 'Sales' },
+      { dept_id: 2, name: 'Consultancy' },
+      { dept_id: 3, name: 'HR and Admin' },
+      { dept_id: 4, name: 'Finance' },
+      { dept_id: 5, name: 'IT' },
+      { dept_id: 6, name: 'Engineering Operation' },
+      { dept_id: 7, name: 'System Solutioning' }
+    ];
+    res.json(departments);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch departments' });
+  }
+});
+
 // GET /api/profiles
 router.get('/', async (req, res) => {
     try {
@@ -105,5 +138,7 @@ router.delete('/:id', async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
+
+
 
 module.exports = router;

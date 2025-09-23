@@ -14,13 +14,13 @@ const departments = ref([])
 
 async function loadOptions() {
   try {
-    // fetch roles from backend
-    const { data: rolesData } = await axios.get('http://localhost:5000/api/roles')
+// Change from /api/roles to /api/profiles/roles
+    const { data: rolesData } = await axios.get('http://localhost:5000/api/profiles/roles')
     console.log("Roles fetched:", rolesData)
     roles.value = rolesData || []
 
-    // fetch departments from backend
-    const { data: deptData } = await axios.get('http://localhost:5000/api/departments')
+    // Change from /api/departments to /api/profiles/departments  
+    const { data: deptData } = await axios.get('http://localhost:5000/api/profiles/departments')
     console.log("Departments fetched:", deptData)
     departments.value = deptData || []
   } catch (error) {
