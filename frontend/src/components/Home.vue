@@ -1,8 +1,11 @@
-
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-const fullname = ref(sessionStorage.getItem('fullname') || '')
+import Dashboard from '@/components/Dashboard.vue'
+
+const storedProfile = sessionStorage.getItem('profile')
+console.log(storedProfile)
+const profile = ref(storedProfile ? JSON.parse(storedProfile) : null)
 const router = useRouter()
 
 onMounted(() => {
@@ -14,13 +17,6 @@ onMounted(() => {
 
 <template>
   <div class="home">
-    <h1>Dashboard</h1>
-    <p>Welcome back {{ fullname }}! You are now logged in.</p>
+    <Dashboard v-if="profile" :user="profile" />
   </div>
 </template>
-
-<style scoped>
-.home {
-  padding: 2rem;
-}
-</style>

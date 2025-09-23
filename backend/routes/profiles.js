@@ -139,6 +139,28 @@ router.delete('/:id', async (req, res) => {
     }
 });
 
+// GET /api/profiles/auth/currentUser
+router.get('/auth/currentUser', async (req, res) => {
+  try {
+    // Supabase client can get user from auth header or cookie
+    const { user, error } = await supabaseClient.auth.getUser(req.headers.authorization || '')
+    if (error || !user) return res.status(401).json({ error: 'Unauthorized' })
+
+    // Fetch profile from your table
+    const { data: profile, error: profileError } = await supabaseClient
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single()
+
+    if (profileError) throw profileError
+
+    res.json({ user, profile })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: 'Failed to fetch current user' })
+  }
+})
 
 
 module.exports = router;

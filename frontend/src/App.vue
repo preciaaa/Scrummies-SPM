@@ -18,7 +18,6 @@ function updateLoginState() {
 }
 
 window.addEventListener('storage', updateLoginState)
-
 window.addEventListener('login-success', updateLoginState)
 </script>
 
@@ -28,16 +27,19 @@ window.addEventListener('login-success', updateLoginState)
         <header class="app-header">
             <div class="container">
                 <h1 class="brand">Smart Task Management System</h1>
-                                <nav class="nav-links">
-                                        <router-link to="/">Home</router-link>
-                                        <router-link to="/signup">Sign Up</router-link>
-                                        <template v-if="!isLoggedIn">
-                                            <router-link to="/login">Login</router-link>
-                                        </template>
-                                        <template v-else>
-                                            <a href="#" @click.prevent="handleLogout">Logout</a>
-                                        </template>
-                                </nav>
+                <nav class="nav-links">
+                        <router-link to="/">Home</router-link>
+                        <router-link to="/signup">Sign Up</router-link>
+                        <template v-if="!isLoggedIn">
+                            <router-link to="/login">Login</router-link>
+                        </template>
+                        <template v-else>
+                            <router-link to="/activity"> Activity </router-link>
+                            <router-link to="/employees"> Employees </router-link>
+                            <router-link to="/projects"> Projects </router-link>
+                            <a href="#" @click.prevent="handleLogout">Logout</a>
+                        </template>
+                </nav>
             </div>
         </header>
 

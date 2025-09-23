@@ -7,6 +7,7 @@ const email = ref('')
 const password = ref('')
 const message = ref('')
 const router = useRouter()
+const profile = ref(null) // reactive profile
 
 async function handleSignIn() {
   try {
@@ -16,16 +17,19 @@ async function handleSignIn() {
     })
 
     console.log(response.data)
-    const profile = response.data.profile
+    profile.value = response.data.profile   // ✅ assign to the ref
 
     // clear form
     email.value = ''
     password.value = ''
 
-    // Set session storage and dispatch event for navbar update
+    // Save session
     sessionStorage.setItem('isLoggedIn', 'true')
+    sessionStorage.setItem('profile', JSON.stringify(profile.value)) 
     window.dispatchEvent(new Event('login-success'))
-    message.value = `Welcome back ${profile.fullname}! You are now logged in.`
+    
+    message.value = `Welcome back ${profile.value.fullname}! You are now logged in.`
+
     setTimeout(() => {
       router.push({ name: 'home' })
     }, 1200)
@@ -35,7 +39,6 @@ async function handleSignIn() {
   }
 }
 </script>
-
 
 <template>
   <div class="card">
