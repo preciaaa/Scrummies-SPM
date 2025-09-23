@@ -6,9 +6,11 @@ const router = useRouter()
 const isLoggedIn = ref(sessionStorage.getItem('isLoggedIn') === 'true')
 
 function handleLogout() {
-    sessionStorage.removeItem('isLoggedIn')
-    isLoggedIn.value = false
-    router.push('/login')
+    if (window.confirm('Are you sure you want to log out?')) {
+        sessionStorage.removeItem('isLoggedIn')
+        isLoggedIn.value = false
+        router.push('/login')
+    }
 }
 
 function updateLoginState() {
