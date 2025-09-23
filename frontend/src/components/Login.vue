@@ -22,8 +22,13 @@ async function handleSignIn() {
     email.value = ''
     password.value = ''
 
-    // ✅ redirect to Home page
-    router.push({ name: 'home' })
+    // Set session storage and dispatch event for navbar update
+    sessionStorage.setItem('isLoggedIn', 'true')
+    window.dispatchEvent(new Event('login-success'))
+    message.value = `Welcome back ${profile.fullname}! You are now logged in.`
+    setTimeout(() => {
+      router.push({ name: 'home' })
+    }, 1200)
   } catch (error) {
     console.error('Error during sign-in:', error)
     message.value = `❌ ${error.response?.data?.error || error.message}`

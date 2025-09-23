@@ -1,74 +1,24 @@
-<!-- <script setup>
-// Your Vue component <script setup>
-import { ref, onMounted } from 'vue'
-import apiService from '@/services/apiService'
-import Login from './views/LoginView.vue'
+<script setup>
+import { ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 
-const profiles = ref([])
-const loading = ref(true)
-const error = ref(null)
+const router = useRouter()
+const isLoggedIn = ref(sessionStorage.getItem('isLoggedIn') === 'true')
 
-// Replace your Supabase getprofiles function
-async function getProfiles() {
-    try {
-        console.log('Fetching profiles from backend...')
-        loading.value = true
-
-        const response = await apiService.getProfiles()
-        console.log()
-        profiles.value = response.data.profiles || []
-        // console.log('API response:', response)
-        // console.log('Profiles.value:', profiles)
-
-        console.log('profiles fetched:', profiles.value)
-    } catch (err) {
-        console.error('Error fetching profiles:', err)
-        error.value = err.response?.data?.error || err.message
-    } finally {
-        loading.value = false
-    }
+function handleLogout() {
+    sessionStorage.removeItem('isLoggedIn')
+    isLoggedIn.value = false
+    router.push('/login')
 }
 
-// Add functions for other operations
-async function createProfile(userData) {
-    try {
-        const response = await apiService.createProfile(userData)
-        profiles.value.push(response.data.profile)
-        return response.data.profile
-    } catch (err) {
-        console.error('Error creating user:', err)
-        throw err
-    }
+function updateLoginState() {
+    isLoggedIn.value = sessionStorage.getItem('isLoggedIn') === 'true'
 }
 
-async function updateProfile(id, userData) {
-    try {
-        const response = await apiService.updateProfile(id, userData)
-        const index = profiles.value.findIndex(user => user.id === id)
-        if (index !== -1) {
-            profiles.value[index] = response.data.profile
-        }
-        return response.data.profile
-    } catch (err) {
-        console.error('Error updating user:', err)
-        throw err
-    }
-}
+window.addEventListener('storage', updateLoginState)
 
-async function deleteProfile(id) {
-    try {
-        await apiService.deleteProfile(id)
-        profiles.value = profiles.value.filter(user => user.id !== id)
-    } catch (err) {
-        console.error('Error deleting user:', err)
-        throw err
-    }
-}
-
-onMounted(() => {
-    getProfiles()
-})
-</script> -->
+window.addEventListener('login-success', updateLoginState)
+</script>
 
 <template>
     <div id="app">
@@ -76,11 +26,16 @@ onMounted(() => {
         <header class="app-header">
             <div class="container">
                 <h1 class="brand">Smart Task Management System</h1>
-                <nav class="nav-links">
-                    <router-link to="/">Home</router-link>
-                    <router-link to="/signup">Sign Up</router-link>
-                    <router-link to="/login">Login</router-link>
-                </nav>
+                                <nav class="nav-links">
+                                        <router-link to="/">Home</router-link>
+                                        <router-link to="/signup">Sign Up</router-link>
+                                        <template v-if="!isLoggedIn">
+                                            <router-link to="/login">Login</router-link>
+                                        </template>
+                                        <template v-else>
+                                            <a href="#" @click.prevent="handleLogout">Logout</a>
+                                        </template>
+                                </nav>
             </div>
         </header>
 

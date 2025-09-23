@@ -26,4 +26,16 @@ const router = createRouter({
   ],
 })
 
+// Add navigation guard for protected routes
+router.beforeEach((to, from, next) => {
+  const isLoggedIn = sessionStorage.getItem('isLoggedIn') === 'true'
+  if (to.name === 'home' && !isLoggedIn) {
+    next({ name: 'login' })
+  } else if ((to.name === 'login' || to.name === 'signup') && isLoggedIn) {
+    next({ name: 'home' })
+  } else {
+    next()
+  }
+})
+
 export default router
