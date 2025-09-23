@@ -59,58 +59,150 @@
             </div>
         </div>
 
-        <!-- Tasks List -->
-        <div class="card mb-4">
-          <div class="card-header">
-            <h6 class="mb-0">My Tasks</h6>
-          </div>
-          <div class="card-body">
-            <ul class="nav nav-tabs mb-3">
-              <li class="nav-item">
-                <button class="nav-link" :class="{ active: taskTab === 'active' }" @click="taskTab = 'active'">
-                  Active ({{ activeTasks.length }})
-                </button>
-              </li>
-              <li class="nav-item">
-                <button class="nav-link" :class="{ active: taskTab === 'completed' }" @click="taskTab = 'completed'">
-                  Completed ({{ completedTasks.length }})
-                </button>
-              </li>
-            </ul>
-
-            <!-- Active Tasks -->
-            <div v-if="taskTab === 'active'">
-              <div v-if="activeTasks.length === 0" class="text-center text-muted py-3">
-                No active tasks.
+        <!-- Tasks and Task Creation Row -->
+        <div class="row mb-4">
+          <!-- Add Task Form Card -->
+          <div class="col-lg-4 mb-3">
+            <div class="card h-100">
+              <div class="card-header">
+                <h6 class="mb-0">+ Add New Task</h6>
               </div>
-              <ul class="list-group">
-                <li v-for="task in showAllActive ? activeTasks : activeTasks.slice(0,3)" :key="task.id" class="list-group-item d-flex justify-content-between align-items-center">
-                  <span>{{ task.title }}</span>
-                  <button class="btn btn-sm btn-outline-success" @click="toggleComplete(task)">✔</button>
-                </li>
-              </ul>
-              <div v-if="activeTasks.length > 3" class="text-center mt-2">
-                <button class="btn btn-link btn-sm" @click="showAllActive = !showAllActive">
-                  {{ showAllActive ? 'Show Less' : 'Show More' }}
+              <div class="card-body">
+                <p class="text-muted mb-3">Create a new task for yourself</p>
+                
+                <div class="mb-3">
+                  <label class="form-label">Task Title</label>
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    placeholder="Enter task title..." 
+                    v-model="newTask.title"
+                  />
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">Description</label>
+                  <textarea 
+                    class="form-control" 
+                    rows="3" 
+                    placeholder="Enter task description..." 
+                    v-model="newTask.description"
+                  ></textarea>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">Priority</label>
+                  <select class="form-select" v-model="newTask.priority">
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+
+                <div class="mb-3">
+                  <label class="form-label">Due Date</label>
+                  <input 
+                    type="date" 
+                    class="form-control" 
+                    v-model="newTask.dueDate"
+                  />
+                </div>
+
+                <div class="alert alert-info py-2 mb-3">
+                  <small>
+                    <i class="bi bi-info-circle"></i>
+                    This task will be assigned to you and you'll be added as a collaborator automatically.
+                  </small>
+                </div>
+
+                <button 
+                  class="btn btn-primary w-100" 
+                  @click="addTask"
+                  :disabled="!newTask.title.trim()"
+                >
+                  Add Task
                 </button>
               </div>
             </div>
+          </div>
 
-            <!-- Completed Tasks -->
-            <div v-if="taskTab === 'completed'">
-              <div v-if="completedTasks.length === 0" class="text-center text-muted py-3">
-                No completed tasks.
+          <!-- Tasks List Card -->
+          <div class="col-lg-8 mb-3">
+            <div class="card h-100">
+              <div class="card-header">
+                <h6 class="mb-0">My Tasks</h6>
               </div>
-              <ul class="list-group">
-                <li v-for="task in showAllCompleted ? completedTasks : completedTasks.slice(0,3)" :key="task.id" class="list-group-item d-flex justify-content-between align-items-center">
-                  <span>{{ task.title }}</span>
-                  <button class="btn btn-sm btn-outline-warning" @click="toggleComplete(task)">↺</button>
-                </li>
-              </ul>
-              <div v-if="completedTasks.length > 3" class="text-center mt-2">
-                <button class="btn btn-link btn-sm" @click="showAllCompleted = !showAllCompleted">
-                  {{ showAllCompleted ? 'Show Less' : 'Show More' }}
-                </button>
+              <div class="card-body">
+                <ul class="nav nav-tabs mb-3">
+                  <li class="nav-item">
+                    <button class="nav-link" :class="{ active: taskTab === 'active' }" @click="taskTab = 'active'">
+                      Active ({{ activeTasks.length }})
+                    </button>
+                  </li>
+                  <li class="nav-item">
+                    <button class="nav-link" :class="{ active: taskTab === 'completed' }" @click="taskTab = 'completed'">
+                      Completed ({{ completedTasks.length }})
+                    </button>
+                  </li>
+                </ul>
+
+                <!-- Active Tasks -->
+                <div v-if="taskTab === 'active'">
+                  <div v-if="activeTasks.length === 0" class="text-center text-muted py-3">
+                    No active tasks.
+                  </div>
+                  <ul class="list-group">
+                    <li v-for="task in showAllActive ? activeTasks : activeTasks.slice(0,3)" :key="task.id" class="list-group-item d-flex justify-content-between align-items-center">
+                      <div>
+                        <div>{{ task.title }}</div>
+                        <small v-if="task.description" class="text-muted">{{ task.description }}</small>
+                        <div class="mt-1">
+                          <span class="badge" :class="{
+                            'bg-danger': task.priority === 'high',
+                            'bg-warning': task.priority === 'medium',
+                            'bg-secondary': task.priority === 'low'
+                          }">{{ task.priority }}</span>
+                          <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
+                        </div>
+                      </div>
+                      <button class="btn btn-sm btn-outline-success" @click="toggleComplete(task)">✔</button>
+                    </li>
+                  </ul>
+                  <div v-if="activeTasks.length > 3" class="text-center mt-2">
+                    <button class="btn btn-link btn-sm" @click="showAllActive = !showAllActive">
+                      {{ showAllActive ? 'Show Less' : 'Show More' }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Completed Tasks -->
+                <div v-if="taskTab === 'completed'">
+                  <div v-if="completedTasks.length === 0" class="text-center text-muted py-3">
+                    No completed tasks.
+                  </div>
+                  <ul class="list-group">
+                    <li v-for="task in showAllCompleted ? completedTasks : completedTasks.slice(0,3)" :key="task.id" class="list-group-item d-flex justify-content-between align-items-center">
+                      <div>
+                        <div>{{ task.title }}</div>
+                        <small v-if="task.description" class="text-muted">{{ task.description }}</small>
+                        <div class="mt-1">
+                          <span class="badge" :class="{
+                            'bg-danger': task.priority === 'high',
+                            'bg-warning': task.priority === 'medium',
+                            'bg-secondary': task.priority === 'low'
+                          }">{{ task.priority }}</span>
+                          <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
+                        </div>
+                      </div>
+                      <button class="btn btn-sm btn-outline-warning" @click="toggleComplete(task)">↺</button>
+                    </li>
+                  </ul>
+                  <div v-if="completedTasks.length > 3" class="text-center mt-2">
+                    <button class="btn btn-link btn-sm" @click="showAllCompleted = !showAllCompleted">
+                      {{ showAllCompleted ? 'Show Less' : 'Show More' }}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -169,9 +261,51 @@ const searchQuery = ref('')
 const showAllActive = ref(false)
 const showAllCompleted = ref(false)
 
+// New task form data
+const newTask = ref({
+  title: '',
+  description: '',
+  priority: 'medium',
+  dueDate: ''
+})
+
 onMounted(async () => {
   const token = localStorage.getItem('supabase.auth.token')
   // Fetch employees, tasks, projects (same as before)
+  
+  // Sample data for demonstration
+  tasks.value = [
+    {
+      id: 1,
+      title: 'Complete project documentation',
+      description: 'Write comprehensive documentation for the new project',
+      priority: 'high',
+      dueDate: '2025-09-30',
+      completed: false,
+      assignedTo: props.user.id,
+      auditLog: [{
+        id: 1,
+        userName: props.user.fullname,
+        description: 'created task "Complete project documentation"',
+        timestamp: new Date().toISOString()
+      }]
+    },
+    {
+      id: 2,
+      title: 'Review code changes',
+      description: 'Review pull requests from team members',
+      priority: 'medium',
+      dueDate: '2025-09-25',
+      completed: true,
+      assignedTo: props.user.id,
+      auditLog: [{
+        id: 2,
+        userName: props.user.fullname,
+        description: 'completed task "Review code changes"',
+        timestamp: new Date().toISOString()
+      }]
+    }
+  ]
 })
 
 const filteredTasks = computed(() =>
@@ -186,12 +320,63 @@ const allAuditEntries = computed(() => tasks.value.flatMap(t => t.auditLog || []
 const canAccessCreateEmployee = computed(() => ['manager','admin'].includes(props.user.role))
 const canViewProjects = computed(() => props.user.role !== 'intern')
 
-function toggleComplete(task) { task.completed = !task.completed }
+function toggleComplete(task) { 
+  task.completed = !task.completed 
+  
+  // Add audit log entry
+  const auditEntry = {
+    id: Date.now(),
+    userName: props.user.fullname,
+    description: task.completed ? `completed task "${task.title}"` : `reopened task "${task.title}"`,
+    timestamp: new Date().toISOString()
+  }
+  
+  if (!task.auditLog) task.auditLog = []
+  task.auditLog.push(auditEntry)
+}
+
 function getEmployeeName(id) { return employees.value.find(e => e.id === id)?.fullname || 'Unknown' }
-function formatDate(date) { return new Date(date).toLocaleString() }
+
+function formatDate(date) { 
+  if (!date) return ''
+  return new Date(date).toLocaleDateString() 
+}
+
 function onLogout() { console.log('logout') }
 function onNavigateToEmployeeList() { console.log('navigate to employees') }
 function onNavigateToProjectManagement() { console.log('navigate to projects') }
+
+function addTask() {
+  if (!newTask.value.title.trim()) return
+  
+  const task = {
+    id: Date.now(), // Simple ID generation
+    title: newTask.value.title,
+    description: newTask.value.description,
+    priority: newTask.value.priority,
+    dueDate: newTask.value.dueDate,
+    completed: false,
+    assignedTo: props.user.id,
+    createdBy: props.user.id,
+    createdAt: new Date().toISOString(),
+    auditLog: [{
+      id: Date.now(),
+      userName: props.user.fullname,
+      description: `created task "${newTask.value.title}"`,
+      timestamp: new Date().toISOString()
+    }]
+  }
+  
+  tasks.value.push(task)
+  
+  // Reset form
+  newTask.value = {
+    title: '',
+    description: '',
+    priority: 'medium',
+    dueDate: ''
+  }
+}
 
 const statsCards = computed(() => [
   { title: 'Active Tasks', count: activeTasks.value.length, subtitle: `${highPriorityTasks.value.length} high priority` },
