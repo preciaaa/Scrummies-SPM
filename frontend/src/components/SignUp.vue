@@ -14,7 +14,7 @@ const departments = ref([])
 
 async function loadOptions() {
   try {
-// Change from /api/roles to /api/profiles/roles
+    // Change from /api/roles to /api/profiles/roles
     const { data: rolesData } = await axios.get('http://localhost:5000/api/profiles/roles')
     console.log("Roles fetched:", rolesData)
     roles.value = rolesData || []
@@ -36,20 +36,20 @@ async function handleSignUp() {
       password: password.value,
       role_id: role_id.value,
       department_id: department_id.value,
-    })
+    });
 
-    console.log("Signup response:", response.data)
-    message.value = '✅ Account created!'
+    console.log("Signup response:", response.data);
+    message.value = '✅ Account created!';
 
     // clear form
-    fullname.value = ''
-    email.value = ''
-    password.value = ''
-    role_id.value = ''
-    department_id.value = ''
+    fullname.value = '';
+    email.value = '';
+    password.value = '';
+    role_id.value = '';
+    department_id.value = '';
   } catch (error) {
-    console.error("Error during signup:", error)
-    message.value = `❌ ${error.response?.data?.error || error.message}`
+    console.error("Error during signup:", error);
+    message.value = `❌ ${error.response?.data?.error || error.message}`;
   }
 }
 
@@ -74,19 +74,24 @@ onMounted(loadOptions)
 
       <div>
         <label>Role</label>
-        <select v-model="role_id" required>
+        <select v-model.number="role_id" required>
           <option disabled value="">Select a role</option>
-          <option v-for="r in roles" :key="r.role_id" :value="r.role_id">{{ r.name }}</option>
+          <option v-for="r in roles" :key="r.role_id" :value="r.role_id">
+            {{ r.name }}
+          </option>
         </select>
       </div>
 
       <div>
         <label>Department</label>
-        <select v-model="department_id" required>
+        <select v-model.number="department_id" required>
           <option disabled value="">Select a department</option>
-          <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">{{ d.name }}</option>
+          <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">
+            {{ d.name }}
+          </option>
         </select>
       </div>
+
 
       <div>
         <label>Password</label>
@@ -110,12 +115,15 @@ onMounted(loadOptions)
 .mb-1 {
   margin-bottom: 0.5rem;
 }
+
 .mb-3 {
   margin-bottom: 1rem;
 }
+
 .mt-3 {
   margin-top: 1rem;
 }
+
 .text-muted {
   color: var(--vt-c-text-light-2);
 }

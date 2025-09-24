@@ -19,6 +19,64 @@ router.post('/auth', async (req, res) => {
     }
 });
 
+// POST /api/profiles/signup
+router.post('/signup', async (req, res) => {
+  try {
+    let { email, password, fullname, role_id, department_id } = req.body;
+    console.log("📥 Signup attempt:", { email, fullname, role_id, department_id });
+
+    // Ensure numbers
+    role_id = Number(role_id);
+    department_id = Number(department_id);
+
+    if (!role_id || !department_id) {
+      return res.status(400).json({ error: "Role and Department are required" });
+    }
+
+    // 1. Create user in Supabase Auth
+    const { data, error: authError } = await supabaseClient.auth.signUp({
+      email,
+      password,
+    });
+
+    if (authError) {
+      console.error("❌ Auth signup error:", authError);
+      return res.status(authError.status || 400).json({ error: authError.message });
+    }
+
+    const user = data.user;
+    if (!user) {
+      return res.status(400).json({ error: "Signup failed: no user returned from Supabase" });
+    }
+
+    // 2. Insert/Update into profiles table
+    const { data: profile, error: profileError } = await supabaseClient
+      .from('profiles')
+      .upsert([
+        {
+          id: user.id,
+          fullname,             // ✅ use fullname column
+          role_id,
+          department_id,
+        },
+      ])
+      .select()
+      .single();
+
+    if (profileError) {
+      console.error("❌ Profile insert error:", profileError);
+      return res.status(400).json({ error: profileError.message });
+    }
+
+    console.log("✅ Signup success:", { user, profile });
+    res.status(201).json({ user, profile });
+
+  } catch (err) {
+    console.error("🔥 Unexpected signup error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/profiles/roles
 router.get('/roles', async (req, res) => {
     try {
