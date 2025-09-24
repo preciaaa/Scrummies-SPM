@@ -255,6 +255,46 @@
       </div>
     </main>
 
+    <!-- Task Details Modal (read-only) -->
+    <div v-if="showDetailsModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Task Details</h5>
+            <button type="button" class="btn-close" @click="closeDetails"></button>
+          </div>
+          <div class="modal-body">
+            <div v-if="selectedTask">
+              <h6 class="mb-2">{{ selectedTask.title }}</h6>
+              <p><strong>Description:</strong> {{ selectedTask.description || 'No description provided.' }}</p>
+              <p><strong>Due Date:</strong> {{ formatDate(selectedTask.dueDate) }}</p>
+              <p>
+                <strong>Status:</strong>
+                <span class="badge" :class="{
+                  'bg-danger': !selectedTask.completed && selectedTask.priority === 'high',
+                  'bg-warning text-dark': !selectedTask.completed && selectedTask.priority === 'medium',
+                  'bg-secondary': !selectedTask.completed && selectedTask.priority === 'low',
+                  'bg-success': selectedTask.completed
+                }">{{ selectedTask.completed ? 'Completed' : 'Active' }}</span>
+              </p>
+              <hr>
+              <h6>Status History / Comments</h6>
+              <div v-if="selectedTask.auditLog && selectedTask.auditLog.length">
+                <div v-for="entry in selectedTask.auditLog" :key="entry.id" class="mb-2 p-2 border-bottom">
+                  <strong>{{ entry.userName }}</strong> <span class="text-muted">{{ entry.description }}</span>
+                  <br>
+                  <small class="text-muted">{{ formatDate(entry.timestamp) }}</small>
+                </div>
+              </div>
+              <div v-else class="text-muted">No history available.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" @click="closeDetails">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- Delete Confirmation Modal -->
     <div v-if="showDeleteModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
       <div class="modal-dialog modal-dialog-centered">
@@ -437,7 +477,7 @@ function addTask() {
   }
 }
 
-// === NEW METHODS FOR DELETE AND VIEW DETAILS ===
+// === DELETE DETAILS ===
 
 function viewTaskDetails(taskId) {
   // Navigate to task details page
