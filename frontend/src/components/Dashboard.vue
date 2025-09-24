@@ -476,7 +476,18 @@ function addTask() {
     dueDate: ''
   }
 }
+const showDetailsModal = ref(false)
+const selectedTask = ref(null)
 
+function viewTaskDetails(taskId) {
+  selectedTask.value = tasks.value.find(t => t.id === taskId)
+  showDetailsModal.value = true
+}
+
+function closeDetails() {
+  showDetailsModal.value = false
+  selectedTask.value = null
+}
 // === DELETE DETAILS ===
 
 function viewTaskDetails(taskId) {
