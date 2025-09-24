@@ -490,11 +490,6 @@ function closeDetails() {
 }
 // === DELETE DETAILS ===
 
-function viewTaskDetails(taskId) {
-  // Navigate to task details page
-  window.location.href = `/task/${taskId}`
-}
-
 function confirmDeleteTask(task) {
   taskToDelete.value = task
   showDeleteModal.value = true
