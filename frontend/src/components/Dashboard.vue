@@ -420,7 +420,23 @@ const canAccessCreateEmployee = computed(() => ['manager','admin'].includes(prop
 const canViewProjects = computed(() => props.user.role !== 'intern')
 
 function toggleComplete(task) { 
-  task.completed = !task.completed 
+  const newStatus = task.completed ? 'active' : 'completed'
+  changeTaskStatus(task, newStatus)
+}
+function changeTaskStatus(task, newStatus) {
+  if (task.status !== newStatus) {
+    const auditEntry = {
+      id: Date.now(),
+      userName: props.user.fullname,
+      description: `changed status from "${task.status}" to "${newStatus}"`,
+      timestamp: new Date().toISOString()
+    }
+    if (!task.auditLog) task.auditLog = []
+    task.auditLog.push(auditEntry)
+    task.status = newStatus
+    task.completed = (newStatus === "completed")
+  }
+}  
   
   // Add audit log entry
   const auditEntry = {
