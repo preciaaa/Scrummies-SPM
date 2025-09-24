@@ -142,7 +142,7 @@ onMounted(loadOptions)
 
 <template>
   <div class="auth-form">
-    <h3 mb-3>Create Employee Account</h3>
+    <h3>Create Employee Account</h3>
 
     <form @submit.prevent="handleSignUp">
       <!-- Backend Error -->
@@ -152,19 +152,19 @@ onMounted(loadOptions)
 
       <div class="form-grid">
         <!-- Full Name -->
-        <div class="mb-3">
+        <div>
           <input v-model="fullname" @input="validateFullname(); serverError=''" placeholder="Enter full name" required />
           <div v-if="fullnameError" class="error-msg">{{ fullnameError }}</div>
         </div>
 
         <!-- Email -->
-        <div class="mb-3">
+        <div>
           <input v-model="email" @input="validateEmail(); serverError=''" type="email" placeholder="Enter email" required />
           <div v-if="emailError" class="error-msg">{{ emailError }}</div>
         </div>
 
         <!-- Role -->
-        <div class="mb-3">
+        <div>
           <select v-model.number="role_id" @change="serverError=''" required>
             <option disabled value="">Select a role</option>
             <option v-for="r in roles" :key="r.role_id" :value="r.role_id">{{ r.name }}</option>
@@ -172,7 +172,7 @@ onMounted(loadOptions)
         </div>
 
         <!-- Department -->
-        <div class="mb-3">
+        <div>
           <select v-model.number="department_id" @change="serverError=''" required>
             <option disabled value="">Select a department</option>
             <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">{{ d.name }}</option>
@@ -180,19 +180,20 @@ onMounted(loadOptions)
         </div>
 
         <!-- Password -->
-        <div class="mb-3">
+        <div>
           <input v-model="password" @input="validatePassword(); serverError=''" type="password" placeholder="Create a password" required />
           <div v-if="passwordError" class="error-msg">{{ passwordError }}</div>
         </div>
 
         <!-- Confirm Password -->
-        <div class="mb-3">
+        <div>
           <input v-model="confirmPassword" @input="validateConfirmPassword(); serverError=''" type="password" placeholder="Re-enter password" required />
           <div v-if="confirmPasswordError" class="error-msg">{{ confirmPasswordError }}</div>
         </div>
       </div>
-
-      <button type="submit" class="btn btn-dark w-100">Create Account</button>
+      <div class="d-flex justify-content-center mt-3">
+        <button type="submit" class="btn btn-dark w-25">Create Account</button>
+      </div>
     </form>
 
     <p class="mt-3 text-center">
@@ -223,7 +224,7 @@ onMounted(loadOptions)
 }
 
 .auth-form h3 {
-  margin-bottom: 0.25rem;
+  margin-bottom: 1.25rem;
   font-size: 1.2rem;
 }
 

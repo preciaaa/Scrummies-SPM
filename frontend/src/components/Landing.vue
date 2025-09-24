@@ -10,17 +10,17 @@ const slides = [
   {
     title: 'Gain Insights',
     description: 'Visual dashboards help managers monitor productivity trends.',
-    image: 'https://via.placeholder.com/400x250?text=Insights'
+    image: 'https://cdn.prod.website-files.com/60c76f07dc83db305171350c/6762de083751c3b3ba54df40_Jira%20Timeline_%20A%20Comprehensive%20Guide%20to%20Project%20Timelines.png'
   },
   {
-    title: 'Stay Secure',
-    description: 'Enterprise-level security ensures data protection.',
-    image: 'https://via.placeholder.com/400x250?text=Security'
+    title: 'Boost Team Productivity',
+    description: 'Automated reminders and smart scheduling keep everyone on track, reducing missed deadlines and bottlenecks.',
+    image: 'https://cdn.prod.website-files.com/60c76f07dc83db305171350c/6821ec3901d148693ca9034e_Time%20Tracking%20Best%20Practices%20for%20Efficient%20Team%20Management.png'
   },
   {
     title: 'Collaborate Easily',
     description: 'Manage tasks, roles, and employees with one platform.',
-    image: 'https://via.placeholder.com/400x250?text=Collaboration'
+    image: 'https://cdn.prod.website-files.com/60c76f07dc83db305171350c/67c07cc7aebfc58f5b54592c_Jira%20Project%20Management_%20Tips%20and%20Best%20Practices%20for%20Success.png'
   }
 ]
 
@@ -34,10 +34,13 @@ setInterval(() => {
   <div class="landing-container">
     <!-- LEFT: Carousel -->
     <div class="carousel">
-      <div class="slide" v-for="(slide, index) in slides" :key="index" v-show="currentSlide === index">
-        <img :src="slide.image" :alt="slide.title" />
-        <h2>{{ slide.title }}</h2>
-        <p>{{ slide.description }}</p>
+      <div class="slides-container">
+        <div class="slide" v-for="(slide, index) in slides" :key="index" 
+             :class="{ active: currentSlide === index }">
+          <img :src="slide.image" :alt="slide.title" />
+          <h2>{{ slide.title }}</h2>
+          <p>{{ slide.description }}</p>
+        </div>
       </div>
 
       <!-- indicators -->
@@ -52,14 +55,14 @@ setInterval(() => {
       <h1>Welcome to Smart Task Management</h1>
       <p class="subtitle">Organize, collaborate, and boost productivity.</p>
 
-      <div class="tabs">
+      <!-- <div class="tabs">
         <button :class="{ active: activeTab === 'login' }" @click="activeTab = 'login'">
           Login
         </button>
         <button :class="{ active: activeTab === 'signup' }" @click="activeTab = 'signup'">
           Sign Up
         </button>
-      </div>
+      </div> -->
 
       <div class="form-area">
         <Login v-if="activeTab === 'login'" @switchTab="activeTab = $event" />
@@ -91,17 +94,35 @@ setInterval(() => {
   text-align: center;
   padding: 2rem;
   min-width: 50%;
+  position: relative;
+}
+
+.slides-container {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  min-height: 350px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .slide {
+  position: absolute;
   width: 100%;
-  max-width: 500px;
-  transition: opacity 0.5s ease;
-  min-height: 250px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+
+.slide.active {
+  opacity: 1;
+  visibility: visible;
 }
 
 .slide img {
   max-width: 100%;
+  height: auto;
   margin-bottom: 1rem;
 }
 
