@@ -1,24 +1,41 @@
 <script setup>
 import { ref } from 'vue'
-import { signInEmployee } from '../lib/auth'
+import axios from 'axios'
+import { useRouter } from 'vue-router'
 
 const email = ref('')
 const password = ref('')
 const message = ref('')
-const profile = ref(null)
+const router = useRouter()
+const profile = ref(null) // reactive profile
 
 async function handleSignIn() {
   try {
-    const { user, profile: userProfile } = await signInEmployee({
+    const response = await axios.post('http://localhost:5000/api/profiles/auth', {
       email: email.value,
       password: password.value,
     })
-    message.value = `Welcome back, ${userProfile.fullname}`
-    profile.value = userProfile
+
+    console.log(response.data)
+    profile.value = response.data.profile   // ✅ assign to the ref
+
+    // clear form
     email.value = ''
     password.value = ''
-  } catch (err) {
-    message.value = `❌ ${err.message}`
+
+    // Save session
+    sessionStorage.setItem('isLoggedIn', 'true')
+    sessionStorage.setItem('profile', JSON.stringify(profile.value)) 
+    window.dispatchEvent(new Event('login-success'))
+    
+    message.value = `Welcome back ${profile.value.fullname}! You are now logged in.`
+
+    setTimeout(() => {
+      router.push({ name: 'home' })
+    }, 1200)
+  } catch (error) {
+    console.error('Error during sign-in:', error)
+    message.value = `❌ ${error.response?.data?.error || error.message}`
   }
 }
 </script>
@@ -33,22 +50,12 @@ async function handleSignIn() {
     <form @submit.prevent="handleSignIn">
       <div>
         <label>Email</label>
-        <input
-          v-model="email"
-          type="email"
-          placeholder="Enter your email"
-          required
-        />
+        <input v-model="email" type="email" placeholder="Enter your email" required />
       </div>
 
       <div>
         <label>Password</label>
-        <input
-          v-model="password"
-          type="password"
-          placeholder="Enter your password"
-          required
-        />
+        <input v-model="password" type="password" placeholder="Enter your password" required />
       </div>
 
       <button type="submit" class="btn btn-dark">Sign In</button>
@@ -74,15 +81,19 @@ async function handleSignIn() {
 .mb-1 {
   margin-bottom: 0.5rem;
 }
+
 .mb-3 {
   margin-bottom: 1rem;
 }
+
 .mt-3 {
   margin-top: 1rem;
 }
+
 .text-muted {
   color: var(--vt-c-text-light-2);
 }
+
 .profile-info {
   padding: 1rem;
   border-radius: 6px;

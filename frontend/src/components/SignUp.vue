@@ -1,7 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { supabase } from '../lib/supabaseClient'
-import { signUpEmployee } from '../lib/auth'
+import axios from 'axios'
 
 const fullname = ref('')
 const email = ref('')
@@ -14,32 +13,43 @@ const roles = ref([])
 const departments = ref([])
 
 async function loadOptions() {
-  const { data: rolesData, error: roleError } = await supabase.from('role').select()
-  console.log("Roles fetched:", rolesData, roleError)
-  roles.value = rolesData || []
+  try {
+// Change from /api/roles to /api/profiles/roles
+    const { data: rolesData } = await axios.get('http://localhost:5000/api/profiles/roles')
+    console.log("Roles fetched:", rolesData)
+    roles.value = rolesData || []
 
-  const { data: deptData, error: deptError } = await supabase.from('department').select()
-  console.log("Departments fetched:", deptData, deptError)
-  departments.value = deptData || []
+    // Change from /api/departments to /api/profiles/departments  
+    const { data: deptData } = await axios.get('http://localhost:5000/api/profiles/departments')
+    console.log("Departments fetched:", deptData)
+    departments.value = deptData || []
+  } catch (error) {
+    console.error("Error loading options:", error)
+  }
 }
 
 async function handleSignUp() {
   try {
-    await signUpEmployee({
+    const response = await axios.post('http://localhost:5000/api/profiles/signup', {
       fullname: fullname.value,
       email: email.value,
       password: password.value,
       role_id: role_id.value,
       department_id: department_id.value,
     })
+
+    console.log("Signup response:", response.data)
     message.value = '✅ Account created!'
+
+    // clear form
     fullname.value = ''
     email.value = ''
     password.value = ''
     role_id.value = ''
     department_id.value = ''
-  } catch (err) {
-    message.value = `❌ ${err.message}`
+  } catch (error) {
+    console.error("Error during signup:", error)
+    message.value = `❌ ${error.response?.data?.error || error.message}`
   }
 }
 
