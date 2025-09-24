@@ -152,20 +152,32 @@
                     No active tasks.
                   </div>
                   <ul class="list-group">
-                    <li v-for="task in showAllActive ? activeTasks : activeTasks.slice(0,3)" :key="task.id" class="list-group-item d-flex justify-content-between align-items-center">
-                      <div>
-                        <div>{{ task.title }}</div>
-                        <small v-if="task.description" class="text-muted">{{ task.description }}</small>
-                        <div class="mt-1">
-                          <span class="badge" :class="{
-                            'bg-danger': task.priority === 'high',
-                            'bg-warning': task.priority === 'medium',
-                            'bg-secondary': task.priority === 'low'
-                          }">{{ task.priority }}</span>
-                          <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
+                    <li v-for="task in showAllActive ? activeTasks : activeTasks.slice(0,3)" :key="task.id" class="list-group-item">
+                      <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1" style="cursor: pointer;" @click="viewTaskDetails(task.id)">
+                          <div class="fw-bold text-primary">{{ task.title }}</div>
+                          <small v-if="task.description" class="text-muted d-block">{{ task.description }}</small>
+                          <div class="mt-1">
+                            <span class="badge" :class="{
+                              'bg-danger': task.priority === 'high',
+                              'bg-warning text-dark': task.priority === 'medium',
+                              'bg-secondary': task.priority === 'low'
+                            }">{{ task.priority }}</span>
+                            <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
+                          </div>
+                        </div>
+                        <div class="d-flex gap-1 ms-2">
+                          <button class="btn btn-sm btn-outline-primary" @click="viewTaskDetails(task.id)" title="View Details">
+                            👁️
+                          </button>
+                          <button class="btn btn-sm btn-outline-success" @click="toggleComplete(task)" title="Mark Complete">
+                            ✔
+                          </button>
+                          <button class="btn btn-sm btn-outline-danger" @click="confirmDeleteTask(task)" title="Delete Task">
+                            🗑️
+                          </button>
                         </div>
                       </div>
-                      <button class="btn btn-sm btn-outline-success" @click="toggleComplete(task)">✔</button>
                     </li>
                   </ul>
                   <div v-if="activeTasks.length > 3" class="text-center mt-2">
@@ -181,20 +193,32 @@
                     No completed tasks.
                   </div>
                   <ul class="list-group">
-                    <li v-for="task in showAllCompleted ? completedTasks : completedTasks.slice(0,3)" :key="task.id" class="list-group-item d-flex justify-content-between align-items-center">
-                      <div>
-                        <div>{{ task.title }}</div>
-                        <small v-if="task.description" class="text-muted">{{ task.description }}</small>
-                        <div class="mt-1">
-                          <span class="badge" :class="{
-                            'bg-danger': task.priority === 'high',
-                            'bg-warning': task.priority === 'medium',
-                            'bg-secondary': task.priority === 'low'
-                          }">{{ task.priority }}</span>
-                          <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
+                    <li v-for="task in showAllCompleted ? completedTasks : completedTasks.slice(0,3)" :key="task.id" class="list-group-item">
+                      <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1" style="cursor: pointer;" @click="viewTaskDetails(task.id)">
+                          <div class="fw-bold text-primary text-decoration-line-through">{{ task.title }}</div>
+                          <small v-if="task.description" class="text-muted d-block">{{ task.description }}</small>
+                          <div class="mt-1">
+                            <span class="badge" :class="{
+                              'bg-danger': task.priority === 'high',
+                              'bg-warning text-dark': task.priority === 'medium',
+                              'bg-secondary': task.priority === 'low'
+                            }">{{ task.priority }}</span>
+                            <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
+                          </div>
+                        </div>
+                        <div class="d-flex gap-1 ms-2">
+                          <button class="btn btn-sm btn-outline-primary" @click="viewTaskDetails(task.id)" title="View Details">
+                            👁️
+                          </button>
+                          <button class="btn btn-sm btn-outline-warning" @click="toggleComplete(task)" title="Reopen Task">
+                            ↺
+                          </button>
+                          <button class="btn btn-sm btn-outline-danger" @click="confirmDeleteTask(task)" title="Delete Task">
+                            🗑️
+                          </button>
                         </div>
                       </div>
-                      <button class="btn btn-sm btn-outline-warning" @click="toggleComplete(task)">↺</button>
                     </li>
                   </ul>
                   <div v-if="completedTasks.length > 3" class="text-center mt-2">
@@ -224,6 +248,30 @@
         </div>
       </div>
     </main>
+
+    <!-- Delete Confirmation Modal -->
+    <div v-if="showDeleteModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title text-danger">Delete Task</h5>
+            <button type="button" class="btn-close" @click="cancelDelete"></button>
+          </div>
+          <div class="modal-body">
+            <p>Are you sure you want to delete the task <strong>"{{ taskToDelete?.title }}"</strong>?</p>
+            <div class="alert alert-warning">
+              <strong>Warning:</strong> This action cannot be undone. The task will be permanently deleted.
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" @click="cancelDelete">Cancel</button>
+            <button type="button" class="btn btn-danger" @click="deleteTask" :disabled="isDeleting">
+              {{ isDeleting ? 'Deleting...' : 'Delete Task' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Logout Modal -->
     <div class="modal fade" id="logoutModal" tabindex="-1" aria-hidden="true">
@@ -260,6 +308,11 @@ const taskTab = ref<'active' | 'completed'>('active')
 const searchQuery = ref('')
 const showAllActive = ref(false)
 const showAllCompleted = ref(false)
+
+// Delete modal state
+const showDeleteModal = ref(false)
+const taskToDelete = ref(null)
+const isDeleting = ref(false)
 
 // New task form data
 const newTask = ref({
@@ -378,9 +431,77 @@ function addTask() {
   }
 }
 
+// NEW METHODS FOR DELETE AND VIEW DETAILS
+
+function viewTaskDetails(taskId) {
+  // Navigate to task details page
+  // If using Vue Router (which you should have):
+  // this.$router.push(`/task/${taskId}`)
+  
+  // For now, let's use window.location (less elegant but will work):
+  window.location.href = `/task/${taskId}`
+}
+
+function confirmDeleteTask(task) {
+  taskToDelete.value = task
+  showDeleteModal.value = true
+}
+
+function cancelDelete() {
+  showDeleteModal.value = false
+  taskToDelete.value = null
+  isDeleting.value = false
+}
+
+async function deleteTask() {
+  if (!taskToDelete.value) return
+  
+  isDeleting.value = true
+  
+  try {
+    // Remove from local array
+    const index = tasks.value.findIndex(t => t.id === taskToDelete.value.id)
+    if (index > -1) {
+      tasks.value.splice(index, 1)
+    }
+    
+    // If you want to delete from database too, add Supabase call here:
+    // await supabase.from('tasks').delete().eq('id', taskToDelete.value.id)
+    
+    // Add audit entry for deletion
+    const auditEntry = {
+      id: Date.now(),
+      userName: props.user.fullname,
+      description: `deleted task "${taskToDelete.value.title}"`,
+      timestamp: new Date().toISOString()
+    }
+    
+    // You might want to store this in a separate audit log table
+    console.log('Task deleted:', auditEntry)
+    
+    showDeleteModal.value = false
+    taskToDelete.value = null
+    
+  } catch (error) {
+    console.error('Error deleting task:', error)
+    alert('Failed to delete task. Please try again.')
+  } finally {
+    isDeleting.value = false
+  }
+}
+
 const statsCards = computed(() => [
   { title: 'Active Tasks', count: activeTasks.value.length, subtitle: `${highPriorityTasks.value.length} high priority` },
   { title: 'Completed', count: completedTasks.value.length },
   { title: 'High Priority', count: highPriorityTasks.value.length },
 ])
 </script>
+
+<style scoped>
+.text-primary {
+  cursor: pointer;
+}
+.text-primary:hover {
+  text-decoration: underline;
+}
+</style>
