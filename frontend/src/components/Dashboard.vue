@@ -368,10 +368,11 @@ const newTask = ref({
   dueDate: ''
 })
 
+// Task details modal state
+const showDetailsModal = ref(false)
+const selectedTask = ref(null)
+
 onMounted(async () => {
-  const token = localStorage.getItem('supabase.auth.token')
-  // Fetch employees, tasks, projects (same as before)
-  
   // Sample data for demonstration
   tasks.value = [
     {
@@ -381,6 +382,7 @@ onMounted(async () => {
       priority: 'high',
       dueDate: '2025-09-30',
       completed: false,
+      status: 'active', // <-- status field added
       assignedTo: props.user.id,
       auditLog: [{
         id: 1,
@@ -396,6 +398,7 @@ onMounted(async () => {
       priority: 'medium',
       dueDate: '2025-09-25',
       completed: true,
+      status: 'completed', // <-- status field added
       assignedTo: props.user.id,
       auditLog: [{
         id: 2,
@@ -410,8 +413,8 @@ onMounted(async () => {
 const filteredTasks = computed(() =>
   tasks.value.filter(t => !searchQuery.value || t.title.toLowerCase().includes(searchQuery.value.toLowerCase()))
 )
-const activeTasks = computed(() => filteredTasks.value.filter(t => !t.completed))
-const completedTasks = computed(() => filteredTasks.value.filter(t => t.completed))
+const activeTasks = computed(() => filteredTasks.value.filter(t => t.status !== 'completed'))
+const completedTasks = computed(() => filteredTasks.value.filter(t => t.status === 'completed'))
 const highPriorityTasks = computed(() => activeTasks.value.filter(t => t.priority === 'high'))
 const userProjects = computed(() => projects.value.filter(p => p.owner === props.user.id || p.teamMembers?.includes(props.user.id)))
 const allAuditEntries = computed(() => tasks.value.flatMap(t => t.auditLog || []).slice(-20))
@@ -419,10 +422,7 @@ const allAuditEntries = computed(() => tasks.value.flatMap(t => t.auditLog || []
 const canAccessCreateEmployee = computed(() => ['manager','admin'].includes(props.user.role))
 const canViewProjects = computed(() => props.user.role !== 'intern')
 
-function toggleComplete(task) { 
-  const newStatus = task.completed ? 'active' : 'completed'
-  changeTaskStatus(task, newStatus)
-}
+// Universal status change function
 function changeTaskStatus(task, newStatus) {
   if (task.status !== newStatus) {
     const auditEntry = {
@@ -436,18 +436,12 @@ function changeTaskStatus(task, newStatus) {
     task.status = newStatus
     task.completed = (newStatus === "completed")
   }
-}  
-  
-  // Add audit log entry
-  const auditEntry = {
-    id: Date.now(),
-    userName: props.user.fullname,
-    description: task.completed ? `completed task "${task.title}"` : `reopened task "${task.title}"`,
-    timestamp: new Date().toISOString()
-  }
-  
-  if (!task.auditLog) task.auditLog = []
-  task.auditLog.push(auditEntry)
+}
+
+// Toggle completion status via status change
+function toggleComplete(task) { 
+  const newStatus = task.status === 'completed' ? 'active' : 'completed'
+  changeTaskStatus(task, newStatus)
 }
 
 function getEmployeeName(id) { return employees.value.find(e => e.id === id)?.fullname || 'Unknown' }
@@ -461,16 +455,18 @@ function onLogout() { console.log('logout') }
 function onNavigateToEmployeeList() { console.log('navigate to employees') }
 function onNavigateToProjectManagement() { console.log('navigate to projects') }
 
+// Add task with initial status and audit log
 function addTask() {
   if (!newTask.value.title.trim()) return
   
   const task = {
-    id: Date.now(), // Simple ID generation
+    id: Date.now(),
     title: newTask.value.title,
     description: newTask.value.description,
     priority: newTask.value.priority,
     dueDate: newTask.value.dueDate,
     completed: false,
+    status: 'active', // <-- set status
     assignedTo: props.user.id,
     createdBy: props.user.id,
     createdAt: new Date().toISOString(),
@@ -492,20 +488,18 @@ function addTask() {
     dueDate: ''
   }
 }
-const showDetailsModal = ref(false)
-const selectedTask = ref(null)
 
+// Task details modal logic
 function viewTaskDetails(taskId) {
   selectedTask.value = tasks.value.find(t => t.id === taskId)
   showDetailsModal.value = true
 }
-
 function closeDetails() {
   showDetailsModal.value = false
   selectedTask.value = null
 }
-// === DELETE DETAILS ===
 
+// Delete logic
 function confirmDeleteTask(task) {
   taskToDelete.value = task
   showDeleteModal.value = true
@@ -537,6 +531,7 @@ async function deleteTask() {
       timestamp: new Date().toISOString()
     }
     
+    // Optionally, push this to a global audit log
     console.log('Task deleted:', auditEntry)
     
     showDeleteModal.value = false
