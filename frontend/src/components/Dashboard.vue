@@ -154,7 +154,8 @@
                   <ul class="list-group">
                     <li v-for="task in showAllActive ? activeTasks : activeTasks.slice(0,3)" :key="task.id" class="list-group-item">
                       <div class="d-flex justify-content-between align-items-start">
-                        <div class="flex-grow-1" style="cursor: pointer;" @click="viewTaskDetails(task.id)">
+                        <!-- Clickable task content -->
+                        <div class="flex-grow-1 task-content" @click="viewTaskDetails(task.id)">
                           <div class="fw-bold text-primary">{{ task.title }}</div>
                           <small v-if="task.description" class="text-muted d-block">{{ task.description }}</small>
                           <div class="mt-1">
@@ -166,6 +167,8 @@
                             <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
                           </div>
                         </div>
+                        
+                        <!-- Action buttons -->
                         <div class="d-flex gap-1 ms-2">
                           <button class="btn btn-sm btn-outline-primary" @click="viewTaskDetails(task.id)" title="View Details">
                             👁️
@@ -195,7 +198,8 @@
                   <ul class="list-group">
                     <li v-for="task in showAllCompleted ? completedTasks : completedTasks.slice(0,3)" :key="task.id" class="list-group-item">
                       <div class="d-flex justify-content-between align-items-start">
-                        <div class="flex-grow-1" style="cursor: pointer;" @click="viewTaskDetails(task.id)">
+                        <!-- Clickable task content -->
+                        <div class="flex-grow-1 task-content" @click="viewTaskDetails(task.id)">
                           <div class="fw-bold text-primary text-decoration-line-through">{{ task.title }}</div>
                           <small v-if="task.description" class="text-muted d-block">{{ task.description }}</small>
                           <div class="mt-1">
@@ -207,6 +211,8 @@
                             <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
                           </div>
                         </div>
+                        
+                        <!-- Action buttons -->
                         <div class="d-flex gap-1 ms-2">
                           <button class="btn btn-sm btn-outline-primary" @click="viewTaskDetails(task.id)" title="View Details">
                             👁️
@@ -296,12 +302,8 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { supabase } from '../supabase' // Make sure this import matches your project
 
 const props = defineProps({ user: { type: Object, required: true } })
-
-const router = useRouter()
 
 const employees = ref([])
 const tasks = ref([])
@@ -327,8 +329,10 @@ const newTask = ref({
 })
 
 onMounted(async () => {
-  // Fetch employees, tasks, projects from Supabase here (not shown)
-  // For now, sample data for demonstration:
+  const token = localStorage.getItem('supabase.auth.token')
+  // Fetch employees, tasks, projects (same as before)
+  
+  // Sample data for demonstration
   tasks.value = [
     {
       id: 1,
@@ -377,6 +381,7 @@ const canViewProjects = computed(() => props.user.role !== 'intern')
 
 function toggleComplete(task) { 
   task.completed = !task.completed 
+  
   // Add audit log entry
   const auditEntry = {
     id: Date.now(),
@@ -384,6 +389,7 @@ function toggleComplete(task) {
     description: task.completed ? `completed task "${task.title}"` : `reopened task "${task.title}"`,
     timestamp: new Date().toISOString()
   }
+  
   if (!task.auditLog) task.auditLog = []
   task.auditLog.push(auditEntry)
 }
@@ -401,6 +407,7 @@ function onNavigateToProjectManagement() { console.log('navigate to projects') }
 
 function addTask() {
   if (!newTask.value.title.trim()) return
+  
   const task = {
     id: Date.now(), // Simple ID generation
     title: newTask.value.title,
@@ -418,7 +425,9 @@ function addTask() {
       timestamp: new Date().toISOString()
     }]
   }
+  
   tasks.value.push(task)
+  
   // Reset form
   newTask.value = {
     title: '',
@@ -428,10 +437,11 @@ function addTask() {
   }
 }
 
-// --- NEW METHODS FOR DELETE AND VIEW DETAILS ---
+// === NEW METHODS FOR DELETE AND VIEW DETAILS ===
 
-function viewTaskDetails(taskId: number) {
-  router.push({ name: 'taskdetails', params: { id: taskId } })
+function viewTaskDetails(taskId) {
+  // Navigate to task details page
+  window.location.href = `/task/${taskId}`
 }
 
 function confirmDeleteTask(task) {
@@ -447,22 +457,29 @@ function cancelDelete() {
 
 async function deleteTask() {
   if (!taskToDelete.value) return
+  
   isDeleting.value = true
+  
   try {
-    // Remove from Supabase
-    await supabase.from('task').delete().eq('id', taskToDelete.value.id)
     // Remove from local array
-    tasks.value = tasks.value.filter(t => t.id !== taskToDelete.value.id)
-    // Optionally log audit entry (not persisted)
+    const index = tasks.value.findIndex(t => t.id === taskToDelete.value.id)
+    if (index > -1) {
+      tasks.value.splice(index, 1)
+    }
+    
+    // Add audit entry for deletion
     const auditEntry = {
       id: Date.now(),
       userName: props.user.fullname,
       description: `deleted task "${taskToDelete.value.title}"`,
       timestamp: new Date().toISOString()
     }
+    
     console.log('Task deleted:', auditEntry)
+    
     showDeleteModal.value = false
     taskToDelete.value = null
+    
   } catch (error) {
     console.error('Error deleting task:', error)
     alert('Failed to delete task. Please try again.')
@@ -477,3 +494,13 @@ const statsCards = computed(() => [
   { title: 'High Priority', count: highPriorityTasks.value.length },
 ])
 </script>
+
+<style scoped>
+.task-content {
+  cursor: pointer;
+}
+
+.task-content:hover .text-primary {
+  text-decoration: underline;
+}
+</style>
