@@ -24,29 +24,23 @@ window.addEventListener('login-success', updateLoginState)
 <template>
     <div id="app">
         <!-- Header -->
-        <header class="app-header">
+        <header v-if="isLoggedIn" class="app-header">
             <div class="container">
                 <h1 class="brand">Smart Task Management System</h1>
                 <nav class="nav-links">
-                    <router-link to="/">Home</router-link>
-                    <router-link to="/signup">Sign Up</router-link>
-                    <template v-if="!isLoggedIn">
-                        <router-link to="/login">Login</router-link>
-                    </template>
-                    <template v-else>
-                        <router-link to="/activity"> Activity </router-link>
-                        <router-link to="/employees"> Employees </router-link>
-                        <router-link to="/projects"> Projects </router-link>
-                        <a href="#" @click.prevent="handleLogout">Logout</a>
-                    </template>
+                    <router-link to="/home">Home</router-link>
+                    <router-link to="/activity"> Activity </router-link>
+                    <router-link to="/employees"> Employees </router-link>
+                    <router-link to="/projects"> Projects </router-link>
+                    <a href="#" @click.prevent="handleLogout">Logout</a>
                 </nav>
             </div>
         </header>
 
         <!-- Main Content -->
-    <main class="app-main">
-      <router-view />
-    </main>
+        <main class="app-main">
+            <router-view />
+        </main>
 
     </div>
 </template>

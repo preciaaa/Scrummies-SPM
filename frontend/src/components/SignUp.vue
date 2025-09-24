@@ -1,6 +1,9 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import axios from 'axios'
+
+const router = useRouter()
 
 const fullname = ref('')
 const email = ref('')
@@ -11,17 +14,15 @@ const message = ref('')
 
 const roles = ref([])
 const departments = ref([])
+const showPopup = ref(false)
+const loading = ref(false)
 
 async function loadOptions() {
   try {
-    // Change from /api/roles to /api/profiles/roles
     const { data: rolesData } = await axios.get('http://localhost:5000/api/profiles/roles')
-    console.log("Roles fetched:", rolesData)
     roles.value = rolesData || []
 
-    // Change from /api/departments to /api/profiles/departments  
     const { data: deptData } = await axios.get('http://localhost:5000/api/profiles/departments')
-    console.log("Departments fetched:", deptData)
     departments.value = deptData || []
   } catch (error) {
     console.error("Error loading options:", error)
@@ -39,17 +40,32 @@ async function handleSignUp() {
     });
 
     console.log("Signup response:", response.data);
-    message.value = '✅ Account created!';
+    message.value = '✅ Account created!'
+
+    // After success
+    sessionStorage.setItem('isLoggedIn', 'true')
+    sessionStorage.setItem('profile', JSON.stringify(response.data.profile))
 
     // clear form
-    fullname.value = '';
-    email.value = '';
-    password.value = '';
-    role_id.value = '';
-    department_id.value = '';
+    fullname.value = ''
+    email.value = ''
+    password.value = ''
+    role_id.value = ''
+    department_id.value = ''
+
+    // Show popup with spinner
+    showPopup.value = true
+    loading.value = true
+
+    // Redirect after 2s
+    setTimeout(() => {
+      loading.value = false
+      router.push('/home')
+    }, 2000)
+
   } catch (error) {
-    console.error("Error during signup:", error);
-    message.value = `❌ ${error.response?.data?.error || error.message}`;
+    console.error("Error during signup:", error)
+    message.value = `❌ ${error.response?.data?.error || error.message}`
   }
 }
 
@@ -92,7 +108,6 @@ onMounted(loadOptions)
         </select>
       </div>
 
-
       <div>
         <label>Password</label>
         <input v-model="password" type="password" placeholder="Create a password" required />
@@ -105,9 +120,20 @@ onMounted(loadOptions)
       <button type="submit" class="btn btn-dark">Create Account</button>
     </form>
 
-    <p class="mt-3 text-center" :class="message.startsWith('✅') ? 'text-success' : 'text-danger'">
-      {{ message }}
+    <!-- Login link -->
+    <p class="mt-3 text-center">
+      Already have an account?
+      <router-link to="/login">Log in</router-link>
     </p>
+
+    <!-- Popup modal -->
+    <div v-if="showPopup" class="popup-overlay">
+      <div class="popup">
+        <p>{{ message }}</p>
+        <div v-if="loading" class="spinner"></div>
+        <small>Signing you in...</small>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -126,5 +152,47 @@ onMounted(loadOptions)
 
 .text-muted {
   color: var(--vt-c-text-light-2);
+}
+
+/* Popup styles */
+.popup-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.popup {
+  background: white;
+  padding: 2rem;
+  border-radius: 12px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+/* Simple CSS spinner */
+.spinner {
+  margin: 1rem auto;
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #000;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
 }
 </style>
