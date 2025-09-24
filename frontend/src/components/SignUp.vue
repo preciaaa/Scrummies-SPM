@@ -5,13 +5,24 @@ import axios from 'axios'
 
 const router = useRouter()
 
+// form fields
 const fullname = ref('')
 const email = ref('')
 const password = ref('')
+const confirmPassword = ref('')
 const role_id = ref('')
 const department_id = ref('')
-const message = ref('')
 
+// validation messages
+const emailError = ref('')
+const passwordError = ref('')
+const confirmPasswordError = ref('')
+const fullnameError = ref('')
+
+// backend error
+const serverError = ref('')
+
+const message = ref('')
 const roles = ref([])
 const departments = ref([])
 const showPopup = ref(false)
@@ -29,7 +40,65 @@ async function loadOptions() {
   }
 }
 
+// --------------------
+// Dynamic Validation
+// --------------------
+function validateEmail() {
+  if (!email.value.includes('@')) {
+    emailError.value = 'Email must contain @'
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)) {
+    emailError.value = 'Email format is invalid'
+  } else {
+    emailError.value = ''
+  }
+}
+
+function validatePassword() {
+  const value = password.value
+  if (value.length < 8) {
+    passwordError.value = 'Password must be at least 8 characters'
+  } else if (!/[A-Z]/.test(value)) {
+    passwordError.value = 'Must contain at least 1 uppercase letter'
+  } else if (!/[0-9]/.test(value)) {
+    passwordError.value = 'Must contain at least 1 number'
+  } else if (!/[!@#$%^&*]/.test(value)) {
+    passwordError.value = 'Must contain at least 1 symbol (!@#$%^&*)'
+  } else {
+    passwordError.value = ''
+  }
+  validateConfirmPassword()
+}
+
+function validateConfirmPassword() {
+  if (confirmPassword.value !== password.value) {
+    confirmPasswordError.value = 'Passwords do not match'
+  } else {
+    confirmPasswordError.value = ''
+  }
+}
+
+function validateFullname() {
+  if (fullname.value.trim().length < 2) {
+    fullnameError.value = 'Full name must be at least 2 characters'
+  } else {
+    fullnameError.value = ''
+  }
+}
+
 async function handleSignUp() {
+  // reset server error
+  serverError.value = ''
+
+  // validate before submit
+  validateEmail()
+  validatePassword()
+  validateConfirmPassword()
+  validateFullname()
+
+  if (emailError.value || passwordError.value || confirmPasswordError.value || fullnameError.value) {
+    return // stop if errors
+  }
+
   try {
     const response = await axios.post('http://localhost:5000/api/profiles/signup', {
       fullname: fullname.value,
@@ -37,12 +106,12 @@ async function handleSignUp() {
       password: password.value,
       role_id: role_id.value,
       department_id: department_id.value,
-    });
+    })
 
-    console.log("Signup response:", response.data);
+    console.log("Signup response:", response.data)
     message.value = '✅ Account created!'
 
-    // After success
+    // Save session
     sessionStorage.setItem('isLoggedIn', 'true')
     sessionStorage.setItem('profile', JSON.stringify(response.data.profile))
 
@@ -50,6 +119,7 @@ async function handleSignUp() {
     fullname.value = ''
     email.value = ''
     password.value = ''
+    confirmPassword.value = ''
     role_id.value = ''
     department_id.value = ''
 
@@ -57,15 +127,13 @@ async function handleSignUp() {
     showPopup.value = true
     loading.value = true
 
-    // Redirect after 2s
     setTimeout(() => {
       loading.value = false
       router.push('/home')
     }, 2000)
-
   } catch (error) {
     console.error("Error during signup:", error)
-    message.value = `❌ ${error.response?.data?.error || error.message}`
+    serverError.value = error.response?.data?.error || "Signup failed. Please try again."
   }
 }
 
@@ -73,57 +141,63 @@ onMounted(loadOptions)
 </script>
 
 <template>
-  <div class="card">
-    <h3 class="mb-1">Create Employee Account</h3>
-    <p class="text-muted mb-3">Add a new employee to the system</p>
+  <div class="auth-form">
+    <h3 mb-3>Create Employee Account</h3>
 
     <form @submit.prevent="handleSignUp">
-      <div>
-        <label>Full Name</label>
-        <input v-model="fullname" type="text" placeholder="Enter full name" required />
+      <!-- Backend Error -->
+      <div v-if="serverError" class="server-error">
+        {{ serverError }}
       </div>
 
-      <div>
-        <label>Email</label>
-        <input v-model="email" type="email" placeholder="Enter email address" required />
+      <div class="form-grid">
+        <!-- Full Name -->
+        <div class="mb-3">
+          <input v-model="fullname" @input="validateFullname(); serverError=''" placeholder="Enter full name" required />
+          <div v-if="fullnameError" class="error-msg">{{ fullnameError }}</div>
+        </div>
+
+        <!-- Email -->
+        <div class="mb-3">
+          <input v-model="email" @input="validateEmail(); serverError=''" type="email" placeholder="Enter email" required />
+          <div v-if="emailError" class="error-msg">{{ emailError }}</div>
+        </div>
+
+        <!-- Role -->
+        <div class="mb-3">
+          <select v-model.number="role_id" @change="serverError=''" required>
+            <option disabled value="">Select a role</option>
+            <option v-for="r in roles" :key="r.role_id" :value="r.role_id">{{ r.name }}</option>
+          </select>
+        </div>
+
+        <!-- Department -->
+        <div class="mb-3">
+          <select v-model.number="department_id" @change="serverError=''" required>
+            <option disabled value="">Select a department</option>
+            <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">{{ d.name }}</option>
+          </select>
+        </div>
+
+        <!-- Password -->
+        <div class="mb-3">
+          <input v-model="password" @input="validatePassword(); serverError=''" type="password" placeholder="Create a password" required />
+          <div v-if="passwordError" class="error-msg">{{ passwordError }}</div>
+        </div>
+
+        <!-- Confirm Password -->
+        <div class="mb-3">
+          <input v-model="confirmPassword" @input="validateConfirmPassword(); serverError=''" type="password" placeholder="Re-enter password" required />
+          <div v-if="confirmPasswordError" class="error-msg">{{ confirmPasswordError }}</div>
+        </div>
       </div>
 
-      <div>
-        <label>Role</label>
-        <select v-model.number="role_id" required>
-          <option disabled value="">Select a role</option>
-          <option v-for="r in roles" :key="r.role_id" :value="r.role_id">
-            {{ r.name }}
-          </option>
-        </select>
-      </div>
-
-      <div>
-        <label>Department</label>
-        <select v-model.number="department_id" required>
-          <option disabled value="">Select a department</option>
-          <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">
-            {{ d.name }}
-          </option>
-        </select>
-      </div>
-
-      <div>
-        <label>Password</label>
-        <input v-model="password" type="password" placeholder="Create a password" required />
-        <small>
-          Password must be exactly 8 characters with 1 symbol, letters, and numbers. <br />
-          No consecutive identical characters.
-        </small>
-      </div>
-
-      <button type="submit" class="btn btn-dark">Create Account</button>
+      <button type="submit" class="btn btn-dark w-100">Create Account</button>
     </form>
 
-    <!-- Login link -->
     <p class="mt-3 text-center">
       Already have an account?
-      <router-link to="/login">Log in</router-link>
+      <a href="#" @click.prevent="$emit('switchTab', 'login')">Log in</a>
     </p>
 
     <!-- Popup modal -->
@@ -138,44 +212,88 @@ onMounted(loadOptions)
 </template>
 
 <style scoped>
-.mb-1 {
-  margin-bottom: 0.5rem;
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 1rem 1.25rem;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
 }
 
-.mb-3 {
-  margin-bottom: 1rem;
+.auth-form h3 {
+  margin-bottom: 0.25rem;
+  font-size: 1.2rem;
 }
 
-.mt-3 {
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+input,
+select {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  outline: none;
+  background: #fff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  font-size: 0.9rem;
+}
+
+input:focus,
+select:focus {
+  border-color: #000;
+  box-shadow: 0 0 0 2px rgba(0,0,0,0.1);
+}
+
+button {
   margin-top: 1rem;
+  padding: 0.7rem;
+  font-size: 0.95rem;
 }
 
-.text-muted {
-  color: var(--vt-c-text-light-2);
+.error-msg {
+  font-size: 0.75rem;
+  color: red;
+  margin-top: 0.25rem;
 }
 
-/* Popup styles */
+.server-error {
+  background: #ffe6e6;
+  color: #d00;
+  padding: 0.6rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  border: 1px solid #f5c2c2;
+}
+
+/* ✅ Popup overlay + spinner */
 .popup-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.6);
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(0,0,0,0.5);
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 9999;
 }
 
 .popup {
-  background: white;
+  background: #fff;
   padding: 2rem;
-  border-radius: 12px;
+  border-radius: 8px;
   text-align: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  width: 280px;
 }
 
-/* Simple CSS spinner */
 .spinner {
   margin: 1rem auto;
   border: 4px solid #f3f3f3;
@@ -187,12 +305,7 @@ onMounted(loadOptions)
 }
 
 @keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-
-  100% {
-    transform: rotate(360deg);
-  }
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 </style>
