@@ -1,136 +1,203 @@
-<!-- <script setup>
-// Your Vue component <script setup>
-import { ref, onMounted } from 'vue'
-import apiService from '@/services/apiService'
-import Login from './views/LoginView.vue'
+<script setup>
+import { ref } from 'vue'
+import Login from './Login.vue'
+import SignUp from './SignUp.vue'
 
-const profiles = ref([])
-const loading = ref(true)
-const error = ref(null)
+const activeTab = ref('login')
+const currentSlide = ref(0)
 
-// Replace your Supabase getprofiles function
-async function getProfiles() {
-    try {
-        console.log('Fetching profiles from backend...')
-        loading.value = true
+const slides = [
+  {
+    title: 'Gain Insights',
+    description: 'Visual dashboards help managers monitor productivity trends.',
+    image: 'https://cdn.prod.website-files.com/60c76f07dc83db305171350c/6762de083751c3b3ba54df40_Jira%20Timeline_%20A%20Comprehensive%20Guide%20to%20Project%20Timelines.png'
+  },
+  {
+    title: 'Boost Team Productivity',
+    description: 'Automated reminders and smart scheduling keep everyone on track, reducing missed deadlines and bottlenecks.',
+    image: 'https://cdn.prod.website-files.com/60c76f07dc83db305171350c/6821ec3901d148693ca9034e_Time%20Tracking%20Best%20Practices%20for%20Efficient%20Team%20Management.png'
+  },
+  {
+    title: 'Collaborate Easily',
+    description: 'Manage tasks, roles, and employees with one platform.',
+    image: 'https://cdn.prod.website-files.com/60c76f07dc83db305171350c/67c07cc7aebfc58f5b54592c_Jira%20Project%20Management_%20Tips%20and%20Best%20Practices%20for%20Success.png'
+  }
+]
 
-        const response = await apiService.getProfiles()
-        console.log()
-        profiles.value = response.data.profiles || []
-        // console.log('API response:', response)
-        // console.log('Profiles.value:', profiles)
-
-        console.log('profiles fetched:', profiles.value)
-    } catch (err) {
-        console.error('Error fetching profiles:', err)
-        error.value = err.response?.data?.error || err.message
-    } finally {
-        loading.value = false
-    }
-}
-
-// Add functions for other operations
-async function createProfile(userData) {
-    try {
-        const response = await apiService.createProfile(userData)
-        profiles.value.push(response.data.profile)
-        return response.data.profile
-    } catch (err) {
-        console.error('Error creating user:', err)
-        throw err
-    }
-}
-
-async function updateProfile(id, userData) {
-    try {
-        const response = await apiService.updateProfile(id, userData)
-        const index = profiles.value.findIndex(user => user.id === id)
-        if (index !== -1) {
-            profiles.value[index] = response.data.profile
-        }
-        return response.data.profile
-    } catch (err) {
-        console.error('Error updating user:', err)
-        throw err
-    }
-}
-
-async function deleteProfile(id) {
-    try {
-        await apiService.deleteProfile(id)
-        profiles.value = profiles.value.filter(user => user.id !== id)
-    } catch (err) {
-        console.error('Error deleting user:', err)
-        throw err
-    }
-}
-
-onMounted(() => {
-    getProfiles()
-})
-</script> -->
+// auto-slide every 5s
+setInterval(() => {
+  currentSlide.value = (currentSlide.value + 1) % slides.length
+}, 5000)
+</script>
 
 <template>
-  <div class="landing">
-    <h1>Welcome to Smart Task Management</h1>
-    <p class="tagline">Manage your tasks, roles, and employees with ease.</p>
+  <div class="landing-container">
+    <!-- LEFT: Carousel -->
+    <div class="carousel">
+      <div class="slides-container">
+        <div class="slide" v-for="(slide, index) in slides" :key="index" 
+             :class="{ active: currentSlide === index }">
+          <img :src="slide.image" :alt="slide.title" />
+          <h2>{{ slide.title }}</h2>
+          <p>{{ slide.description }}</p>
+        </div>
+      </div>
 
-    <div class="actions">
-      <router-link class="btn btn-dark" to="/login">Login</router-link>
-      <router-link class="btn btn-light" to="/signup">Sign Up</router-link>
+      <!-- indicators -->
+      <div class="indicators">
+        <span v-for="(slide, index) in slides" :key="index" :class="{ active: currentSlide === index }"
+          @click="currentSlide = index"></span>
+      </div>
+    </div>
+
+    <!-- RIGHT: Login/Signup -->
+    <div class="auth-container">
+      <h1>Welcome to Smart Task Management</h1>
+      <p class="subtitle">Organize, collaborate, and boost productivity.</p>
+
+      <!-- <div class="tabs">
+        <button :class="{ active: activeTab === 'login' }" @click="activeTab = 'login'">
+          Login
+        </button>
+        <button :class="{ active: activeTab === 'signup' }" @click="activeTab = 'signup'">
+          Sign Up
+        </button>
+      </div> -->
+
+      <div class="form-area">
+        <Login v-if="activeTab === 'login'" @switchTab="activeTab = $event" />
+        <SignUp v-else @switchTab="activeTab = $event" />
+      </div>
+
     </div>
   </div>
 </template>
 
 <style scoped>
-.landing {
+/* Fullscreen container */
+.landing-container {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  background: #f9f9fb;
+  overflow: hidden;
+}
+
+/* Left side: carousel */
+.carousel {
+  flex: 1;
+  background: #fff;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  min-height: 70vh;
   padding: 2rem;
+  min-width: 50%;
+  position: relative;
 }
 
-h1 {
-  font-size: 2rem;
-  margin-bottom: 0.5rem;
-}
-
-.tagline {
-  color: #555;
-  margin-bottom: 2rem;
-}
-
-.actions {
+.slides-container {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  min-height: 350px;
   display: flex;
-  gap: 1rem;
+  align-items: center;
+  justify-content: center;
 }
 
-.btn {
-  padding: 0.75rem 1.5rem;
-  border-radius: 6px;
-  text-decoration: none;
-  font-weight: 600;
-  transition: all 0.2s ease;
+.slide {
+  position: absolute;
+  width: 100%;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.5s ease, visibility 0.5s ease;
 }
 
-.btn-dark {
+.slide.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.slide img {
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 1rem;
+}
+
+.indicators {
+  margin-top: 1rem;
+}
+
+.indicators span {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: #bbb;
+  cursor: pointer;
+}
+
+.indicators span.active {
+  background: #000;
+}
+
+/* Right side: login/signup */
+.auth-container {
+  flex: 1;
+  background: #f5f5f5;
+  padding: 2rem 2.5rem;
+  /* smaller padding */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+/* Compact heading section */
+.auth-container h1 {
+  font-size: 1.5rem;
+  /* smaller font */
+  margin-bottom: 0.15rem;
+  /* tighter spacing */
+}
+
+.auth-container .subtitle {
+  color: #666;
+  font-size: 0.9rem;
+  margin-bottom: 1rem;
+  /* less gap */
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  margin-bottom: 0.75rem;
+  /* reduce spacing */
+}
+
+.tabs button {
+  flex: 1;
+  padding: 0.5rem;
+  /* slimmer buttons */
+  font-weight: bold;
+  border: none;
+  cursor: pointer;
+  background: #eaeaea;
+  font-size: 0.9rem;
+}
+
+.tabs button.active {
   background: #000;
   color: #fff;
 }
 
-.btn-dark:hover {
-  background: #333;
-}
-
-.btn-light {
-  background: #eee;
-  color: #222;
-}
-
-.btn-light:hover {
-  background: #ddd;
+/* Form area */
+.form-area {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 </style>

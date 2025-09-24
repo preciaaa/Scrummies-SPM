@@ -9,7 +9,7 @@ function handleLogout() {
     if (window.confirm('Are you sure you want to log out?')) {
         sessionStorage.removeItem('isLoggedIn')
         isLoggedIn.value = false
-        router.push('/login')
+        router.push('/')
     }
 }
 
