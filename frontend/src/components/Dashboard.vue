@@ -139,7 +139,21 @@
               </div>
             </div>
           </div>
-
+          <div v-if="showTeamTasks">
+           <!-- view team tasks -->
+            <h6>Team Tasks</h6>
+            <ul class="list-group mb-4">
+              <li v-for="task in teamTasks" :key="task.id" class="list-group-item">
+                <strong>{{ task.title }}</strong>
+                <span class="badge ms-2" :class="{
+                  'bg-success': task.status === 'completed',
+                  'bg-warning': task.status === 'active'
+                }">{{ task.status }}</span>
+                <span class="ms-2">Due: {{ formatDate(task.dueDate) }}</span>
+              </li>
+            </ul>
+            <div v-if="teamTasks.length === 0" class="text-muted">No team tasks found.</div>
+          </div>
           <!-- Tasks List Card -->
           <div class="col-lg-8 mb-3">
             <div class="card h-100">
@@ -393,6 +407,19 @@ const newTask = ref({
   assignedTo: ''
 })
 
+// view team member tasks 
+const teamTasks = ref([])
+const showTeamTasks = computed(() => ['manager', 'director'].includes(props.user.role))
+
+// Fetch team tasks if manager or director
+onMounted(async () => {
+  if (showTeamTasks.value) {
+    // Replace with your backend endpoint and department logic
+    const response = await axios.get(`/api/tasks/team?department=${props.user.department}`)
+    teamTasks.value = response.data.tasks.sort((a, b) => a.title.localeCompare(b.title))
+  }
+})
+  
 // Task details modal state
 const showDetailsModal = ref(false)
 const selectedTask = ref(null)
