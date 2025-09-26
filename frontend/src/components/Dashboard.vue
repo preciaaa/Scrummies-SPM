@@ -46,6 +46,39 @@
           <input type="text" class="form-control" placeholder="Search tasks..." v-model="searchQuery" />
         </div>
 
+        
+      <!-- Team Tasks -->
+      <div v-if="showTeamTasks" class="mb-4">
+        <h6 class="mb-2">Team Tasks</h6>
+        <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
+      
+        <!-- Scrollable container -->
+        <div class="team-tasks-scroll">
+          <div 
+            v-for="task in teamTasks" 
+            :key="task.id" 
+            class="card mb-3 shadow-sm w-100"
+          >
+            <div class="card-body d-flex justify-content-between align-items-start flex-wrap">
+              <div>
+                <strong>{{ task.title }}</strong>
+                <br>
+                <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
+              </div>
+              <div class="text-end">
+                <span class="badge mt-2" :class="{
+                  'bg-success': task.status === 'completed',
+                  'bg-warning text-dark': task.status === 'active',
+                  'bg-secondary': task.status === 'pending'
+                }">{{ task.status }}</span>
+                <br>
+                <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
         <!-- Stats -->
         <div class="row mb-4">
             <div class="col-md-4 mb-3 d-flex" v-for="card in statsCards" :key="card.title">
@@ -393,6 +426,38 @@ const newTask = ref({
   assignedTo: ''
 })
 
+// Simulated logged-in user
+const user = ref({
+  fullname: "Sarah Williams",
+  role: "director",
+  department: "IT"
+})
+
+// Team tasks state
+const teamTasks = ref([])
+
+// Show Team Tasks only for managers/directors in their own department
+const showTeamTasks = computed(() => {
+  const allowedRoles = ['manager', 'director']
+  return allowedRoles.includes(user.value.role) && ['IT', 'Sales'].includes(user.value.department)
+})
+
+// Load department-specific tasks if user is authorized
+onMounted(() => {
+  const allTeamTasks = [
+    { id: 1, title: "Prepare IT Report", status: "active", dueDate: "2025-10-01", department: "IT", assignedToName: "Jane Smith" },
+    { id: 2, title: "Fix Server Issue", status: "completed", dueDate: "2025-09-28", department: "IT", assignedToName: "John Doe" },
+    { id: 3, title: "Update Antivirus", status: "active", dueDate: "2025-09-29", department: "IT", assignedToName: "Sarah Williams" },
+    { id: 4, title: "Sales Strategy Review", status: "active", dueDate: "2025-10-05", department: "Sales", assignedToName: "Mike Chen" }
+  ]
+
+  if (showTeamTasks.value) {
+    teamTasks.value = allTeamTasks
+      .filter(task => task.department === user.value.department)
+      .sort((a, b) => a.title.localeCompare(b.title))
+  }
+})
+  
 // Task details modal state
 const showDetailsModal = ref(false)
 const selectedTask = ref(null)
@@ -435,9 +500,9 @@ onMounted(async () => {
   ]
 
   await fetchUserProject()
-
   await fetchCollaborators()
 
+  loadTeamTasks();
 })
 
 // Add this function to fetch project ID
@@ -626,4 +691,15 @@ const statsCards = computed(() => [
 .task-content:hover .text-primary {
   text-decoration: underline;
 }
+.team-tasks-scroll {
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 8px;
+  display: block;
+}
+
+.team-tasks-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
 </style>
