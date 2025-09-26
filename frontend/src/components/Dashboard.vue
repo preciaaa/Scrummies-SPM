@@ -165,6 +165,7 @@
                         'bg-secondary': task.status === 'pending'
                       }">{{ task.status }}</span>
                       <br>
+                      
                     </div>
                   </div>
                 </li>
@@ -442,11 +443,6 @@ onMounted(() => {
     { id: 3, title: "Update Antivirus", status: "active", dueDate: "2025-09-29" }
   ].sort((a, b) => a.title.localeCompare(b.title));
 });
-// Helper for formatting dates
-function formatDate(date) {
-  if (!date) return "";
-  return new Date(date).toLocaleDateString();
-}
   
 // Task details modal state
 const showDetailsModal = ref(false)
