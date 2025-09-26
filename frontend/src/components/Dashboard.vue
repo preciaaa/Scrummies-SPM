@@ -46,6 +46,39 @@
           <input type="text" class="form-control" placeholder="Search tasks..." v-model="searchQuery" />
         </div>
 
+        
+      <!-- Team Tasks -->
+      <div v-if="showTeamTasks" class="mb-4">
+        <h6 class="mb-2">Team Tasks</h6>
+        <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
+      
+        <!-- Scrollable container -->
+        <div class="team-tasks-scroll">
+          <div 
+            v-for="task in teamTasks" 
+            :key="task.id" 
+            class="card mb-3 shadow-sm w-100"
+          >
+            <div class="card-body d-flex justify-content-between align-items-start flex-wrap">
+              <div>
+                <strong>{{ task.title }}</strong>
+                <br>
+                <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
+              </div>
+              <div class="text-end">
+                <span class="badge mt-2" :class="{
+                  'bg-success': task.status === 'completed',
+                  'bg-warning text-dark': task.status === 'active',
+                  'bg-secondary': task.status === 'pending'
+                }">{{ task.status }}</span>
+                <br>
+                <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
         <!-- Stats -->
         <div class="row mb-4">
             <div class="col-md-4 mb-3 d-flex" v-for="card in statsCards" :key="card.title">
@@ -431,6 +464,16 @@ const user = ref({
   department: "IT"
 })
 
+<<<<<<< HEAD
+=======
+// Simulated logged-in user
+const user = ref({
+  fullname: "Sarah Williams",
+  role: "director",
+  department: "IT"
+})
+
+>>>>>>> 7d4f65f7fd8a1ed1e004577d8e3bd754efa924de
 // Team tasks state
 const teamTasks = ref([])
 
