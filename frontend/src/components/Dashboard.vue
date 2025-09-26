@@ -472,18 +472,11 @@ const showTeamTasks = computed(() => {
 function updateTeamTasks() {
   if (!showTeamTasks.value) return
 
-  const allTeamTasks = [
-    { id: 1, title: "Prepare IT Report", status: "active", dueDate: "2025-10-01", department: "IT", assignedToName: "Jane Smith" },
-    { id: 2, title: "Fix Server Issue", status: "completed", dueDate: "2025-09-28", department: "IT", assignedToName: "John Doe" },
-    { id: 3, title: "Update Antivirus", status: "active", dueDate: "2025-09-29", department: "IT", assignedToName: "Sarah Williams" },
-    { id: 4, title: "Sales Strategy Review", status: "active", dueDate: "2025-10-05", department: "Sales", assignedToName: "Mike Chen" }
-  ]
-
-  teamTasks.value = allTeamTasks
+  teamTasks.value = tasks.value
     .filter(task => task.department === props.user.department)
     .sort((a, b) => a.title.localeCompare(b.title))
 }
-  
+
 // Task details modal state
 const showDetailsModal = ref(false)
 const selectedTask = ref(null)
