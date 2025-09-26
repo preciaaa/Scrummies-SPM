@@ -482,7 +482,6 @@ const showDetailsModal = ref(false)
 const selectedTask = ref(null)
 
 onMounted(async () => {
-  // Sample data for demonstration
   tasks.value = [
     {
       id: 1,
@@ -491,8 +490,9 @@ onMounted(async () => {
       priority: 'high',
       dueDate: '2025-09-30',
       completed: false,
-      status: 'active', // <-- status field added
+      status: 'active',
       assignedTo: props.user.id,
+      department: props.user.department, // This should match the manager's department
       auditLog: [{
         id: 1,
         userName: props.user.fullname,
@@ -507,8 +507,9 @@ onMounted(async () => {
       priority: 'medium',
       dueDate: '2025-09-25',
       completed: true,
-      status: 'completed', // <-- status field added
+      status: 'completed',
       assignedTo: props.user.id,
+      department: props.user.department, // This should match the manager's department
       auditLog: [{
         id: 2,
         userName: props.user.fullname,
@@ -517,11 +518,10 @@ onMounted(async () => {
       }]
     }
   ]
-
+  
   await fetchUserProject()
   await fetchCollaborators()
-
-  updateTeamTasks();
+  updateTeamTasks()
 })
 
 // Add this function to fetch project ID
