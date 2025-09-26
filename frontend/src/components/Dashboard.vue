@@ -46,6 +46,43 @@
           <input type="text" class="form-control" placeholder="Search tasks..." v-model="searchQuery" />
         </div>
 
+      <!-- Team Tasks -->
+      <div v-if="showTeamTasks.value" class="mb-4">
+        <h6 class="mb-2">Team Tasks</h6>
+        <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
+      
+        <!-- Fallback message if no tasks -->
+        <div v-if="teamTasks.length === 0">
+          <p class="text-muted">No tasks found for your department.</p>
+        </div>
+        
+        <!-- Scrollable container -->
+        <div class="team-tasks-scroll">
+          <div 
+            v-for="task in teamTasks" 
+            :key="task.id" 
+            class="card mb-3 shadow-sm w-100"
+          >
+            <div class="card-body d-flex justify-content-between align-items-start flex-wrap">
+              <div>
+                <strong>{{ task.title }}</strong>
+                <br>
+                <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
+              </div>
+              <div class="text-end">
+                <span class="badge mt-2" :class="{
+                  'bg-success': task.status === 'completed',
+                  'bg-warning text-dark': task.status === 'active',
+                  'bg-secondary': task.status === 'pending'
+                }">{{ task.status }}</span>
+                <br>
+                <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
         <!-- Stats -->
         <div class="row mb-4">
             <div class="col-md-4 mb-3 d-flex" v-for="card in statsCards" :key="card.title">
@@ -60,10 +97,10 @@
         </div>
 
       <!-- Team Tasks -->
-      <div v-if="showTeamTasks" class="mb-4">
+     <div v-if="true" class="mb-4">
         <h6 class="mb-2">Team Tasks</h6>
         <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
-      
+
         <!-- Scrollable container -->
         <div class="team-tasks-scroll">
           <div 
@@ -423,7 +460,23 @@ const newTask = ref({
   dueDate: '',
   assignedTo: ''
 })
-  
+
+const teamTasks = ref([])
+
+const showTeamTasks = computed(() => {
+  const isAuthorizedRole = ['manager', 'director'].includes(props.user.role)
+  const isRelevantDepartment = ['IT', 'Sales'].includes(props.user.department)
+  return isAuthorizedRole && isRelevantDepartment
+})
+
+function updateTeamTasks() {
+  if (!showTeamTasks.value) return
+
+  teamTasks.value = tasks.value
+    .filter(task => task.department === props.user.department)
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
 // Task details modal state
 const showDetailsModal = ref(false)
 const selectedTask = ref(null)
@@ -438,8 +491,9 @@ onMounted(async () => {
       priority: 'high',
       dueDate: '2025-09-30',
       completed: false,
-      status: 'active', // <-- status field added
+      status: 'active',
       assignedTo: props.user.id,
+      department: props.user.department,
       auditLog: [{
         id: 1,
         userName: props.user.fullname,
@@ -454,8 +508,9 @@ onMounted(async () => {
       priority: 'medium',
       dueDate: '2025-09-25',
       completed: true,
-      status: 'completed', // <-- status field added
+      status: 'completed',
       assignedTo: props.user.id,
+      department: props.user.department,
       auditLog: [{
         id: 2,
         userName: props.user.fullname,
@@ -464,11 +519,50 @@ onMounted(async () => {
       }]
     }
   ]
-
+  
+  // Add some sample team tasks directly
+// Add some sample team tasks directly
+teamTasks.value = [
+  {
+    id: 3,
+    title: 'Team Meeting Preparation',
+    description: 'Prepare agenda for weekly team meeting',
+    priority: 'medium',
+    dueDate: '2025-09-28',
+    completed: false,
+    status: 'active',
+    assignedTo: 'John Doe', // Make sure this matches what your template expects
+    assignedToName: 'John Doe', // Add this if your template looks for assignedToName
+    department: 'IT'
+  },
+  {
+    id: 4,
+    title: 'Client Presentation',
+    description: 'Create presentation slides for client meeting',
+    priority: 'high',
+    dueDate: '2025-09-27',
+    completed: false,
+    status: 'active',
+    assignedTo: 'Jane Smith',
+    assignedToName: 'Jane Smith',
+    department: 'Sales'
+  },
+  {
+    id: 5,
+    title: 'Database Backup',
+    description: 'Perform scheduled database backup',
+    priority: 'low',
+    dueDate: '2025-09-26',
+    completed: true,
+    status: 'completed',
+    assignedTo: 'Mike Johnson',
+    assignedToName: 'Mike Johnson',
+    department: 'IT'
+  }
+]
+  
   await fetchUserProject()
   await fetchCollaborators()
-
-  loadTeamTasks();
 })
 
 // Add this function to fetch project ID
