@@ -456,29 +456,7 @@ const newTask = ref({
   dueDate: '',
   assignedTo: ''
 })
-<<<<<<< HEAD
-  
-// Simulated logged-in user
-const user = ref({
-  fullname: "Sarah Williams",
-  role: "director",
-  department: "IT"
-})
 
-<<<<<<< HEAD
-=======
-// Simulated logged-in user
-const user = ref({
-  fullname: "Sarah Williams",
-  role: "director",
-  department: "IT"
-})
-
->>>>>>> 7d4f65f7fd8a1ed1e004577d8e3bd754efa924de
-=======
-
->>>>>>> f46ff773521c95771c60d2183ca4a9729678045c
-// Team tasks state
 const teamTasks = ref([])
 
 // Show Team Tasks only for managers/directors in their own department
