@@ -420,24 +420,31 @@ const newTask = ref({
   dueDate: '',
   assignedTo: ''
 })
+  
+// team tasks
+const teamTasks = ref([])
 
-// Team tasks ( sample data for testing)
-const teamTasks = computed(() =>
-  allTasks.value.filter(task => task.department === user.department)
-)
 const showTeamTasks = computed(() => {
   const allowedRoles = ['manager', 'director']
-  return allowedRoles.includes(props.user.role) && props.user.department === user.department
+  return allowedRoles.includes(user.role) && ['IT', 'Sales'].includes(user.department)
 })
 
 onMounted(() => {
-  //  sample team tasks for demo 
-  teamTasks.value = [
-    { id: 1, title: "Prepare IT Report", status: "active", dueDate: "2025-10-01" },
-    { id: 2, title: "Fix Server Issue", status: "completed", dueDate: "2025-09-28" },
-    { id: 3, title: "Update Antivirus", status: "active", dueDate: "2025-09-29" }
-  ].sort((a, b) => a.title.localeCompare(b.title));
-});
+  const allTeamTasks = [
+    { id: 1, title: "Prepare IT Report", status: "active", dueDate: "2025-10-01", department: "IT", assignedToName: "Jane Smith" },
+    { id: 2, title: "Fix Server Issue", status: "completed", dueDate: "2025-09-28", department: "IT", assignedToName: "John Doe" },
+    { id: 3, title: "Update Antivirus", status: "active", dueDate: "2025-09-29", department: "IT", assignedToName: "Sarah Williams" },
+    { id: 4, title: "Sales Strategy Review", status: "active", dueDate: "2025-10-05", department: "Sales", assignedToName: "Mike Chen" }
+  ]
+
+  // Only load tasks if user is allowed to view them
+  if (showTeamTasks.value) {
+    teamTasks.value = allTeamTasks
+      .filter(task => task.department === user.department)
+      .sort((a, b) => a.title.localeCompare(b.title))
+  }
+})
+
   
 // Task details modal state
 const showDetailsModal = ref(false)
