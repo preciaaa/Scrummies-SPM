@@ -459,14 +459,15 @@ const newTask = ref({
 
 const teamTasks = ref([])
 
-// Show Team Tasks only for managers/directors in their own department
 const showTeamTasks = computed(() => {
-  const allowedRoles = ['manager', 'director']
-  return allowedRoles.includes(props.user.role) && ['IT', 'Sales'].includes(props.user.department)
+  const isAuthorizedRole = ['manager', 'director'].includes(props.user.role)
+  const isRelevantDepartment = ['IT', 'Sales'].includes(props.user.department)
+  return isAuthorizedRole && isRelevantDepartment
 })
 
-// Load department-specific tasks if user is authorized
-onMounted(() => {
+function updateTeamTasks() {
+  if (!showTeamTasks.value) return
+
   const allTeamTasks = [
     { id: 1, title: "Prepare IT Report", status: "active", dueDate: "2025-10-01", department: "IT", assignedToName: "Jane Smith" },
     { id: 2, title: "Fix Server Issue", status: "completed", dueDate: "2025-09-28", department: "IT", assignedToName: "John Doe" },
@@ -474,12 +475,10 @@ onMounted(() => {
     { id: 4, title: "Sales Strategy Review", status: "active", dueDate: "2025-10-05", department: "Sales", assignedToName: "Mike Chen" }
   ]
 
-if (showTeamTasks.value) {
   teamTasks.value = allTeamTasks
     .filter(task => task.department === props.user.department)
     .sort((a, b) => a.title.localeCompare(b.title))
 }
-
   
 // Task details modal state
 const showDetailsModal = ref(false)
@@ -525,7 +524,7 @@ onMounted(async () => {
   await fetchUserProject()
   await fetchCollaborators()
 
-  loadTeamTasks();
+  updateTeamTasks();
 })
 
 // Add this function to fetch project ID
