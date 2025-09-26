@@ -46,12 +46,16 @@
           <input type="text" class="form-control" placeholder="Search tasks..." v-model="searchQuery" />
         </div>
 
-        
       <!-- Team Tasks -->
-      <div v-if="showTeamTasks" class="mb-4">
+      <div v-if="showTeamTasks.value" class="mb-4">
         <h6 class="mb-2">Team Tasks</h6>
         <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
       
+        <!-- Fallback message if no tasks -->
+        <div v-if="teamTasks.length === 0">
+          <p class="text-muted">No tasks found for your department.</p>
+        </div>
+        
         <!-- Scrollable container -->
         <div class="team-tasks-scroll">
           <div 
