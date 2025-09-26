@@ -521,41 +521,45 @@ onMounted(async () => {
   ]
   
   // Add some sample team tasks directly
-  teamTasks.value = [
-    {
-      id: 3,
-      title: 'Team Meeting Preparation',
-      description: 'Prepare agenda for weekly team meeting',
-      priority: 'medium',
-      dueDate: '2025-09-28',
-      completed: false,
-      status: 'active',
-      assignedTo: 'John Doe',
-      department: 'IT'
-    },
-    {
-      id: 4,
-      title: 'Client Presentation',
-      description: 'Create presentation slides for client meeting',
-      priority: 'high',
-      dueDate: '2025-09-27',
-      completed: false,
-      status: 'active',
-      assignedTo: 'Jane Smith',
-      department: 'Sales'
-    },
-    {
-      id: 5,
-      title: 'Database Backup',
-      description: 'Perform scheduled database backup',
-      priority: 'low',
-      dueDate: '2025-09-26',
-      completed: true,
-      status: 'completed',
-      assignedTo: 'Mike Johnson',
-      department: 'IT'
-    }
-  ]
+// Add some sample team tasks directly
+teamTasks.value = [
+  {
+    id: 3,
+    title: 'Team Meeting Preparation',
+    description: 'Prepare agenda for weekly team meeting',
+    priority: 'medium',
+    dueDate: '2025-09-28',
+    completed: false,
+    status: 'active',
+    assignedTo: 'John Doe', // Make sure this matches what your template expects
+    assignedToName: 'John Doe', // Add this if your template looks for assignedToName
+    department: 'IT'
+  },
+  {
+    id: 4,
+    title: 'Client Presentation',
+    description: 'Create presentation slides for client meeting',
+    priority: 'high',
+    dueDate: '2025-09-27',
+    completed: false,
+    status: 'active',
+    assignedTo: 'Jane Smith',
+    assignedToName: 'Jane Smith',
+    department: 'Sales'
+  },
+  {
+    id: 5,
+    title: 'Database Backup',
+    description: 'Perform scheduled database backup',
+    priority: 'low',
+    dueDate: '2025-09-26',
+    completed: true,
+    status: 'completed',
+    assignedTo: 'Mike Johnson',
+    assignedToName: 'Mike Johnson',
+    department: 'IT'
+  }
+]
   
   await fetchUserProject()
   await fetchCollaborators()
