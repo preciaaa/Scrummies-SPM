@@ -64,12 +64,12 @@
         <h6 class="mb-2">Team Tasks</h6>
         <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
       
-        <div class="overflow-auto" style="max-height: 600px;">
+        <!-- Scrollable container -->
+        <div class="team-tasks-scroll">
           <div 
             v-for="task in teamTasks" 
             :key="task.id" 
-            class="card mb-3 shadow-sm w-100" 
-            style="width: 100%;"
+            class="card mb-3 shadow-sm w-100"
           >
             <div class="card-body d-flex justify-content-between align-items-start flex-wrap">
               <div>
@@ -689,4 +689,15 @@ const statsCards = computed(() => [
 .task-content:hover .text-primary {
   text-decoration: underline;
 }
+.team-tasks-scroll {
+  max-height: 500px;
+  overflow-y: auto;
+  padding-right: 8px;
+  scrollbar-width: thin;
+}
+
+.team-tasks-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
 </style>
