@@ -427,15 +427,9 @@ const teamTasks = computed(() =>
 )
 const showTeamTasks = computed(() => {
   const allowedRoles = ['manager', 'director']
-  return allowedRoles.includes(user.role) && props.user.department === user.department
+  return allowedRoles.includes(props.user.role) && props.user.department === user.department
 })
 
-// Example user object for testing
-const user = {
-  fullname: "Sarah Williams",
-  role: "director",      // Changed this for testing
-  department: "IT"
-};
 onMounted(() => {
   //  sample team tasks for demo 
   teamTasks.value = [
