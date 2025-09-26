@@ -59,6 +59,35 @@
             </div>
         </div>
 
+      <!-- Horizontal Team Tasks Section -->
+      <div v-if="showTeamTasks" class="mb-4">
+        <h6 class="mb-2">Team Tasks</h6>
+        <small class="text-muted d-block mb-3">{{ props.user.department }} department employees</small>
+      
+        <div class="d-flex overflow-auto gap-3 pb-2">
+          <div 
+            v-for="task in teamTasks" 
+            :key="task.id" 
+            class="card flex-shrink-0 shadow-sm" 
+            style="min-width: 250px;"
+          >
+            <div class="card-body">
+              <strong>{{ task.title }}</strong>
+              <br>
+              <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
+              <br>
+              <span class="badge mt-2" :class="{
+                'bg-success': task.status === 'completed',
+                'bg-warning text-dark': task.status === 'active',
+                'bg-secondary': task.status === 'pending'
+              }">{{ task.status }}</span>
+              <br>
+              <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
         <!-- Tasks and Task Creation Row -->
         <div class="row mb-4">
           <!-- Add Task Form Card -->
@@ -139,40 +168,6 @@
               </div>
             </div>
           </div>
-          <!-- Team Tasks Column (only shows for managers/directors) -->
-        <div v-if="showTeamTasks" class="col-lg-4 mb-3">
-          <div class="card h-100">
-            <div class="card-header">
-              <h6 class="mb-0">Team Tasks</h6>
-              <small class="text-muted">{{ props.user.department }} department employees</small>
-            </div>
-            <div class="card-body">
-              <div v-if="teamTasks.length === 0" class="text-center text-muted py-3">
-                No team tasks found.
-              </div>
-              <ul v-else class="list-group list-group-flush">
-                <li v-for="task in teamTasks" :key="task.id" class="list-group-item px-0">
-                  <div class="d-flex justify-content-between align-items-start">
-                    <div class="flex-grow-1">
-                      <strong>{{ task.title }}</strong>
-                      <br>
-                      <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
-                    </div>
-                    <div class="text-end">
-                      <span class="badge" :class="{
-                        'bg-success': task.status === 'completed',
-                        'bg-warning text-dark': task.status === 'active',
-                        'bg-secondary': task.status === 'pending'
-                      }">{{ task.status }}</span>
-                      <br>
-                      
-                    </div>
-                  </div>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
           <!-- Tasks List Card -->
           <div class="col-lg-8 mb-3">
             <div class="card h-100">
@@ -427,8 +422,14 @@ const newTask = ref({
 })
 
 // Team tasks ( sample data for testing)
-const teamTasks = ref([]);
-const showTeamTasks = computed(() => ['manager', 'director'].includes(user.role));
+const teamTasks = computed(() =>
+  allTasks.value.filter(task => task.department === user.department)
+)
+const showTeamTasks = computed(() => {
+  const allowedRoles = ['manager', 'director']
+  return allowedRoles.includes(user.role) && props.user.department === user.department
+})
+
 // Example user object for testing
 const user = {
   fullname: "Sarah Williams",
