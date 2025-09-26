@@ -14,7 +14,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
           <span class="badge bg-primary">Role: {{ user.role }}</span>
-        </div>
+        </div> 
       </div>
     </header>
 
