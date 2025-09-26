@@ -39,8 +39,7 @@ async function handleSignIn() {
     loading.value = true
 
     setTimeout(() => {
-      loading.value = false
-      router.push('/home') // ✅ redirect after 2s
+      router.push('/home') // redirect after 2s
     }, 2000)
   } catch (error) {
     console.error('Error during sign-in:', error)
@@ -50,32 +49,34 @@ async function handleSignIn() {
 </script>
 
 <template>
-  <div class="card">
-    <h3 class="mb-1">Sign In</h3>
-    <p class="text-muted mb-3">
-      Enter your email and password to access your dashboard
-    </p>
+  <div class="login-form">
+    <h2 class="title">Login</h2>
 
-    <form @submit.prevent="handleSignIn">
-      <div>
-        <label>Email</label>
-        <input v-model="email" type="email" placeholder="Enter your email" required />
+    <form @submit.prevent="handleSignIn" class="form">
+      <div class="form-group">
+        <input 
+          v-model="email" 
+          type="email" 
+          placeholder="Username or email" 
+          required
+        />
       </div>
 
-      <div>
-        <label>Password</label>
-        <input v-model="password" type="password" placeholder="Enter your password" required />
+      <div class="form-group">
+        <input 
+          v-model="password" 
+          type="password" 
+          placeholder="Password" 
+          required
+        />
       </div>
 
-      <button type="submit" class="btn btn-dark">Sign In</button>
+      <button type="submit" class="btn-login">Log in</button>
     </form>
 
-    <p class="mt-3 text-center text-muted">
-      <router-link to="/signup"><strong>Create new employee account</strong></router-link>
-    </p>
-
-    <p class="mt-3 text-center" :class="message.startsWith('Welcome') ? 'text-success' : 'text-danger'">
-      {{ message }}
+    <p class="signup-link">
+      Don’t have an account yet? 
+      <a href="#" @click.prevent="$emit('switchTab', 'signup')">Create account</a>
     </p>
 
     <!-- Popup modal -->
@@ -83,37 +84,77 @@ async function handleSignIn() {
       <div class="popup">
         <p>{{ message }}</p>
         <div v-if="loading" class="spinner"></div>
-        <small>Redirecting to dashboard...</small>
+        <small>Logging you in...</small>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.mb-1 {
-  margin-bottom: 0.5rem;
+.login-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  background: transparent;
+  padding: 2rem 0;
 }
 
-.mb-3 {
+.title {
+  font-size: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.form {
+  width: 100%;
+  max-width: 350px;
+}
+
+.form-group {
   margin-bottom: 1rem;
 }
 
-.mt-3 {
-  margin-top: 1rem;
+input {
+  width: 100%;
+  padding: 0.75rem;
+  border: none;
+  border-bottom: 2px solid #ddd;
+  outline: none;
+  background: #fff;
+  transition: border-color 0.2s ease;
+}
+input:focus {
+  border-bottom: 2px solid #000;
 }
 
-.text-muted {
-  color: var(--vt-c-text-light-2);
-}
-
-.profile-info {
-  padding: 1rem;
+.btn-login {
+  width: 100%;
+  padding: 0.85rem;
+  background: #333;
+  color: #fff;
+  border: none;
   border-radius: 6px;
-  background: var(--color-background-soft);
-  border: 1px solid var(--color-border);
+  font-weight: bold;
+  cursor: pointer;
+}
+.btn-login:hover {
+  background: #000;
 }
 
-/* Popup styles */
+.signup-link {
+  margin-top: 1.5rem;
+  font-size: 0.9rem;
+}
+.signup-link a {
+  color: #007bff;
+  text-decoration: none;
+}
+.signup-link a:hover {
+  text-decoration: underline;
+}
+
+/* ✅ Popup styles (copied from SignUp.vue) */
 .popup-overlay {
   position: fixed;
   top: 0;
@@ -134,7 +175,6 @@ async function handleSignIn() {
   box-shadow: 0 4px 12px rgba(0,0,0,0.2);
 }
 
-/* Simple CSS spinner */
 .spinner {
   margin: 1rem auto;
   border: 4px solid #f3f3f3;
