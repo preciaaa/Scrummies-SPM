@@ -1,4 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { authService } from '../services/supabase.js'
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -10,35 +12,49 @@ const router = createRouter({
     {
       path: '/home',
       name: 'home',
-      component: () => import('../views/HomeView.vue'), 
+      component: () => import('../views/HomeView.vue'),
+      meta: { requiresAuth: true }
     },
     {
       path: '/activity',
       name: 'activity',
       component: () => import('../components/Activity.vue'),
+      meta: { requiresAuth: true }
     },
     {
       path: '/employees',
       name: 'employees',
       component: () => import('../components/Employees.vue'),
+      meta: { requiresAuth: true }
     },
     {
       path: '/projects',
       name: 'projects',
       component: () => import('../components/Projects.vue'),
+      meta: { requiresAuth: true }
     },
   ],
 })
 
-// Add navigation guard for protected routes
-router.beforeEach((to, from, next) => {
-  const isLoggedIn = sessionStorage.getItem('isLoggedIn') === 'true'
-  if (to.name === 'home' && !isLoggedIn) {
-    next({ name: 'login' })
-  } else if ((to.name === 'login' || to.name === 'signup') && isLoggedIn) {
-    next({ name: 'home' })
+// Add navigation guard for protected routes using Supabase auth
+router.beforeEach(async (to, from, next) => {
+  const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
+  
+  if (requiresAuth) {
+    // Check if user is authenticated via Supabase
+    const session = await authService.getSession()
+    
+    if (!session) {
+      // Not authenticated, redirect to landing
+      next({ name: 'landing' })
+    } else {
+      // Authenticated, proceed
+      next()
+    }
   } else {
+    // Public route, always allow
     next()
   }
 })
+
 export default router

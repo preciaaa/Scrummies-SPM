@@ -35,8 +35,7 @@ setInterval(() => {
     <!-- LEFT: Carousel -->
     <div class="carousel">
       <div class="slides-container">
-        <div class="slide" v-for="(slide, index) in slides" :key="index" 
-             :class="{ active: currentSlide === index }">
+        <div class="slide" v-for="(slide, index) in slides" :key="index" :class="{ active: currentSlide === index }">
           <img :src="slide.image" :alt="slide.title" />
           <h2>{{ slide.title }}</h2>
           <p>{{ slide.description }}</p>
@@ -146,13 +145,14 @@ setInterval(() => {
 
 /* Right side: login/signup */
 .auth-container {
-  flex: 1;
+  flex: 1.2;
   background: #f5f5f5;
   padding: 2rem 2.5rem;
   /* smaller padding */
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
+  justify-content: center;
+  align-items: center;
 }
 
 /* Compact heading section */
@@ -199,5 +199,6 @@ setInterval(() => {
   padding: 0;
   border-radius: 0;
   box-shadow: none;
+  width: 100%
 }
 </style>

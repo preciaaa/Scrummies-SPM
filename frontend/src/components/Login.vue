@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
-import axios from 'axios'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '../services/authStore.js'
 
 const email = ref('')
 const password = ref('')
@@ -13,26 +13,24 @@ const profile = ref(null)
 const showPopup = ref(false)
 const loading = ref(false)
 
+// Use auth store
+const { login } = useAuthStore()
+
 async function handleSignIn() {
   try {
-    const response = await axios.post('http://localhost:5000/api/profiles/auth', {
-      email: email.value,
-      password: password.value,
-    })
+    // Clear any previous error messages
+    message.value = ''
 
-    console.log(response.data)
-    profile.value = response.data.profile
+    const authResponse = await login(email.value, password.value)
+    
+    console.log('Auth response:', authResponse)
+    profile.value = authResponse.profile
 
     // clear form
     email.value = ''
     password.value = ''
 
-    // Save session
-    sessionStorage.setItem('isLoggedIn', 'true')
-    sessionStorage.setItem('profile', JSON.stringify(profile.value))
-    window.dispatchEvent(new Event('login-success'))
-
-    message.value = `Welcome back ${profile.value.fullname}! Logging you in...`
+    message.value = `Welcome back ${profile.value.fullname}!`
 
     // Show popup with spinner
     showPopup.value = true
@@ -43,7 +41,7 @@ async function handleSignIn() {
     }, 2000)
   } catch (error) {
     console.error('Error during sign-in:', error)
-    message.value = `❌ ${error.response?.data?.error || error.message}`
+    message.value = `❌ ${error.message}`
   }
 }
 </script>
@@ -53,29 +51,24 @@ async function handleSignIn() {
     <h2 class="title">Login</h2>
 
     <form @submit.prevent="handleSignIn" class="form">
-      <div class="form-group">
-        <input 
-          v-model="email" 
-          type="email" 
-          placeholder="Username or email" 
-          required
-        />
+      <!-- Error Message Display -->
+      <div v-if="message && message.includes('❌')" class="error-message">
+        {{ message }}
       </div>
 
       <div class="form-group">
-        <input 
-          v-model="password" 
-          type="password" 
-          placeholder="Password" 
-          required
-        />
+        <input v-model="email" type="email" placeholder="Email" required />
+      </div>
+
+      <div class="form-group">
+        <input v-model="password" type="password" placeholder="Password" required />
       </div>
 
       <button type="submit" class="btn-login">Log in</button>
     </form>
 
     <p class="signup-link">
-      Don’t have an account yet? 
+      Don’t have an account yet?
       <a href="#" @click.prevent="$emit('switchTab', 'signup')">Create account</a>
     </p>
 
@@ -124,6 +117,7 @@ input {
   background: #fff;
   transition: border-color 0.2s ease;
 }
+
 input:focus {
   border-bottom: 2px solid #000;
 }
@@ -138,18 +132,33 @@ input:focus {
   font-weight: bold;
   cursor: pointer;
 }
+
 .btn-login:hover {
   background: #000;
+}
+
+.error-message {
+  background: #ffe6e6;
+  color: #d00;
+  padding: 0.6rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  border: 1px solid #f5c2c2;
+  text-align: center;
 }
 
 .signup-link {
   margin-top: 1.5rem;
   font-size: 0.9rem;
 }
+
 .signup-link a {
   color: #007bff;
   text-decoration: none;
 }
+
 .signup-link a:hover {
   text-decoration: underline;
 }
@@ -161,7 +170,7 @@ input:focus {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0,0,0,0.6);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -172,7 +181,7 @@ input:focus {
   padding: 2rem;
   border-radius: 12px;
   text-align: center;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 .spinner {
@@ -186,7 +195,12 @@ input:focus {
 }
 
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
 }
 </style>
