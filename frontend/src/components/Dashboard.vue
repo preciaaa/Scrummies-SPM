@@ -71,13 +71,17 @@
                 <p class="text-muted mb-3">Create a new task for yourself</p>
                 
                 <div class="mb-3">
-                  <label class="form-label">Task Title</label>
+                  <label class="form-label">Task Title<span class="text-danger">*</span></label>
                   <input 
                     type="text" 
                     class="form-control" 
                     placeholder="Enter task title..." 
                     v-model="newTask.title"
+                    :class="{ 'is-invalid': !newTask.title.trim() && formValidated }"
                   />
+                  <div v-if="!newTask.title.trim() && formValidated" class="invalid-feedback">
+                    Task title is required
+                  </div>
                 </div>
 
                 <div class="mb-3">
@@ -125,16 +129,23 @@
                 <div class="alert alert-info py-2 mb-3">
                   <small>
                     <i class="bi bi-info-circle"></i>
-                    This task will be assigned to you and you'll be added as a collaborator automatically.
+                    {{ selectedCollaborator ? 'Task will be assigned to the selected collaborator.' : 'This task will be assigned to you and you\'ll be added as a collaborator automatically.' }}
                   </small>
                 </div>
 
                 <button 
                   class="btn btn-primary w-100" 
                   @click="addTask"
-                  :disabled="!newTask.title.trim()"
+                  :disabled="!newTask.title.trim() || isSubmitting"
                 >
-                  Add Task
+                  <span v-if="isSubmitting">
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    Creating...
+                  </span>
+                  <span v-else>
+                    <i class="bi bi-plus-circle me-2"></i>
+                    Add Task
+                  </span>
                 </button>
               </div>
             </div>
@@ -355,14 +366,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, reactive } from 'vue'
 import axios from 'axios'
 
 const props = defineProps({ 
   user: { type: Object, required: true },
   projectId: { type: Number, required: true } 
 })
-
+const API_BASE_URL = 'http://localhost:5000';
 const employees = ref([])
 const tasks = ref([])
 const projects = ref([])
@@ -370,7 +381,8 @@ const projectId = ref(null)
 const collaborators = ref([]) // Sample project IDs as projects are not implemented yet
 const selectedCollaborator = ref('')
 console.log('Project ID:', projectId.value)
-
+const storedProfile = sessionStorage.getItem('profile')
+console.log(storedProfile)
 
 
 const activeTab = ref<'tasks' | 'activity'>('tasks')
@@ -384,13 +396,22 @@ const showDeleteModal = ref(false)
 const taskToDelete = ref(null)
 const isDeleting = ref(false)
 
-// New task form data
-const newTask = ref({
+// New task form data 
+const newTask = reactive({
   title: '',
   description: '',
-  priority: 'medium',
+  priority: 'medium' as 'low' | 'medium' | 'high',
   dueDate: '',
   assignedTo: ''
+})
+
+// Task creation states
+const isSubmitting = ref(false)
+const formValidated = ref(false)
+const taskMessage = reactive({
+  show: false,
+  type: '' as 'success' | 'error',
+  text: ''
 })
 
 // Task details modal state
@@ -398,47 +419,25 @@ const showDetailsModal = ref(false)
 const selectedTask = ref(null)
 
 onMounted(async () => {
-  // Sample data for demonstration
-  tasks.value = [
-    {
-      id: 1,
-      title: 'Complete project documentation',
-      description: 'Write comprehensive documentation for the new project',
-      priority: 'high',
-      dueDate: '2025-09-30',
-      completed: false,
-      status: 'active', // <-- status field added
-      assignedTo: props.user.id,
-      auditLog: [{
-        id: 1,
-        userName: props.user.fullname,
-        description: 'created task "Complete project documentation"',
-        timestamp: new Date().toISOString()
-      }]
-    },
-    {
-      id: 2,
-      title: 'Review code changes',
-      description: 'Review pull requests from team members',
-      priority: 'medium',
-      dueDate: '2025-09-25',
-      completed: true,
-      status: 'completed', // <-- status field added
-      assignedTo: props.user.id,
-      auditLog: [{
-        id: 2,
-        userName: props.user.fullname,
-        description: 'completed task "Review code changes"',
-        timestamp: new Date().toISOString()
-      }]
-    }
-  ]
-
+  
   await fetchUserProject()
-
+  
   await fetchCollaborators()
-
+  await fetchTasks()
 })
+// Fetch tasks from backend
+async function fetchTasks() {
+  try {
+    const response = await axios.get(`http://localhost:5173/`)
+    if (response.data && response.data.tasks) {
+      // Replace existing tasks or merge as needed
+      tasks.value = response.data.tasks
+    }
+  } catch (error) {
+    console.error('Error fetching tasks:', error)
+    showMessage('error', 'Failed to load tasks')
+  }
+}
 
 // Add this function to fetch project ID
 async function fetchUserProject() {
@@ -520,40 +519,105 @@ function onLogout() { console.log('logout') }
 function onNavigateToEmployeeList() { console.log('navigate to employees') }
 function onNavigateToProjectManagement() { console.log('navigate to projects') }
 
-// Add task with initial status and audit log
-function addTask() {
-  if (!newTask.value.title.trim()) return
+// Form management functions - moved before addTask
+const resetForm = (): void => {
+  newTask.title = ''
+  newTask.description = ''
+  newTask.priority = 'medium'
+  newTask.dueDate = ''
+  selectedCollaborator.value = ''
+  formValidated.value = false
+}
+
+const showMessage = (type: 'success' | 'error', text: string): void => {
+  taskMessage.show = true
+  taskMessage.type = type
+  taskMessage.text = text
   
-  const task = {
-    id: Date.now(),
-    title: newTask.value.title,
-    description: newTask.value.description,
-    priority: newTask.value.priority,
-    dueDate: newTask.value.dueDate,
-    completed: false,
-    status: 'active', // <-- set status
-    assignedTo: props.user.id,
-    createdBy: props.user.id,
-    createdAt: new Date().toISOString(),
-    auditLog: [{
-      id: Date.now(),
-      userName: props.user.fullname,
-      description: `created task "${newTask.value.title}"`,
-      timestamp: new Date().toISOString()
-    }]
+  // Auto-hide messages after 5 seconds
+  setTimeout(() => {
+    hideMessage()
+  }, 5000)
+}
+
+const hideMessage = (): void => {
+  taskMessage.show = false
+}
+
+// Updated task creation with backend integration
+async function addTask(): Promise<void> {
+  formValidated.value = true
+  
+  // Basic validation
+  if (!newTask.title.trim()) {
+    showMessage('error', 'Task title is required')
+    return
   }
-  
-  tasks.value.push(task)
-  
-  // Reset form
-  newTask.value = {
-    title: '',
-    description: '',
-    priority: 'medium',
-    dueDate: '',
-    assignedTo: ''
+
+  isSubmitting.value = true
+  hideMessage()
+
+  try {
+    // Prepare task data for backend
+    const taskData = {
+    title: newTask.title.trim(),
+    description: newTask.description.trim() || null,
+    priority: newTask.priority,
+    deadline: newTask.dueDate || null,
+    owner_id: props.user.id,
+    assignee_id: selectedCollaborator.value || props.user.id,
+    status: 'pending'
+  }
+
+    // Convert date to ISO string if provided
+    if (taskData.deadline) {
+      taskData.deadline = new Date(taskData.deadline).toISOString()
+    }
+
+    // Send POST request to backend
+    const response = await axios.post(`http://localhost:5000/api/tasks`, taskData)
+
+    if (response.data && response.data.task) {
+      // Add the new task to local array with additional frontend properties
+      const newTaskItem = {
+        ...response.data.task,
+        completed: false,
+        status: 'active',
+        assignedTo: taskData.assigned_to,
+        auditLog: [{
+          id: Date.now(),
+          userName: props.user.fullname,
+          description: `created task "${response.data.task.title}"`,
+          timestamp: new Date().toISOString()
+        }]
+      }
+      
+      tasks.value.push(newTaskItem)
+      
+      // Success message
+      const assignedTo = getCollaboratorName(taskData.assigned_to)
+      showMessage('success', `Task "${response.data.task.title}" created successfully${assignedTo ? ` and assigned to ${assignedTo}` : ''}!`)
+      
+      // Reset form
+      resetForm()
+    }
+    
+  } catch (error: any) {
+    console.error('Error creating task:', error)
+    let errorMessage = 'Failed to create task. Please try again.'
+    
+    if (error.response?.data?.error) {
+      errorMessage = error.response.data.error
+    } else if (error.message) {
+      errorMessage = error.message
+    }
+    
+    showMessage('error', errorMessage)
+  } finally {
+    isSubmitting.value = false
   }
 }
+
 
 // Task details modal logic
 function viewTaskDetails(taskId) {
