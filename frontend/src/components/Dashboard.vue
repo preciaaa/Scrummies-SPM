@@ -165,7 +165,6 @@
                         'bg-secondary': task.status === 'pending'
                       }">{{ task.status }}</span>
                       <br>
-                      <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
                     </div>
                   </div>
                 </li>
