@@ -27,12 +27,6 @@ const router = createRouter({
       name: 'projects',
       component: () => import('../components/Projects.vue'),
     },
-    {
-      path: '/task/:id',
-      name: 'taskdetails',
-      component: () => import('../components/taskdetails.vue'),
-      props: true
-    },
   ],
 })
 

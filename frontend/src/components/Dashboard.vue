@@ -100,6 +100,20 @@
                 </div>
 
                 <div class="mb-3">
+                  <label class="form-label">Assign To</label>
+                  <select class="form-select" v-model="selectedCollaborator">
+                    <option value="">Unassigned</option>
+                    <option 
+                      v-for="collaborator in collaborators" 
+                      :key="collaborator.id" 
+                      :value="collaborator.id"
+                    >
+                      {{ collaborator.fullname }}
+                    </option>
+                  </select>
+                </div>
+
+                <div class="mb-3">
                   <label class="form-label">Due Date</label>
                   <input 
                     type="date" 
@@ -154,7 +168,8 @@
                   <ul class="list-group">
                     <li v-for="task in showAllActive ? activeTasks : activeTasks.slice(0,3)" :key="task.id" class="list-group-item">
                       <div class="d-flex justify-content-between align-items-start">
-                        <div class="flex-grow-1" style="cursor: pointer;" @click="viewTaskDetails(task.id)">
+                        <!-- Clickable task content -->
+                        <div class="flex-grow-1 task-content" @click="viewTaskDetails(task.id)">
                           <div class="fw-bold text-primary">{{ task.title }}</div>
                           <small v-if="task.description" class="text-muted d-block">{{ task.description }}</small>
                           <div class="mt-1">
@@ -166,6 +181,8 @@
                             <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
                           </div>
                         </div>
+                        
+                        <!-- Action buttons -->
                         <div class="d-flex gap-1 ms-2">
                           <button class="btn btn-sm btn-outline-primary" @click="viewTaskDetails(task.id)" title="View Details">
                             👁️
@@ -195,7 +212,8 @@
                   <ul class="list-group">
                     <li v-for="task in showAllCompleted ? completedTasks : completedTasks.slice(0,3)" :key="task.id" class="list-group-item">
                       <div class="d-flex justify-content-between align-items-start">
-                        <div class="flex-grow-1" style="cursor: pointer;" @click="viewTaskDetails(task.id)">
+                        <!-- Clickable task content -->
+                        <div class="flex-grow-1 task-content" @click="viewTaskDetails(task.id)">
                           <div class="fw-bold text-primary text-decoration-line-through">{{ task.title }}</div>
                           <small v-if="task.description" class="text-muted d-block">{{ task.description }}</small>
                           <div class="mt-1">
@@ -207,6 +225,8 @@
                             <span v-if="task.dueDate" class="badge bg-info ms-1">Due: {{ formatDate(task.dueDate) }}</span>
                           </div>
                         </div>
+                        
+                        <!-- Action buttons -->
                         <div class="d-flex gap-1 ms-2">
                           <button class="btn btn-sm btn-outline-primary" @click="viewTaskDetails(task.id)" title="View Details">
                             👁️
@@ -249,6 +269,46 @@
       </div>
     </main>
 
+    <!-- Task Details Modal (read-only) -->
+    <div v-if="showDetailsModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Task Details</h5>
+            <button type="button" class="btn-close" @click="closeDetails"></button>
+          </div>
+          <div class="modal-body">
+            <div v-if="selectedTask">
+              <h6 class="mb-2">{{ selectedTask.title }}</h6>
+              <p><strong>Description:</strong> {{ selectedTask.description || 'No description provided.' }}</p>
+              <p><strong>Due Date:</strong> {{ formatDate(selectedTask.dueDate) }}</p>
+              <p>
+                <strong>Status:</strong>
+                <span class="badge" :class="{
+                  'bg-danger': !selectedTask.completed && selectedTask.priority === 'high',
+                  'bg-warning text-dark': !selectedTask.completed && selectedTask.priority === 'medium',
+                  'bg-secondary': !selectedTask.completed && selectedTask.priority === 'low',
+                  'bg-success': selectedTask.completed
+                }">{{ selectedTask.completed ? 'Completed' : 'Active' }}</span>
+              </p>
+              <hr>
+              <h6>Status History / Comments</h6>
+              <div v-if="selectedTask.auditLog && selectedTask.auditLog.length">
+                <div v-for="entry in selectedTask.auditLog" :key="entry.id" class="mb-2 p-2 border-bottom">
+                  <strong>{{ entry.userName }}</strong> <span class="text-muted">{{ entry.description }}</span>
+                  <br>
+                  <small class="text-muted">{{ formatDate(entry.timestamp) }}</small>
+                </div>
+              </div>
+              <div v-else class="text-muted">No history available.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" @click="closeDetails">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- Delete Confirmation Modal -->
     <div v-if="showDeleteModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
       <div class="modal-dialog modal-dialog-centered">
@@ -296,16 +356,22 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { supabase } from '../supabase' // Make sure this import matches your project
+import axios from 'axios'
 
-const props = defineProps({ user: { type: Object, required: true } })
-
-const router = useRouter()
+const props = defineProps({ 
+  user: { type: Object, required: true },
+  projectId: { type: Number, required: true } 
+})
 
 const employees = ref([])
 const tasks = ref([])
 const projects = ref([])
+const projectId = ref(null)
+const collaborators = ref([]) // Sample project IDs as projects are not implemented yet
+const selectedCollaborator = ref('')
+console.log('Project ID:', projectId.value)
+
+
 
 const activeTab = ref<'tasks' | 'activity'>('tasks')
 const taskTab = ref<'active' | 'completed'>('active')
@@ -323,12 +389,16 @@ const newTask = ref({
   title: '',
   description: '',
   priority: 'medium',
-  dueDate: ''
+  dueDate: '',
+  assignedTo: ''
 })
 
+// Task details modal state
+const showDetailsModal = ref(false)
+const selectedTask = ref(null)
+
 onMounted(async () => {
-  // Fetch employees, tasks, projects from Supabase here (not shown)
-  // For now, sample data for demonstration:
+  // Sample data for demonstration
   tasks.value = [
     {
       id: 1,
@@ -337,6 +407,7 @@ onMounted(async () => {
       priority: 'high',
       dueDate: '2025-09-30',
       completed: false,
+      status: 'active', // <-- status field added
       assignedTo: props.user.id,
       auditLog: [{
         id: 1,
@@ -352,6 +423,7 @@ onMounted(async () => {
       priority: 'medium',
       dueDate: '2025-09-25',
       completed: true,
+      status: 'completed', // <-- status field added
       assignedTo: props.user.id,
       auditLog: [{
         id: 2,
@@ -361,13 +433,46 @@ onMounted(async () => {
       }]
     }
   ]
+
+  await fetchUserProject()
+
+  await fetchCollaborators()
+
 })
+
+// Add this function to fetch project ID
+async function fetchUserProject() {
+  try {
+    const response = await axios.get(`http://localhost:5000/api/projects/user/${props.user.id}`)
+    if (response.data && response.data.projects && response.data.projects.length > 0) {
+      projectId.value = response.data.projects[0].project_id // Get first project ID
+      console.log('Found project ID:', projectId.value)
+      // After getting project ID, fetch collaborators
+      await fetchCollaborators()
+    }
+  } catch (error) {
+    console.error('Error fetching user project:', error)
+  }
+}
+
+// Separate function to fetch collaborators
+async function fetchCollaborators() {
+  if (!projectId.value) return
+  
+  try {
+    const response = await axios.get(`http://localhost:5000/api/projects/${projectId.value}/collaborators`)
+    collaborators.value = response.data.collaborators
+    console.log('Fetched collaborators:', collaborators.value)
+  } catch (error) {
+    console.error('Error fetching collaborators:', error)
+  }
+}
 
 const filteredTasks = computed(() =>
   tasks.value.filter(t => !searchQuery.value || t.title.toLowerCase().includes(searchQuery.value.toLowerCase()))
 )
-const activeTasks = computed(() => filteredTasks.value.filter(t => !t.completed))
-const completedTasks = computed(() => filteredTasks.value.filter(t => t.completed))
+const activeTasks = computed(() => filteredTasks.value.filter(t => t.status !== 'completed'))
+const completedTasks = computed(() => filteredTasks.value.filter(t => t.status === 'completed'))
 const highPriorityTasks = computed(() => activeTasks.value.filter(t => t.priority === 'high'))
 const userProjects = computed(() => projects.value.filter(p => p.owner === props.user.id || p.teamMembers?.includes(props.user.id)))
 const allAuditEntries = computed(() => tasks.value.flatMap(t => t.auditLog || []).slice(-20))
@@ -375,17 +480,33 @@ const allAuditEntries = computed(() => tasks.value.flatMap(t => t.auditLog || []
 const canAccessCreateEmployee = computed(() => ['manager','admin'].includes(props.user.role))
 const canViewProjects = computed(() => props.user.role !== 'intern')
 
-function toggleComplete(task) { 
-  task.completed = !task.completed 
-  // Add audit log entry
-  const auditEntry = {
-    id: Date.now(),
-    userName: props.user.fullname,
-    description: task.completed ? `completed task "${task.title}"` : `reopened task "${task.title}"`,
-    timestamp: new Date().toISOString()
+const subordinates = computed(() => {
+  // Only managers/admins can assign tasks
+  if (!['manager', 'admin'].includes(props.user.role)) return []
+  // Filter employees who report to the current user
+  return employees.value.filter(e => e.managerId === props.user.id)
+})
+
+// Universal status change function
+function changeTaskStatus(task, newStatus) {
+  if (task.status !== newStatus) {
+    const auditEntry = {
+      id: Date.now(),
+      userName: props.user.fullname,
+      description: `changed status from "${task.status}" to "${newStatus}"`,
+      timestamp: new Date().toISOString()
+    }
+    if (!task.auditLog) task.auditLog = []
+    task.auditLog.push(auditEntry)
+    task.status = newStatus
+    task.completed = (newStatus === "completed")
   }
-  if (!task.auditLog) task.auditLog = []
-  task.auditLog.push(auditEntry)
+}
+
+// Toggle completion status via status change
+function toggleComplete(task) { 
+  const newStatus = task.status === 'completed' ? 'active' : 'completed'
+  changeTaskStatus(task, newStatus)
 }
 
 function getEmployeeName(id) { return employees.value.find(e => e.id === id)?.fullname || 'Unknown' }
@@ -399,15 +520,18 @@ function onLogout() { console.log('logout') }
 function onNavigateToEmployeeList() { console.log('navigate to employees') }
 function onNavigateToProjectManagement() { console.log('navigate to projects') }
 
+// Add task with initial status and audit log
 function addTask() {
   if (!newTask.value.title.trim()) return
+  
   const task = {
-    id: Date.now(), // Simple ID generation
+    id: Date.now(),
     title: newTask.value.title,
     description: newTask.value.description,
     priority: newTask.value.priority,
     dueDate: newTask.value.dueDate,
     completed: false,
+    status: 'active', // <-- set status
     assignedTo: props.user.id,
     createdBy: props.user.id,
     createdAt: new Date().toISOString(),
@@ -418,22 +542,30 @@ function addTask() {
       timestamp: new Date().toISOString()
     }]
   }
+  
   tasks.value.push(task)
+  
   // Reset form
   newTask.value = {
     title: '',
     description: '',
     priority: 'medium',
-    dueDate: ''
+    dueDate: '',
+    assignedTo: ''
   }
 }
 
-// --- NEW METHODS FOR DELETE AND VIEW DETAILS ---
-
-function viewTaskDetails(taskId: number) {
-  router.push({ name: 'taskdetails', params: { id: taskId } })
+// Task details modal logic
+function viewTaskDetails(taskId) {
+  selectedTask.value = tasks.value.find(t => t.id === taskId)
+  showDetailsModal.value = true
+}
+function closeDetails() {
+  showDetailsModal.value = false
+  selectedTask.value = null
 }
 
+// Delete logic
 function confirmDeleteTask(task) {
   taskToDelete.value = task
   showDeleteModal.value = true
@@ -447,22 +579,30 @@ function cancelDelete() {
 
 async function deleteTask() {
   if (!taskToDelete.value) return
+  
   isDeleting.value = true
+  
   try {
-    // Remove from Supabase
-    await supabase.from('task').delete().eq('id', taskToDelete.value.id)
     // Remove from local array
-    tasks.value = tasks.value.filter(t => t.id !== taskToDelete.value.id)
-    // Optionally log audit entry (not persisted)
+    const index = tasks.value.findIndex(t => t.id === taskToDelete.value.id)
+    if (index > -1) {
+      tasks.value.splice(index, 1)
+    }
+    
+    // Add audit entry for deletion
     const auditEntry = {
       id: Date.now(),
       userName: props.user.fullname,
       description: `deleted task "${taskToDelete.value.title}"`,
       timestamp: new Date().toISOString()
     }
+    
+    // Optionally, push this to a global audit log
     console.log('Task deleted:', auditEntry)
+    
     showDeleteModal.value = false
     taskToDelete.value = null
+    
   } catch (error) {
     console.error('Error deleting task:', error)
     alert('Failed to delete task. Please try again.')
@@ -477,3 +617,13 @@ const statsCards = computed(() => [
   { title: 'High Priority', count: highPriorityTasks.value.length },
 ])
 </script>
+
+<style scoped>
+.task-content {
+  cursor: pointer;
+}
+
+.task-content:hover .text-primary {
+  text-decoration: underline;
+}
+</style>
