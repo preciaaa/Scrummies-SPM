@@ -690,10 +690,10 @@ const statsCards = computed(() => [
   text-decoration: underline;
 }
 .team-tasks-scroll {
-  max-height: 500px;
+  max-height: 400px;
   overflow-y: auto;
   padding-right: 8px;
-  scrollbar-width: thin;
+  display: block;
 }
 
 .team-tasks-scroll::-webkit-scrollbar {
