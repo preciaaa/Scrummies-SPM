@@ -424,13 +424,6 @@ const newTask = ref({
   assignedTo: ''
 })
   
-// Simulated logged-in user
-const user = ref({
-  fullname: "Sarah Williams",
-  role: "director",
-  department: "IT"
-})
-  
 // Task details modal state
 const showDetailsModal = ref(false)
 const selectedTask = ref(null)
