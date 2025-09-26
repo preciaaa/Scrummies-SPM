@@ -32,4 +32,49 @@ router.get('/', async (req, res) => {
   }
 })
 
+router.get('/user/:userId', async (req, res) => {
+  const { userId } = req.params
+  try {
+    const { data, error } = await supabaseClient
+      .from('project_collaborator')
+      .select('project_id')
+      .eq('collaborator_id', userId)
+
+    if (error) throw error
+    res.json({ projects: data })
+  } catch (err) {
+    console.error('Error fetching user projects:', err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+router.get('/:projectId/collaborators', async (req, res) => {
+  const { projectId } = req.params
+  try {
+    const { data, error } = await supabaseClient
+      .from('project_collaborator')
+      .select(`
+        collaborator_id,
+        profiles:collaborator_id (
+          id,
+          fullname
+        )
+      `)
+      .eq('project_id', projectId)
+
+    if (error) throw error
+
+    // Flatten the nested data for frontend
+    const collaborators = data.map(c => ({
+      id: c.collaborator_id,
+      fullname: c.profiles.fullname
+    }))
+
+    res.json({ collaborators })
+  } catch (err) {
+    console.error('Error fetching collaborators:', err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
 module.exports = router;

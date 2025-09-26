@@ -100,6 +100,20 @@
                 </div>
 
                 <div class="mb-3">
+                  <label class="form-label">Assign To</label>
+                  <select class="form-select" v-model="selectedCollaborator">
+                    <option value="">Unassigned</option>
+                    <option 
+                      v-for="collaborator in collaborators" 
+                      :key="collaborator.id" 
+                      :value="collaborator.id"
+                    >
+                      {{ collaborator.fullname }}
+                    </option>
+                  </select>
+                </div>
+
+                <div class="mb-3">
                   <label class="form-label">Due Date</label>
                   <input 
                     type="date" 
@@ -342,12 +356,22 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import axios from 'axios'
 
-const props = defineProps({ user: { type: Object, required: true } })
+const props = defineProps({ 
+  user: { type: Object, required: true },
+  projectId: { type: Number, required: true } 
+})
 
 const employees = ref([])
 const tasks = ref([])
 const projects = ref([])
+const projectId = ref(null)
+const collaborators = ref([]) // Sample project IDs as projects are not implemented yet
+const selectedCollaborator = ref('')
+console.log('Project ID:', projectId.value)
+
+
 
 const activeTab = ref<'tasks' | 'activity'>('tasks')
 const taskTab = ref<'active' | 'completed'>('active')
@@ -365,7 +389,8 @@ const newTask = ref({
   title: '',
   description: '',
   priority: 'medium',
-  dueDate: ''
+  dueDate: '',
+  assignedTo: ''
 })
 
 // Task details modal state
@@ -408,7 +433,40 @@ onMounted(async () => {
       }]
     }
   ]
+
+  await fetchUserProject()
+
+  await fetchCollaborators()
+
 })
+
+// Add this function to fetch project ID
+async function fetchUserProject() {
+  try {
+    const response = await axios.get(`http://localhost:5000/api/projects/user/${props.user.id}`)
+    if (response.data && response.data.projects && response.data.projects.length > 0) {
+      projectId.value = response.data.projects[0].project_id // Get first project ID
+      console.log('Found project ID:', projectId.value)
+      // After getting project ID, fetch collaborators
+      await fetchCollaborators()
+    }
+  } catch (error) {
+    console.error('Error fetching user project:', error)
+  }
+}
+
+// Separate function to fetch collaborators
+async function fetchCollaborators() {
+  if (!projectId.value) return
+  
+  try {
+    const response = await axios.get(`http://localhost:5000/api/projects/${projectId.value}/collaborators`)
+    collaborators.value = response.data.collaborators
+    console.log('Fetched collaborators:', collaborators.value)
+  } catch (error) {
+    console.error('Error fetching collaborators:', error)
+  }
+}
 
 const filteredTasks = computed(() =>
   tasks.value.filter(t => !searchQuery.value || t.title.toLowerCase().includes(searchQuery.value.toLowerCase()))
@@ -421,6 +479,13 @@ const allAuditEntries = computed(() => tasks.value.flatMap(t => t.auditLog || []
 
 const canAccessCreateEmployee = computed(() => ['manager','admin'].includes(props.user.role))
 const canViewProjects = computed(() => props.user.role !== 'intern')
+
+const subordinates = computed(() => {
+  // Only managers/admins can assign tasks
+  if (!['manager', 'admin'].includes(props.user.role)) return []
+  // Filter employees who report to the current user
+  return employees.value.filter(e => e.managerId === props.user.id)
+})
 
 // Universal status change function
 function changeTaskStatus(task, newStatus) {
@@ -485,7 +550,8 @@ function addTask() {
     title: '',
     description: '',
     priority: 'medium',
-    dueDate: ''
+    dueDate: '',
+    assignedTo: ''
   }
 }
 
