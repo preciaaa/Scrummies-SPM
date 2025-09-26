@@ -139,20 +139,40 @@
               </div>
             </div>
           </div>
-          <div v-if="showTeamTasks">
-          <!-- view team tasks -->
-          <h6>Team Tasks</h6>
-          <ul class="list-group mb-4">
-            <li v-for="task in teamTasks" :key="task.id" class="list-group-item">
-              <strong>{{ task.title }}</strong>
-              <span class="badge ms-2" :class="{
-                'bg-success': task.status === 'completed',
-                'bg-warning': task.status === 'active'
-              }">{{ task.status }}</span>
-              <span class="ms-2">Due: {{ formatDate(task.dueDate) }}</span>
-            </li>
-          </ul>
-          <div v-if="teamTasks.length === 0" class="text-muted">No team tasks found.</div>
+          <!-- Team Tasks Column (only shows for managers/directors) -->
+        <div v-if="showTeamTasks" class="col-lg-4 mb-3">
+          <div class="card h-100">
+            <div class="card-header">
+              <h6 class="mb-0">Team Tasks</h6>
+              <small class="text-muted">{{ props.user.department }} department employees</small>
+            </div>
+            <div class="card-body">
+              <div v-if="teamTasks.length === 0" class="text-center text-muted py-3">
+                No team tasks found.
+              </div>
+              <ul v-else class="list-group list-group-flush">
+                <li v-for="task in teamTasks" :key="task.id" class="list-group-item px-0">
+                  <div class="d-flex justify-content-between align-items-start">
+                    <div class="flex-grow-1">
+                      <strong>{{ task.title }}</strong>
+                      <br>
+                      <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
+                    </div>
+                    <div class="text-end">
+                      <span class="badge" :class="{
+                        'bg-success': task.status === 'completed',
+                        'bg-warning text-dark': task.status === 'active',
+                        'bg-secondary': task.status === 'pending'
+                      }">{{ task.status }}</span>
+                      <br>
+                      <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
           <!-- Tasks List Card -->
           <div class="col-lg-8 mb-3">
             <div class="card h-100">
