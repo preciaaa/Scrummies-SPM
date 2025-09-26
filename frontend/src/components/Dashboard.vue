@@ -59,30 +59,33 @@
             </div>
         </div>
 
-      <!-- Horizontal Team Tasks Section -->
+      <!-- Team Tasks -->
       <div v-if="showTeamTasks" class="mb-4">
         <h6 class="mb-2">Team Tasks</h6>
-        <small class="text-muted d-block mb-3">{{ props.user.department }} department employees</small>
+        <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
       
-        <div class="d-flex overflow-auto gap-3 pb-2">
+        <div class="overflow-auto" style="max-height: 600px;">
           <div 
             v-for="task in teamTasks" 
             :key="task.id" 
-            class="card flex-shrink-0 shadow-sm" 
-            style="min-width: 250px;"
+            class="card mb-3 shadow-sm w-100" 
+            style="width: 100%;"
           >
-            <div class="card-body">
-              <strong>{{ task.title }}</strong>
-              <br>
-              <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
-              <br>
-              <span class="badge mt-2" :class="{
-                'bg-success': task.status === 'completed',
-                'bg-warning text-dark': task.status === 'active',
-                'bg-secondary': task.status === 'pending'
-              }">{{ task.status }}</span>
-              <br>
-              <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
+            <div class="card-body d-flex justify-content-between align-items-start flex-wrap">
+              <div>
+                <strong>{{ task.title }}</strong>
+                <br>
+                <small class="text-muted">Assigned to: {{ task.assignedToName }}</small>
+              </div>
+              <div class="text-end">
+                <span class="badge mt-2" :class="{
+                  'bg-success': task.status === 'completed',
+                  'bg-warning text-dark': task.status === 'active',
+                  'bg-secondary': task.status === 'pending'
+                }">{{ task.status }}</span>
+                <br>
+                <small class="text-muted">Due: {{ formatDate(task.dueDate) }}</small>
+              </div>
             </div>
           </div>
         </div>
