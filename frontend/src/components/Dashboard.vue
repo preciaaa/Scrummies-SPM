@@ -421,14 +421,25 @@ const newTask = ref({
   assignedTo: ''
 })
   
-// team tasks
-const teamTasks = ref([])
+import { ref, computed, onMounted } from 'vue'
 
-const showTeamTasks = computed(() => {
-  const allowedRoles = ['manager', 'director']
-  return allowedRoles.includes(user.role) && ['IT', 'Sales'].includes(user.department)
+// Simulated logged-in user
+const user = ref({
+  fullname: "Sarah Williams",
+  role: "director",
+  department: "IT"
 })
 
+// Team tasks state
+const teamTasks = ref([])
+
+// Show Team Tasks only for managers/directors in their own department
+const showTeamTasks = computed(() => {
+  const allowedRoles = ['manager', 'director']
+  return allowedRoles.includes(user.value.role) && ['IT', 'Sales'].includes(user.value.department)
+})
+
+// Load department-specific tasks if user is authorized
 onMounted(() => {
   const allTeamTasks = [
     { id: 1, title: "Prepare IT Report", status: "active", dueDate: "2025-10-01", department: "IT", assignedToName: "Jane Smith" },
@@ -437,14 +448,12 @@ onMounted(() => {
     { id: 4, title: "Sales Strategy Review", status: "active", dueDate: "2025-10-05", department: "Sales", assignedToName: "Mike Chen" }
   ]
 
-  // Only load tasks if user is allowed to view them
   if (showTeamTasks.value) {
     teamTasks.value = allTeamTasks
-      .filter(task => task.department === user.department)
+      .filter(task => task.department === user.value.department)
       .sort((a, b) => a.title.localeCompare(b.title))
   }
 })
-
   
 // Task details modal state
 const showDetailsModal = ref(false)
