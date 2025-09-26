@@ -14,7 +14,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
           <span class="badge bg-primary">Role: {{ user.role }}</span>
-        </div>
+        </div> 
       </div>
     </header>
 
@@ -46,7 +46,19 @@
           <input type="text" class="form-control" placeholder="Search tasks..." v-model="searchQuery" />
         </div>
 
-        
+        <!-- Stats -->
+        <div class="row mb-4">
+            <div class="col-md-4 mb-3 d-flex" v-for="card in statsCards" :key="card.title">
+                <div class="card text-center flex-fill h-100">
+                    <div class="card-body d-flex flex-column justify-content-center">
+                        <h6>{{ card.title }}</h6>
+                        <h3>{{ card.count }}</h3>
+                        <small v-if="card.subtitle" class="text-muted">{{ card.subtitle }}</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
       <!-- Team Tasks -->
       <div v-if="showTeamTasks" class="mb-4">
         <h6 class="mb-2">Team Tasks</h6>
@@ -78,19 +90,6 @@
           </div>
         </div>
       </div>
-
-        <!-- Stats -->
-        <div class="row mb-4">
-            <div class="col-md-4 mb-3 d-flex" v-for="card in statsCards" :key="card.title">
-                <div class="card text-center flex-fill h-100">
-                    <div class="card-body d-flex flex-column justify-content-center">
-                        <h6>{{ card.title }}</h6>
-                        <h3>{{ card.count }}</h3>
-                        <small v-if="card.subtitle" class="text-muted">{{ card.subtitle }}</small>
-                    </div>
-                </div>
-            </div>
-        </div>
 
         <!-- Tasks and Task Creation Row -->
         <div class="row mb-4">
@@ -172,7 +171,6 @@
               </div>
             </div>
           </div>
-
           <!-- Tasks List Card -->
           <div class="col-lg-8 mb-3">
             <div class="card h-100">
@@ -425,6 +423,13 @@ const newTask = ref({
   dueDate: '',
   assignedTo: ''
 })
+  
+// Simulated logged-in user
+const user = ref({
+  fullname: "Sarah Williams",
+  role: "director",
+  department: "IT"
+})
 
 // Team tasks state
 const teamTasks = ref([])
@@ -432,7 +437,7 @@ const teamTasks = ref([])
 // Show Team Tasks only for managers/directors in their own department
 const showTeamTasks = computed(() => {
   const allowedRoles = ['manager', 'director']
-  return allowedRoles.includes(props.user.role) && ['IT', 'Sales'].includes(props.user.department)
+  return allowedRoles.includes(user.value.role) && ['IT', 'Sales'].includes(user.value.department)
 })
 
 // Load department-specific tasks if user is authorized
@@ -444,12 +449,12 @@ onMounted(() => {
     { id: 4, title: "Sales Strategy Review", status: "active", dueDate: "2025-10-05", department: "Sales", assignedToName: "Mike Chen" }
   ]
 
-if (showTeamTasks.value) {
-  teamTasks.value = allTeamTasks
-    .filter(task => task.department === props.user.department)
-    .sort((a, b) => a.title.localeCompare(b.title))
-}
-
+  if (showTeamTasks.value) {
+    teamTasks.value = allTeamTasks
+      .filter(task => task.department === user.value.department)
+      .sort((a, b) => a.title.localeCompare(b.title))
+  }
+})
   
 // Task details modal state
 const showDetailsModal = ref(false)
