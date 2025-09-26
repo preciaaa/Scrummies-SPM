@@ -482,6 +482,7 @@ const showDetailsModal = ref(false)
 const selectedTask = ref(null)
 
 onMounted(async () => {
+  // Sample data for demonstration
   tasks.value = [
     {
       id: 1,
@@ -492,7 +493,7 @@ onMounted(async () => {
       completed: false,
       status: 'active',
       assignedTo: props.user.id,
-      department: props.user.department, // This should match the manager's department
+      department: props.user.department,
       auditLog: [{
         id: 1,
         userName: props.user.fullname,
@@ -509,7 +510,7 @@ onMounted(async () => {
       completed: true,
       status: 'completed',
       assignedTo: props.user.id,
-      department: props.user.department, // This should match the manager's department
+      department: props.user.department,
       auditLog: [{
         id: 2,
         userName: props.user.fullname,
@@ -519,9 +520,45 @@ onMounted(async () => {
     }
   ]
   
+  // Add some sample team tasks directly
+  teamTasks.value = [
+    {
+      id: 3,
+      title: 'Team Meeting Preparation',
+      description: 'Prepare agenda for weekly team meeting',
+      priority: 'medium',
+      dueDate: '2025-09-28',
+      completed: false,
+      status: 'active',
+      assignedTo: 'John Doe',
+      department: 'IT'
+    },
+    {
+      id: 4,
+      title: 'Client Presentation',
+      description: 'Create presentation slides for client meeting',
+      priority: 'high',
+      dueDate: '2025-09-27',
+      completed: false,
+      status: 'active',
+      assignedTo: 'Jane Smith',
+      department: 'Sales'
+    },
+    {
+      id: 5,
+      title: 'Database Backup',
+      description: 'Perform scheduled database backup',
+      priority: 'low',
+      dueDate: '2025-09-26',
+      completed: true,
+      status: 'completed',
+      assignedTo: 'Mike Johnson',
+      department: 'IT'
+    }
+  ]
+  
   await fetchUserProject()
   await fetchCollaborators()
-  updateTeamTasks()
 })
 
 // Add this function to fetch project ID
