@@ -421,8 +421,6 @@ const newTask = ref({
   assignedTo: ''
 })
   
-import { ref, computed, onMounted } from 'vue'
-
 // Simulated logged-in user
 const user = ref({
   fullname: "Sarah Williams",
