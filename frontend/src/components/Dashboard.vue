@@ -407,7 +407,6 @@ const newTask = ref({
 })
 
 // Team tasks ( sample data for testing)
-import { ref, computed, onMounted } from 'vue';
 const teamTasks = ref([]);
 const showTeamTasks = computed(() => ['manager', 'director'].includes(user.role));
 // Example user object for testing
