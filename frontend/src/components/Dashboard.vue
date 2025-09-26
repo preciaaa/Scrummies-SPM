@@ -456,6 +456,7 @@ const newTask = ref({
   dueDate: '',
   assignedTo: ''
 })
+<<<<<<< HEAD
   
 // Simulated logged-in user
 const user = ref({
@@ -474,13 +475,16 @@ const user = ref({
 })
 
 >>>>>>> 7d4f65f7fd8a1ed1e004577d8e3bd754efa924de
+=======
+
+>>>>>>> f46ff773521c95771c60d2183ca4a9729678045c
 // Team tasks state
 const teamTasks = ref([])
 
 // Show Team Tasks only for managers/directors in their own department
 const showTeamTasks = computed(() => {
   const allowedRoles = ['manager', 'director']
-  return allowedRoles.includes(user.value.role) && ['IT', 'Sales'].includes(user.value.department)
+  return allowedRoles.includes(props.user.role) && ['IT', 'Sales'].includes(props.user.department)
 })
 
 // Load department-specific tasks if user is authorized
@@ -492,12 +496,12 @@ onMounted(() => {
     { id: 4, title: "Sales Strategy Review", status: "active", dueDate: "2025-10-05", department: "Sales", assignedToName: "Mike Chen" }
   ]
 
-  if (showTeamTasks.value) {
-    teamTasks.value = allTeamTasks
-      .filter(task => task.department === user.value.department)
-      .sort((a, b) => a.title.localeCompare(b.title))
-  }
-})
+if (showTeamTasks.value) {
+  teamTasks.value = allTeamTasks
+    .filter(task => task.department === props.user.department)
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
   
 // Task details modal state
 const showDetailsModal = ref(false)
