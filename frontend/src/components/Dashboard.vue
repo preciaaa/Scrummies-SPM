@@ -100,9 +100,6 @@
      <div v-if="true" class="mb-4">
         <h6 class="mb-2">Team Tasks</h6>
         <small class="text-muted d-block mb-3">{{ user.department }} department employees</small>
-        console.log('User role:', props.user.role)
-        console.log('User department:', props.user.department)
-        console.log('showTeamTasks:', showTeamTasks.value)
 
         <!-- Scrollable container -->
         <div class="team-tasks-scroll">
