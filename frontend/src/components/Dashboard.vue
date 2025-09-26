@@ -140,20 +140,19 @@
             </div>
           </div>
           <div v-if="showTeamTasks">
-           <!-- view team tasks -->
-            <h6>Team Tasks</h6>
-            <ul class="list-group mb-4">
-              <li v-for="task in teamTasks" :key="task.id" class="list-group-item">
-                <strong>{{ task.title }}</strong>
-                <span class="badge ms-2" :class="{
-                  'bg-success': task.status === 'completed',
-                  'bg-warning': task.status === 'active'
-                }">{{ task.status }}</span>
-                <span class="ms-2">Due: {{ formatDate(task.dueDate) }}</span>
-              </li>
-            </ul>
-            <div v-if="teamTasks.length === 0" class="text-muted">No team tasks found.</div>
-          </div>
+          <!-- view team tasks -->
+          <h6>Team Tasks</h6>
+          <ul class="list-group mb-4">
+            <li v-for="task in teamTasks" :key="task.id" class="list-group-item">
+              <strong>{{ task.title }}</strong>
+              <span class="badge ms-2" :class="{
+                'bg-success': task.status === 'completed',
+                'bg-warning': task.status === 'active'
+              }">{{ task.status }}</span>
+              <span class="ms-2">Due: {{ formatDate(task.dueDate) }}</span>
+            </li>
+          </ul>
+          <div v-if="teamTasks.length === 0" class="text-muted">No team tasks found.</div>
           <!-- Tasks List Card -->
           <div class="col-lg-8 mb-3">
             <div class="card h-100">
@@ -407,18 +406,29 @@ const newTask = ref({
   assignedTo: ''
 })
 
-// view team member tasks 
-const teamTasks = ref([])
-const showTeamTasks = computed(() => ['manager', 'director'].includes(props.user.role))
-
-// Fetch team tasks if manager or director
-onMounted(async () => {
-  if (showTeamTasks.value) {
-    // Replace with your backend endpoint and department logic
-    const response = await axios.get(`/api/tasks/team?department=${props.user.department}`)
-    teamTasks.value = response.data.tasks.sort((a, b) => a.title.localeCompare(b.title))
-  }
-})
+// Team tasks ( sample data for testing)
+import { ref, computed, onMounted } from 'vue';
+const teamTasks = ref([]);
+const showTeamTasks = computed(() => ['manager', 'director'].includes(user.role));
+// Example user object for testing
+const user = {
+  fullname: "Sarah Williams",
+  role: "director",      // Changed this for testing
+  department: "IT"
+};
+onMounted(() => {
+  //  sample team tasks for demo 
+  teamTasks.value = [
+    { id: 1, title: "Prepare IT Report", status: "active", dueDate: "2025-10-01" },
+    { id: 2, title: "Fix Server Issue", status: "completed", dueDate: "2025-09-28" },
+    { id: 3, title: "Update Antivirus", status: "active", dueDate: "2025-09-29" }
+  ].sort((a, b) => a.title.localeCompare(b.title));
+});
+// Helper for formatting dates
+function formatDate(date) {
+  if (!date) return "";
+  return new Date(date).toLocaleDateString();
+}
   
 // Task details modal state
 const showDetailsModal = ref(false)
@@ -462,9 +472,9 @@ onMounted(async () => {
   ]
 
   await fetchUserProject()
-
   await fetchCollaborators()
 
+  loadTeamTasks();
 })
 
 // Add this function to fetch project ID
