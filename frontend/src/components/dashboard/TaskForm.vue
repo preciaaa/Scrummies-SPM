@@ -75,16 +75,25 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from "vue"
+import { reactive, ref, onMounted, watch } from "vue"
 
-const props = defineProps<{ 
-  collaborators: { id: string, fullname: string }[], 
-  user: { id: string, role_id: number }, 
-  projects: { id: string, name: string }[]
-}>()
+// Update props interface with required fields
+interface TaskFormProps {
+  collaborators: Array<{ id: string, fullname: string }>
+  user: { 
+    id: string
+    role_id: number 
+  }
+  projects: Array<{ 
+    id: string
+    name: string 
+  }>
+  projectId: number | null
+}
 
-const emit = defineEmits<{ (e: "addTask", task: any): void }>()
+const props = defineProps<TaskFormProps>()
 
+// Initialize form with projectId from props
 const form = reactive({
   title: "",
   description: "",
@@ -92,12 +101,39 @@ const form = reactive({
   status: "pending", 
   dueDate: "",
   assignedTo: "",
-  projectId: ""   // default = NA
+  projectId: props.projectId?.toString() || ""
 })
+
+// Update projectId when props change
+watch(() => props.projectId, (newId) => {
+  if (newId) {
+    form.projectId = newId.toString()
+  }
+})
+
+// Debug props on mount
+onMounted(() => {
+  console.log('TaskForm mounted with props:', {
+    projectId: props.projectId,
+    collaboratorsCount: props.collaborators?.length,
+    user: props.user,
+    projectsCount: props.projects?.length
+  })
+})
+
+const emit = defineEmits(['add-task'])
 
 const errors = reactive({
   title: "",
   dueDate: ""
+})
+
+const formData = reactive({
+  title: '',
+  description: '',
+  priority: 'medium',
+  assignedTo: '', // Make sure this is properly bound
+  dueDate: ''
 })
 
 function validate(): boolean {
@@ -120,25 +156,32 @@ function validate(): boolean {
 function submit() {
   if (!validate()) return
 
-  emit("addTask", {
+  emit('add-task', {
     title: form.title.trim(),
     description: form.description.trim() || null,
     priority: form.priority,
     status: form.status,
     deadline: form.dueDate || null,
-    createdBy: props.id,
-    role_id: props.role_id,
-    owner: form.assignedTo || null, // backend applies rules
-    project_id: form.projectId || null   // send null if NA
+    createdBy: props.user.id,        // Fix: use props.user.id instead of props.id
+    role_id: props.user.role_id,     // Fix: use props.user.role_id instead of props.role_id
+    owner: form.assignedTo ,
+    project_id: form.projectId || null
   })
 
-  // Reset form
-  form.title = ""
-  form.description = ""
-  form.priority = "medium"
-  form.status = "pending"
-  form.dueDate = ""
-  form.assignedTo = ""
-  form.projectId = ""
+  // // Reset form
+  // Object.assign(formData, {
+  //   title: '',
+  //   description: '',
+  //   priority: 'medium',
+  //   assignedTo: '',
+  //   dueDate: ''
+  // })
+  form.title = "";
+  form.description = "";
+  form.priority = "medium";
+  form.status = "pending";
+  form.dueDate = "";
+  form.assignedTo = "";
+  form.projectId = props.projectId?.toString() || "";
 }
 </script>
