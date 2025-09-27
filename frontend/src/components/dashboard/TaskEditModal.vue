@@ -17,6 +17,7 @@
         <!-- Body -->
         <div class="modal-body">
           <form @submit.prevent="save">
+            <!-- Title -->
             <div class="mb-3">
               <label class="form-label">Title</label>
               <input
@@ -27,6 +28,18 @@
               />
             </div>
 
+            <!-- Description -->
+            <div class="mb-3">
+              <label class="form-label">Description</label>
+              <textarea
+                v-model="form.description"
+                class="form-control"
+                rows="3"
+                placeholder="Enter task details"
+              ></textarea>
+            </div>
+
+            <!-- Priority -->
             <div class="mb-3">
               <label class="form-label">Priority</label>
               <select v-model="form.priority" class="form-select">
@@ -36,6 +49,7 @@
               </select>
             </div>
 
+            <!-- Deadline -->
             <div class="mb-3">
               <label class="form-label">Deadline</label>
               <input
@@ -45,6 +59,7 @@
               />
             </div>
 
+            <!-- Status -->
             <div class="mb-3">
               <label class="form-label">Status</label>
               <select v-model="form.status" class="form-select">
@@ -69,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, watch, toRefs } from "vue"
+import { reactive, watch } from "vue"
 
 const props = defineProps<{
   visible: boolean
@@ -78,27 +93,29 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "close"): void
-  (e: "save", task: any): void
 }>()
 
 const form = reactive({
   title: "",
+  description: "",
   priority: "medium",
   dueDate: "",
   status: "pending",
 })
 
-// Sync props → form
+// ✅ Sync props → form when editing existing task
 watch(
   () => props.task,
   (t) => {
     if (t) {
       form.title = t.title
+      form.description = t.description || ""
       form.priority = t.priority || "medium"
-      form.dueDate = t.dueDate ? t.dueDate.split("T")[0] : ""
+      form.dueDate = t.deadline ? t.deadline.split("T")[0] : "" // use DB field "deadline"
       form.status = t.status || "pending"
     } else {
       form.title = ""
+      form.description = ""
       form.priority = "medium"
       form.dueDate = ""
       form.status = "pending"
@@ -111,35 +128,18 @@ function close() {
   emit("close")
 }
 
-
-
-async function handleSave(updatedTask: any) {
-  const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      title: updatedTask.title,
-      priority: updatedTask.priority,
-      deadline: updatedTask.deadline,
-      status: updatedTask.status,
-      owner: updatedTask.owner,
-    }),
-  })
-  if (!res.ok) throw new Error("Failed to update task")
-  const { task } = await res.json()
-  console.log("Updated:", task)
-}
-
 async function save() {
   try {
     const updatedTask = { ...props.task, ...form }
+
     const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: updatedTask.title,
+        description: updatedTask.description,
         priority: updatedTask.priority,
-        deadline: updatedTask.deadline,
+        deadline: updatedTask.dueDate, // maps to DB
         status: updatedTask.status,
         owner: updatedTask.owner,
       }),
@@ -151,11 +151,10 @@ async function save() {
     console.log("Updated:", task)
 
     alert("✅ Task updated successfully")
-    emit("close") // close modal
+    close()
   } catch (err) {
     console.error(err)
     alert("❌ Failed to update task")
   }
 }
-
 </script>
