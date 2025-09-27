@@ -2,40 +2,49 @@ const express = require('express');
 const { supabaseClient } = require('../lib/supabaseClient');
 const router = express.Router();
 
-// GET /api/projects - get all projects
+// GET /api/project - get all project
 router.get('/', async (req, res) => {
   try {
     const { data, error } = await supabaseClient
-      .from('projects')
+      .from('project')
       .select('*');
     if (error) throw error;
+    // return as "projects" (array) for consistency with frontend
     res.json({ projects: data });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /api/projects/user/:userId - get projects where user is owner
+// GET /api/project/user/:userId - get project where user is owner
 router.get('/user/:userId', async (req, res) => {
   const { userId } = req.params;
   try {
     const { data, error } = await supabaseClient
-      .from('projects')
-      .select('*')
-      .or(`owner.eq.${userId},teamMembers.cs.{${userId}}`);
+      .from('project')
+      .select('*');
+    
     if (error) throw error;
+
+    // Filter projects for this user
+    const userProjects = data.filter(project => 
+      project.owner === userId || 
+      (project.teamMembers && project.teamMembers.includes(userId))
+    );
+
+    res.json({ projects: userProjects });
   } catch (err) {
+    console.error('Error:', err);
     res.status(500).json({ error: err.message });
   }
 });
 
-
-// GET /api/projects/:id - get single project
+// GET /api/project/:id - get single project
 router.get('/:id', async (req, res) => {
   const { id } = req.params;
   try {
     const { data, error } = await supabaseClient
-      .from('projects')
+      .from('project')
       .select('*')
       .eq('id', id)
       .single();
@@ -46,12 +55,12 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// POST /api/projects - create a new project
+// POST /api/project - create a new project
 router.post('/', async (req, res) => {
   const { title, description, status } = req.body;
   try {
     const { data, error } = await supabaseClient
-      .from('projects')
+      .from('project')
       .insert([{ title, description, status }])
       .select()
       .single();
@@ -62,13 +71,13 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PATCH /api/projects/:id - update a project
+// PATCH /api/project/:id - update a project
 router.patch('/:id', async (req, res) => {
   const { id } = req.params;
   const { title, description, status } = req.body;
   try {
     const { data, error } = await supabaseClient
-      .from('projects')
+      .from('project')
       .update({ title, description, status })
       .eq('id', id)
       .select()
@@ -80,17 +89,54 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/projects/:id - delete a project
+// DELETE /api/project/:id - delete a project
 router.delete('/:id', async (req, res) => {
   const { id } = req.params;
   try {
     const { error } = await supabaseClient
-      .from('projects')
+      .from('project')
       .delete()
       .eq('id', id);
     if (error) throw error;
     res.json({ message: 'Project deleted' });
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/project/:id/collaborators
+router.get('/:id/collaborators', async (req, res) => {
+  const { id } = req.params;
+  try {
+    console.log('Fetching collaborators for project:', id);
+
+    // Get project collaborators with joined profile data
+    const { data, error } = await supabaseClient
+      .from('project_collaborator')
+      .select(`
+        project_id,
+        collaborator_id,
+        profiles!collaborator_id (
+          id,
+          fullname
+        )
+      `)
+      .eq('project_id', id);
+
+    if (error) throw error;
+
+    console.log('Raw collaborator data:', data);
+
+    // Transform the data
+    const collaborators = (data || []).map(item => ({
+      id: item.collaborator_id,
+      fullname: item.profiles?.fullname || 'Unknown'
+    }));
+
+    console.log('Formatted collaborators:', collaborators);
+    res.json({ collaborators });
+  } catch (err) {
+    console.error('Error fetching collaborators:', err);
     res.status(500).json({ error: err.message });
   }
 });

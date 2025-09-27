@@ -18,7 +18,14 @@
         <div class="row">
           <!-- Task creation form -->
           <div class="col-lg-4">
-            <TaskForm :collaborators="collaborators" @addTask="addTask" />
+            <!-- Update TaskForm component with all required props -->
+            <TaskForm 
+              :collaborators="collaborators"
+              :user="user"
+              :projects="projects"
+              :project-id="currentProjectId"
+              @add-task="addTask"
+            />
           </div>
 
           <!-- Task list -->
@@ -54,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue"
+import { ref, onMounted, computed, watch } from "vue"
 import axios from "axios"
 
 import HeaderBar from "@/components/dashboard/HeaderBar.vue"
@@ -69,15 +76,15 @@ import DeleteTaskModal from "@/components/dashboard/DeleteTaskModal.vue"
 
 const props = defineProps({
   user: { type: Object, required: true },
-  projectId: { type: Number, required: true },
+  projectId: { type: Number, required: false, default: null }
 })
 
 /* ---------------- State ---------------- */
 const employees = ref<any[]>([])
 const tasks = ref<any[]>([])
 const projects = ref<any[]>([])
-const projectId = ref<number | null>(props.projectId)
-const collaborators = ref<any[]>([])
+const currentProjectId = ref<number | null>(props.projectId || null)
+const collaborators = ref<Array<{ id: string, fullname: string }>>([])
 const teamTasks = ref<any[]>([])
 
 const activeTab = ref<"tasks" | "activity">("tasks")
@@ -94,6 +101,7 @@ const selectedTask = ref<any | null>(null)
 
 /* ---------------- Lifecycle ---------------- */
 onMounted(async () => {
+  // load tasks/projects/collaborators on mount
   await fetchTasks()
   await fetchProjects()
   await fetchCollaborators()
@@ -116,21 +124,42 @@ async function fetchTasks() {
 async function fetchProjects() {
   try {
     const res = await axios.get(`http://localhost:5000/api/projects/user/${props.user.id}`)
-    projects.value = res.data.projects || []
-  } catch (err) {
-    console.error("Error fetching projects:", err)
+    projects.value = res.data.projects || [];
+    console.log('Fetched projects:', projects.value);
+    
+    // Use props.projectId instead of first project
+    if (props.projectId) {
+      currentProjectId.value = props.projectId
+      await fetchCollaborators()
+    }
+  } catch (err: any) {
+    console.error("Error fetching projects:", err.response?.data || err);
+    projects.value = [];
   }
 }
 
 async function fetchCollaborators() {
-  if (!projectId.value) return
+  if (!currentProjectId.value) {
+    console.log('No project ID available')
+    return
+  }
+
   try {
-    const res = await axios.get(`http://localhost:5000/api/projects/${projectId.value}/collaborators`)
-    collaborators.value = res.data.collaborators || []
-  } catch (err) {
-    console.error("Error fetching collaborators:", err)
+    const res = await axios.get(`http://localhost:5000/api/projects/${currentProjectId.value}/collaborators`);
+    collaborators.value = res.data.collaborators || [];
+    console.log('Fetched collaborators:', collaborators.value)
+  } catch (err: any) {
+    console.error("Error fetching collaborators:", err.response?.data || err);
+    collaborators.value = [];
   }
 }
+
+// Add this watch to handle project changes
+watch(currentProjectId, async (newId) => {
+  if (newId) {
+    await fetchCollaborators()
+  }
+}, { immediate: true })
 
 async function addTask(task: any) {
   try {
@@ -138,7 +167,7 @@ async function addTask(task: any) {
       ...task,
       createdBy: props.user.id,
       owner: props.user.id,
-      project_id: projectId.value,
+      project_id: currentProjectId.value,
     }
     const res = await axios.post("http://localhost:5000/api/tasks", payload)
     tasks.value.push(res.data.task)
