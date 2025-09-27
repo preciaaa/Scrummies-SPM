@@ -8,8 +8,9 @@
 
       <!-- Title -->
       <div class="mb-3">
-        <label class="form-label">Task Title</label>
-        <input v-model="form.title" type="text" class="form-control" placeholder="Enter task title..." />
+        <label class="form-label">Task Title<span class="text-danger">*</span></label>
+        <input v-model="form.title" type="text" class="form-control" />
+        <div v-if="errors.title" class="text-danger small">{{ errors.title }}</div>
       </div>
 
       <!-- Description -->
@@ -28,6 +29,16 @@
         </select>
       </div>
 
+
+      <!-- Status -->
+      <div class="mb-3">
+        <label class="form-label">Status</label>
+        <select v-model="form.status" class="form-select">
+          <option value="pending">Pending</option>
+          <option value="in_progress">In Progress</option>
+        </select>
+      </div>
+      
       <!-- Assign To -->
       <div class="mb-3">
         <label class="form-label">Assign To</label>
@@ -37,10 +48,21 @@
         </select>
       </div>
 
-      <!-- Due Date -->
+      <!-- Deadline -->
       <div class="mb-3">
         <label class="form-label">Due Date</label>
         <input v-model="form.dueDate" type="date" class="form-control" />
+        <div v-if="errors.dueDate" class="text-danger small">{{ errors.dueDate }}</div>
+      </div>
+      <!-- Project -->
+      <div class="mb-3">
+        <label class="form-label">Project</label>
+        <select v-model="form.projectId" class="form-select">
+          <option value="">NA</option>
+          <option v-for="p in projects" :key="p.id" :value="p.id">
+            {{ p.name }}
+          </option>
+        </select>
       </div>
 
       <div class="alert alert-info py-2 mb-3">
@@ -53,28 +75,70 @@
 </template>
 
 <script setup lang="ts">
-import { reactive } from "vue"
+import { reactive, ref } from "vue"
 
-const props = defineProps<{ collaborators: { id: string, fullname: string }[] }>()
-const emit = defineEmits<{
-  (e: "addTask", task: any): void
+const props = defineProps<{ 
+  collaborators: { id: string, fullname: string }[], 
+  user: { id: string, role_id: number }, 
+  projects: { id: string, name: string }[]
 }>()
+
+const emit = defineEmits<{ (e: "addTask", task: any): void }>()
 
 const form = reactive({
   title: "",
   description: "",
   priority: "medium",
+  status: "pending", 
   dueDate: "",
-  assignedTo: ""
+  assignedTo: "",
+  projectId: ""   // default = NA
 })
 
+const errors = reactive({
+  title: "",
+  dueDate: ""
+})
+
+function validate(): boolean {
+  errors.title = form.title.trim() ? "" : "Task title is required."
+  
+  if (form.dueDate) {
+    const chosen = new Date(form.dueDate)
+    if (isNaN(chosen.getTime()) || chosen <= new Date()) {
+      errors.dueDate = "Deadline must be a valid future date."
+    } else {
+      errors.dueDate = ""
+    }
+  } else {
+    errors.dueDate = ""
+  }
+
+  return !errors.title && !errors.dueDate
+}
+
 function submit() {
-  if (!form.title.trim()) return
-  emit("addTask", { ...form })
+  if (!validate()) return
+
+  emit("addTask", {
+    title: form.title.trim(),
+    description: form.description.trim() || null,
+    priority: form.priority,
+    status: form.status,
+    deadline: form.dueDate || null,
+    createdBy: props.id,
+    role_id: props.role_id,
+    owner: form.assignedTo || null, // backend applies rules
+    project_id: form.projectId || null   // send null if NA
+  })
+
+  // Reset form
   form.title = ""
   form.description = ""
   form.priority = "medium"
+  form.status = "pending"
   form.dueDate = ""
   form.assignedTo = ""
+  form.projectId = ""
 }
 </script>
