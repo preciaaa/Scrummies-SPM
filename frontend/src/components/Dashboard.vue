@@ -76,7 +76,7 @@ const props = defineProps({
 const employees = ref<any[]>([])
 const tasks = ref<any[]>([])
 const projects = ref<any[]>([])
-const projectId = ref<number | null>(null)
+const projectId = ref<number | null>(props.projectId)
 const collaborators = ref<any[]>([])
 const teamTasks = ref<any[]>([])
 
@@ -94,104 +94,98 @@ const selectedTask = ref<any | null>(null)
 
 /* ---------------- Lifecycle ---------------- */
 onMounted(async () => {
-  // Sample tasks
-  tasks.value = [
-    {
-      id: 1,
-      title: "Complete project documentation",
-      description: "Write comprehensive documentation for the new project",
-      priority: "high",
-      dueDate: "2025-09-30",
-      completed: false,
-      status: "active",
-      assignedTo: props.user.id,
-      department: props.user.department,
-      auditLog: [
-        {
-          id: 1,
-          userName: props.user.fullname,
-          description: 'created task "Complete project documentation"',
-          timestamp: new Date().toISOString(),
-        },
-      ],
-    },
-    {
-      id: 2,
-      title: "Review code changes",
-      description: "Review pull requests from team members",
-      priority: "medium",
-      dueDate: "2025-09-25",
-      completed: true,
-      status: "completed",
-      assignedTo: props.user.id,
-      department: props.user.department,
-      auditLog: [
-        {
-          id: 2,
-          userName: props.user.fullname,
-          description: 'completed task "Review code changes"',
-          timestamp: new Date().toISOString(),
-        },
-      ],
-    },
-  ]
-
-  // Sample team tasks
-  teamTasks.value = [
-    {
-      id: 3,
-      title: "Team Meeting Preparation",
-      description: "Prepare agenda for weekly team meeting",
-      priority: "medium",
-      dueDate: "2025-09-28",
-      completed: false,
-      status: "active",
-      assignedTo: "John Doe",
-      assignedToName: "John Doe",
-      department: "IT",
-    },
-    {
-      id: 4,
-      title: "Client Presentation",
-      description: "Create presentation slides for client meeting",
-      priority: "high",
-      dueDate: "2025-09-27",
-      completed: false,
-      status: "active",
-      assignedTo: "Jane Smith",
-      assignedToName: "Jane Smith",
-      department: "Sales",
-    },
-  ]
-
-  await fetchUserProject()
+  await fetchTasks()
+  await fetchProjects()
   await fetchCollaborators()
+  updateTeamTasks()
 })
 
 /* ---------------- API Calls ---------------- */
-async function fetchUserProject() {
+async function fetchTasks() {
   try {
-    const response = await axios.get(
-      `http://localhost:5000/api/projects/user/${props.user.id}`
-    )
-    if (response.data?.projects?.length > 0) {
-      projectId.value = response.data.projects[0].project_id
-      await fetchCollaborators()
-    }
+    const res = await axios.get(`http://localhost:5000/api/tasks/userTask?owner=${props.user.id}`)
+    const rawTasks = res.data.task
+    tasks.value = rawTasks
+    console.log("Tasks loaded:", tasks.value)
   } catch (err) {
-    console.error("Error fetching user project:", err)
+    console.error("Error fetching tasks:", err)
+    tasks.value = []
+  }
+}
+
+async function fetchProjects() {
+  try {
+    const res = await axios.get(`http://localhost:5000/api/projects/user/${props.user.id}`)
+    projects.value = res.data.projects || []
+  } catch (err) {
+    console.error("Error fetching projects:", err)
   }
 }
 
 async function fetchCollaborators() {
   if (!projectId.value) return
   try {
-    const response = await axios.get(
-      `http://localhost:5000/api/projects/${projectId.value}/collaborators`
-    )
-    collaborators.value = response.data.collaborators
+    const res = await axios.get(`http://localhost:5000/api/projects/${projectId.value}/collaborators`)
+    collaborators.value = res.data.collaborators || []
   } catch (err) {
     console.error("Error fetching collaborators:", err)
+  }
+}
+
+async function addTask(task: any) {
+  try {
+    const payload = {
+      ...task,
+      createdBy: props.user.id,
+      owner: props.user.id,
+      project_id: projectId.value,
+    }
+    const res = await axios.post("http://localhost:5000/api/tasks", payload)
+    tasks.value.push(res.data.task)
+  } catch (err) {
+    console.error("Error creating task:", err)
+  }
+}
+
+async function toggleComplete(task: any) {
+  const newStatus = task.status === "completed" ? "active" : "completed"
+  try {
+    const res = await axios.patch(`http://localhost:5000/api/tasks/${task.id}`, {
+      newStatus,
+      userName: props.user.fullname,
+    })
+    Object.assign(task, res.data.task)
+  } catch (err) {
+    console.error("Error updating task status:", err)
+  }
+}
+
+async function deleteTask() {
+  if (!taskToDelete.value) return
+  isDeleting.value = true
+  try {
+    await axios.delete(`http://localhost:5000/api/tasks/${taskToDelete.value.id}`, {
+      data: { userName: props.user.fullname },
+    })
+    tasks.value = tasks.value.filter((t) => t.id !== taskToDelete.value?.id)
+    showDeleteModal.value = false
+    taskToDelete.value = null
+  } catch (err) {
+    console.error("Error deleting task:", err)
+  } finally {
+    isDeleting.value = false
+  }
+}
+
+async function viewTaskDetails(taskId: number) {
+  try {
+    const res = await axios.post(`http://localhost:5000/api/tasks/${taskId}/view`, {
+      userName: props.user.fullname,
+    })
+    selectedTask.value = tasks.value.find((t) => t.id === taskId) || null
+    showDetailsModal.value = true
+  } catch (err) {
+    console.error("Error viewing task:", err)
   }
 }
 
@@ -214,8 +208,7 @@ const highPriorityTasks = computed(() =>
 )
 const userProjects = computed(() =>
   projects.value.filter(
-    (p) =>
-      p.owner === props.user.id || p.teamMembers?.includes(props.user.id)
+    (p) => p.owner === props.user.id || p.teamMembers?.includes(props.user.id)
   )
 )
 const allAuditEntries = computed(() =>
@@ -238,51 +231,7 @@ const statsCards = computed(() => [
   { title: "High Priority", count: highPriorityTasks.value.length },
 ])
 
-/* ---------------- Methods ---------------- */
-function addTask(task: any) {
-  const newTask = {
-    ...task,
-    id: Date.now(),
-    status: "active",
-    completed: false,
-    createdBy: props.user.id,
-    createdAt: new Date().toISOString(),
-    auditLog: [
-      {
-        id: Date.now(),
-        userName: props.user.fullname,
-        description: `created task "${task.title}"`,
-        timestamp: new Date().toISOString(),
-      },
-    ],
-  }
-  tasks.value.push(newTask)
-}
-
-function toggleComplete(task: any) {
-  const newStatus = task.status === "completed" ? "active" : "completed"
-  changeTaskStatus(task, newStatus)
-}
-
-function changeTaskStatus(task: any, newStatus: string) {
-  if (task.status === newStatus) return
-  const auditEntry = {
-    id: Date.now(),
-    userName: props.user.fullname,
-    description: `changed status from "${task.status}" to "${newStatus}"`,
-    timestamp: new Date().toISOString(),
-  }
-  task.status = newStatus
-  task.completed = newStatus === "completed"
-  if (!task.auditLog) task.auditLog = []
-  task.auditLog.push(auditEntry)
-}
-
-function viewTaskDetails(taskId: number) {
-  selectedTask.value = tasks.value.find((t) => t.id === taskId) || null
-  showDetailsModal.value = true
-}
-
+/* ---------------- Helpers ---------------- */
 function closeDetails() {
   showDetailsModal.value = false
   selectedTask.value = null
@@ -299,21 +248,13 @@ function cancelDelete() {
   isDeleting.value = false
 }
 
-async function deleteTask() {
-  if (!taskToDelete.value) return
-  isDeleting.value = true
-  try {
-    tasks.value = tasks.value.filter((t) => t.id !== taskToDelete.value.id)
-    console.log("Task deleted:", taskToDelete.value.title)
-    showDeleteModal.value = false
-    taskToDelete.value = null
-  } finally {
-    isDeleting.value = false
-  }
-}
-
 function getEmployeeName(id: number) {
   return employees.value.find((e) => e.id === id)?.fullname || "Unknown"
 }
 
+function updateTeamTasks() {
+  teamTasks.value = tasks.value.filter(
+    (t) => t.department === props.user.department
+  )
+}
 </script>

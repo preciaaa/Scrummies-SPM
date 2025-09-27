@@ -15,6 +15,21 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/projects/user/:userId - get projects where user is owner
+router.get('/user/:userId', async (req, res) => {
+  const { userId } = req.params;
+  try {
+    const { data, error } = await supabaseClient
+      .from('projects')
+      .select('*')
+      .or(`owner.eq.${userId},teamMembers.cs.{${userId}}`);
+    if (error) throw error;
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
 // GET /api/projects/:id - get single project
 router.get('/:id', async (req, res) => {
   const { id } = req.params;

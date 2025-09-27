@@ -2,18 +2,24 @@ const express = require('express');
 const { supabaseClient } = require('../lib/supabaseClient');
 const router = express.Router();
 
-// GET /api/tasks/userTasks?owner=<uuid>
-router.get('/userTasks', async (req, res) => {
-  const { owner } = req.query;
-  try {
-    let query = supabaseClient.from('tasks').select('*');
-    if (owner) query = query.eq('owner', owner);
+// GET /api/tasks/userTask?owner=<uuid>
+router.get('/userTask', async (req, res) => {
+  const owner = req.query.owner || req.query.userId;
+  if (!owner) {
+    return res.status(400).json({ error: 'owner or userId query parameter is required' });
+  }
 
-    const { data, error } = await query;
+  try {
+    const { data, error } = await supabaseClient
+      .from('task')
+      .select('*')
+      .eq('owner', owner); 
+
     if (error) throw error;
 
-    res.json({ tasks: data });
+    res.json({ task: data });
   } catch (err) {
+    console.error('Error fetching user task:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -23,7 +29,7 @@ router.get('/userTaskByProject', async (req, res) => {
   const { owner, projectId, createdBy } = req.query;
 
   try {
-    let query = supabaseClient.from('tasks').select('*');
+    let query = supabaseClient.from('task').select('*');
     if (owner) query = query.eq('owner', owner);
     if (createdBy) query = query.eq('createdBy', createdBy);
     if (projectId) query = query.eq('project_id', projectId);
@@ -31,7 +37,7 @@ router.get('/userTaskByProject', async (req, res) => {
     const { data, error } = await query;
     if (error) throw error;
 
-    res.json({ tasks: data });
+    res.json({ task: data });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -41,7 +47,7 @@ router.get('/userTaskByProject', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const { data, error } = await supabaseClient
-      .from('tasks')
+      .from('task')
       .select('*')
       .eq('id', req.params.id)
       .single();
@@ -59,7 +65,7 @@ router.post('/', async (req, res) => {
 
   try {
     const { data, error } = await supabaseClient
-      .from('tasks')
+      .from('task')
       .insert([{
         title,
         description,
@@ -97,7 +103,7 @@ router.patch('/:id', async (req, res) => {
 
   try {
     const { data, error } = await supabaseClient
-      .from('tasks')
+      .from('task')
       .update(updates)
       .eq('id', taskId)
       .select()
@@ -114,7 +120,7 @@ router.patch('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     const { error } = await supabaseClient
-      .from('tasks')
+      .from('task')
       .delete()
       .eq('id', req.params.id);
 
@@ -158,7 +164,7 @@ router.post('/assign', async (req, res) => {
     // 3. Permission check
     const allowedRoles = ['Admin', 'Director', 'Manager'];
     if (!allowedRoles.includes(assignerRole)) {
-      return res.status(403).json({ error: 'You do not have permission to assign tasks.' });
+      return res.status(403).json({ error: 'You do not have permission to assign task.' });
     }
 
     // 4. Determine allowed assignees
@@ -177,7 +183,7 @@ router.post('/assign', async (req, res) => {
 
     // 5. Update task owner
     const { data: task, error: taskError } = await supabaseClient
-      .from('tasks')
+      .from('task')
       .update({ owner: newOwnerId, last_updated: new Date().toISOString() })
       .eq('id', taskId)
       .select()
