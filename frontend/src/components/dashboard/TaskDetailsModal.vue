@@ -43,16 +43,25 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ 
-  task: any | null 
-}>()
+import { ref, onMounted } from 'vue'
+import axios from 'axios'
 
-defineEmits<{
-  close: []
-}>()
+const props = defineProps<{ taskId: number | null }>()
+const emit = defineEmits(['close'])
 
-function formatDate(dateString: string) {
-  if (!dateString) return 'No date set'
-  return new Date(dateString).toLocaleString()
+const task = ref<any | null>(null)
+
+onMounted(async () => {
+  if (!props.taskId) return
+  try {
+    const res = await axios.get(`http://localhost:5000/api/tasks/${props.taskId}`)
+    task.value = res.data.task
+  } catch (err) {
+    console.error('Error fetching task details:', err)
+  }
+})
+
+function formatDate(d: string) {
+  return new Date(d).toLocaleString()
 }
 </script>
