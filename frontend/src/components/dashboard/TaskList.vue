@@ -35,8 +35,8 @@
                 </p>
               </div>
               <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onView(t.id)">
-                  View
+                <button class="btn btn-outline-info" @click="onEdit(t.id)">
+                  ✏️
                 </button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">
                   ✔
@@ -74,8 +74,8 @@
                 </p>
               </div>
               <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onView(t.id)">
-                  View
+                <button class="btn btn-outline-info" @click="onEdit(t.id)">
+                  ✏️
                 </button>
                 <button class="btn btn-outline-warning" @click="onToggle(t)">
                   ↺
@@ -95,10 +95,19 @@
       </div>
     </div>
   </div>
+
+   <!-- Task Edit Modal -->
+  <TaskEditModal
+    :visible="showModal"
+    :task="selectedTask"
+    @close="showModal = false"
+    @save="handleSave"
+  />
 </template>
 
 <script setup lang="ts">
 import { ref } from "vue"
+import TaskEditModal from "./TaskEditModal.vue"
 
 const props = defineProps<{
   activeTasks: any[]
@@ -126,5 +135,21 @@ function onDelete(task: any) {
 }
 function formatDate(d: string) {
   return new Date(d).toLocaleDateString()
+}
+const selectedTask = ref<any | null>(null)
+const showModal = ref(false)
+
+function onEdit(id: number) {
+  const task = props.activeTasks.find((t) => t.id === id) 
+             || props.completedTasks.find((t) => t.id === id)
+  selectedTask.value = task
+  showModal.value = true
+}
+
+function handleSave(updatedTask: any) {
+  // Call API (PATCH) here
+  // Example: emit("update", updatedTask)
+  console.log("Saving task:", updatedTask)
+  showModal.value = false
 }
 </script>
