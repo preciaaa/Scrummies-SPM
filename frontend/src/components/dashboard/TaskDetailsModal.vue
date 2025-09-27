@@ -10,24 +10,29 @@
           <h6 class="mb-2">{{ task.title }}</h6>
           <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
           <p><strong>Due Date:</strong> {{ formatDate(task.dueDate) }}</p>
+          <p><strong>Priority:</strong> 
+            <span class="badge" :class="{
+              'bg-danger': task.priority === 'high',
+              'bg-warning text-dark': task.priority === 'medium',
+              'bg-secondary': task.priority === 'low'
+            }">{{ task.priority }}</span>
+          </p>
           <p>
             <strong>Status:</strong>
             <span class="badge" :class="{
-              'bg-success': task.completed,
-              'bg-danger': !task.completed && task.priority === 'high',
-              'bg-warning text-dark': !task.completed && task.priority === 'medium',
-              'bg-secondary': !task.completed && task.priority === 'low'
-            }">{{ task.completed ? "Completed" : "Active" }}</span>
+              'bg-success': task.status === 'completed',
+              'bg-primary': task.status === 'active'
+            }">{{ task.status }}</span>
           </p>
           <hr>
-          <h6>Status History / Comments</h6>
+          <h6>Activity History</h6>
           <div v-if="task.auditLog?.length">
             <div v-for="entry in task.auditLog" :key="entry.id" class="mb-2 p-2 border-bottom">
               <strong>{{ entry.userName }}</strong> <span class="text-muted">{{ entry.description }}</span><br>
               <small class="text-muted">{{ formatDate(entry.timestamp) }}</small>
             </div>
           </div>
-          <div v-else class="text-muted">No history available.</div>
+          <div v-else class="text-muted">No activity history available.</div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" @click="$emit('close')">Close</button>
@@ -38,6 +43,16 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ task: any | null }>()
-function formatDate(d: string) { return new Date(d).toLocaleString() }
+defineProps<{ 
+  task: any | null 
+}>()
+
+defineEmits<{
+  close: []
+}>()
+
+function formatDate(dateString: string) {
+  if (!dateString) return 'No date set'
+  return new Date(dateString).toLocaleString()
+}
 </script>
