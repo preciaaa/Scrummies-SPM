@@ -12,7 +12,12 @@
           placeholder="Search tasks..."
         />
 
-        <TeamTasks v-if="showTeamTasks" :tasks="teamTasks" :department="user.department" />
+        <TeamTasks
+          v-if="showTeamTasks.value"
+          :user-id="props.user.id"
+          :department="props.user.department"
+          @view="viewTaskDetails"
+        />
         <TaskStats :cards="statsCards" />
 
         <div class="row">
