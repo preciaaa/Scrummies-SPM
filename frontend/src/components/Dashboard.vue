@@ -40,9 +40,10 @@
     <!-- Modals -->
     <TaskDetailsModal
       v-if="showDetailsModal"
-      :task="selectedTask"
+      :task-id="selectedTaskId"
       @close="closeDetails"
     />
+
     <DeleteTaskModal
       v-if="showDeleteModal"
       :task="taskToDelete"
@@ -90,7 +91,13 @@ const isDeleting = ref(false)
 
 // Details modal
 const showDetailsModal = ref(false)
-const selectedTask = ref<any | null>(null)
+const selectedTaskId = ref<number | null>(null)
+
+function viewTaskDetails(taskId: number) {
+  selectedTaskId.value = taskId
+  showDetailsModal.value = true
+}
+
 
 /* ---------------- Lifecycle ---------------- */
 onMounted(async () => {
@@ -234,7 +241,7 @@ const statsCards = computed(() => [
 /* ---------------- Helpers ---------------- */
 function closeDetails() {
   showDetailsModal.value = false
-  selectedTask.value = null
+  selectedTaskId.value = null
 }
 
 function confirmDeleteTask(task: any) {
