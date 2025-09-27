@@ -1,159 +1,80 @@
 const express = require('express');
 const { supabaseClient } = require('../lib/supabaseClient');
 const router = express.Router();
-const auth = require('../lib/auth');
 
-// GET /api/tasks?userId=<id>
+// GET /api/projects - get all projects
 router.get('/', async (req, res) => {
-  const { userId } = req.query;
   try {
     const { data, error } = await supabaseClient
-      .from('tasks')
-      .select('*')
-      .eq('owner_id', userId);
+      .from('projects')
+      .select('*');
     if (error) throw error;
-    res.json({ tasks: data });
+    res.json({ projects: data });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /api/tasks/:id
+// GET /api/projects/:id - get single project
 router.get('/:id', async (req, res) => {
-  const taskId = req.params.id;
+  const { id } = req.params;
   try {
     const { data, error } = await supabaseClient
-      .from('tasks')
+      .from('projects')
       .select('*')
-      .eq('id', taskId)
+      .eq('id', id)
       .single();
     if (error) throw error;
-    res.json({ task: data });
+    res.json({ project: data });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// POST /api/tasks
+// POST /api/projects - create a new project
 router.post('/', async (req, res) => {
-  const { title, description, priority, dueDate, owner_id, assignedTo, createdBy, userName } = req.body;
+  const { title, description, status } = req.body;
   try {
-    const auditEntry = {
-      id: Date.now(),
-      userName: userName || 'unknown',
-      description: `created task "${title}"`,
-      timestamp: new Date().toISOString()
-    };
     const { data, error } = await supabaseClient
-      .from('tasks')
-      .insert([{
-        title,
-        description,
-        priority,
-        dueDate,
-        owner_id,
-        assignedTo,
-        createdBy,
-        completed: false,
-        status: 'active',
-        audit_log: [auditEntry],
-        created_at: new Date().toISOString()
-      }])
-      .select();
+      .from('projects')
+      .insert([{ title, description, status }])
+      .select()
+      .single();
     if (error) throw error;
-    res.json({ task: data[0] });
+    res.json({ project: data });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// PATCH /api/tasks/:id
+// PATCH /api/projects/:id - update a project
 router.patch('/:id', async (req, res) => {
-  const taskId = req.params.id;
-  const { newStatus, userName, description } = req.body;
+  const { id } = req.params;
+  const { title, description, status } = req.body;
   try {
-    const { data: task, error: getError } = await supabaseClient
-      .from('tasks')
-      .select('audit_log, status')
-      .eq('id', taskId)
-      .single();
-    if (getError) throw getError;
-    const auditEntry = {
-      id: Date.now(),
-      userName,
-      description: description || `changed status from "${task.status}" to "${newStatus}"`,
-      timestamp: new Date().toISOString()
-    };
-    const newAuditLog = (task.audit_log || []).concat(auditEntry);
     const { data, error } = await supabaseClient
-      .from('tasks')
-      .update({ status: newStatus, completed: (newStatus === 'completed'), audit_log: newAuditLog })
-      .eq('id', taskId)
-      .select();
+      .from('projects')
+      .update({ title, description, status })
+      .eq('id', id)
+      .select()
+      .single();
     if (error) throw error;
-    res.json({ task: data[0], auditEntry });
+    res.json({ project: data });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// DELETE /api/tasks/:id
+// DELETE /api/projects/:id - delete a project
 router.delete('/:id', async (req, res) => {
-  const taskId = req.params.id;
-  const { userName } = req.body;
-
+  const { id } = req.params;
   try {
-    const { data: task, error: getError } = await supabaseClient
-      .from('tasks')
-      .select('audit_log, title')
-      .eq('id', taskId)
-      .single();
-    if (getError) throw getError;
-
-    const auditEntry = {
-      id: Date.now(),
-      userName,
-      description: `deleted task "${task.title}"`,
-      timestamp: new Date().toISOString()
-    };
-
-
     const { error } = await supabaseClient
-      .from('tasks')
+      .from('projects')
       .delete()
-      .eq('id', taskId);
+      .eq('id', id);
     if (error) throw error;
-
-    res.json({ message: 'Task deleted', auditEntry });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-//  POST /api/tasks/:id/view -- log viewing the task details
-router.post('/:id/view', async (req, res) => {
-  const taskId = req.params.id;
-  const { userName } = req.body;
-  try {
-    const { data: task, error: getError } = await supabaseClient
-      .from('tasks')
-      .select('audit_log')
-      .eq('id', taskId)
-      .single();
-    if (getError) throw getError;
-    const auditEntry = {
-      id: Date.now(),
-      userName,
-      description: 'viewed task details',
-      timestamp: new Date().toISOString()
-    };
-    const newAuditLog = (task.audit_log || []).concat(auditEntry);
-    const { error } = await supabaseClient
-      .from('tasks')
-      .update({ audit_log: newAuditLog })
-      .eq('id', taskId);
-    if (error) throw error;
-    res.json({ message: 'Task view recorded', auditEntry });
+    res.json({ message: 'Project deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
