@@ -16,6 +16,8 @@
         </li>
       </ul>
 
+      
+
       <!-- Active Tasks -->
       <div v-if="tab === 'active'">
         <div v-if="activeTasks.length === 0" class="text-center text-muted py-3">
@@ -35,8 +37,8 @@
                 </p>
               </div>
               <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onView(t.id)">
-                  View
+                <button class="btn btn-outline-info" @click="onEdit(t.id)">
+                  ✏️
                 </button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">
                   ✔
@@ -54,6 +56,7 @@
           </button>
         </div>
       </div>
+      
 
       <!-- Completed Tasks -->
       <div v-else>
@@ -74,8 +77,8 @@
                 </p>
               </div>
               <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onView(t.id)">
-                  View
+                <button class="btn btn-outline-info" @click="onEdit(t.id)">
+                  ✏️
                 </button>
                 <button class="btn btn-outline-warning" @click="onToggle(t)">
                   ↺
@@ -87,18 +90,32 @@
             </div>
           </li>
         </ul>
+        
         <div v-if="completedTasks.length > 3" class="text-center mt-2">
           <button class="btn btn-link btn-sm" @click="showAllCompleted = !showAllCompleted">
             {{ showAllCompleted ? "Show Less" : "Show More" }}
           </button>
         </div>
+        
       </div>
+         <!-- Task Edit Modal -->
+         <div>
+        <TaskEditModal
+          :visible="showModal"
+          :task="selectedTask"
+          @close="showModal = false"
+          @save="handleSave"
+        />
+        </div>
     </div>
   </div>
+
+
 </template>
 
 <script setup lang="ts">
 import { ref } from "vue"
+import TaskEditModal from "./TaskEditModal.vue"
 
 const props = defineProps<{
   activeTasks: any[]
@@ -127,4 +144,14 @@ function onDelete(task: any) {
 function formatDate(d: string) {
   return new Date(d).toLocaleDateString()
 }
+const selectedTask = ref<any | null>(null)
+const showModal = ref(false)
+
+function onEdit(id: number) {
+  const task = props.activeTasks.find((t) => t.id === id) 
+             || props.completedTasks.find((t) => t.id === id)
+  selectedTask.value = task
+  showModal.value = true
+}
+
 </script>
