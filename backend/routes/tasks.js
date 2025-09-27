@@ -1,61 +1,196 @@
-// backend/routes/profiles.js
 const express = require('express');
 const { supabaseClient } = require('../lib/supabaseClient');
 const router = express.Router();
 
-// GET /api/tasks?userId=<id>
-router.get('/', async (req, res) => {
-  const { userId } = req.query
+// GET /api/tasks/userTasks?owner=<uuid>
+router.get('/userTasks', async (req, res) => {
+  const { owner } = req.query;
+  try {
+    let query = supabaseClient.from('tasks').select('*');
+    if (owner) query = query.eq('owner', owner);
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    res.json({ tasks: data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/tasks/userTaskByProject?owner=<uuid>&projectId=<id> - get user task for a project
+router.get('/userTaskByProject', async (req, res) => {
+  const { owner, projectId, createdBy } = req.query;
+
+  try {
+    let query = supabaseClient.from('tasks').select('*');
+    if (owner) query = query.eq('owner', owner);
+    if (createdBy) query = query.eq('createdBy', createdBy);
+    if (projectId) query = query.eq('project_id', projectId);
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    res.json({ tasks: data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/tasks/:id - get task by task id
+router.get('/:id', async (req, res) => {
   try {
     const { data, error } = await supabaseClient
       .from('tasks')
       .select('*')
-      .eq('owner_id', userId)
+      .eq('id', req.params.id)
+      .single();
 
-    if (error) throw error
-    res.json({ tasks: data })
+    if (error) throw error;
+    res.json({ task: data });
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    res.status(500).json({ error: err.message });
   }
-})
+});
 
-router.post('/assign', async (req, res) => {
-  const { taskId, newOwnerId, projectId, managerId } = req.body
+// POST /api/tasks - add new task
+router.post('/', async (req, res) => {
+  const { title, description, priority, deadline, project_id, parent_task_id, createdBy, owner } = req.body;
 
   try {
-    // Get project members
-    const { data: members, error: membersError } = await supabaseClient
-      .from('project_members')
-      .select('user_id, profiles(role_id, manager_id)')
-      .eq('project_id', projectId)
-
-    if (membersError) throw membersError
-
-    // Find manager and subordinates
-    const manager = members.find(m => m.user_id === managerId)
-    const subordinates = members.filter(m => m.profiles.manager_id === managerId)
-
-    // Only allow manager or above to assign, and only to subordinates
-    if (!manager || !['Manager', 'Admin'].includes(manager.profiles.role_id)) {
-      return res.status(403).json({ error: 'Only managers or above can assign tasks.' })
-    }
-    if (!subordinates.some(s => s.user_id === newOwnerId)) {
-      return res.status(403).json({ error: 'Can only assign to your subordinates.' })
-    }
-
-    // Transfer ownership
     const { data, error } = await supabaseClient
       .from('tasks')
-      .update({ owner_id: newOwnerId })
-      .eq('id', taskId)
-      .eq('project_id', projectId)
+      .insert([{
+        title,
+        description,
+        priority,
+        deadline,
+        project_id,
+        parent_task_id,
+        createdBy,
+        owner,
+        status: 'active',
+        created_at: new Date().toISOString(),
+        last_updated: new Date().toISOString()
+      }])
       .select()
+      .single();
 
-    if (error) throw error
-    res.json({ task: data[0] })
+    if (error) throw error;
+    res.json({ task: data });
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    res.status(500).json({ error: err.message });
   }
-})
+});
+
+// PATCH /api/tasks/:id
+// Update by (status, title, priority, deadline, owner)
+router.patch('/:id', async (req, res) => {
+  const taskId = req.params.id;
+  const updates = { ...req.body, last_updated: new Date().toISOString() };
+
+  if (updates.status === 'completed') {
+    updates.completed_datetime = new Date().toISOString();
+  } else if (updates.status && updates.status !== 'completed') {
+    updates.completed_datetime = null;
+  }
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('tasks')
+      .update(updates)
+      .eq('id', taskId)
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.json({ task: data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /api/tasks/:id - delete task by id
+router.delete('/:id', async (req, res) => {
+  try {
+    const { error } = await supabaseClient
+      .from('tasks')
+      .delete()
+      .eq('id', req.params.id);
+
+    if (error) throw error;
+    res.json({ message: 'Task deleted' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/tasks/assign - assign task by id
+router.post('/assign', async (req, res) => {
+  const { taskId, newOwnerId, assignerId } = req.body;
+
+  try {
+    // 1. Fetch assigner and new assignee profiles
+    const { data: assigner, error: assignerError } = await supabaseClient
+      .from('profiles')
+      .select('id, fullname, role_id, department_id')
+      .eq('id', assignerId)
+      .single();
+    if (assignerError || !assigner) return res.status(404).json({ error: 'Assigner not found.' });
+
+    const { data: assignee, error: assigneeError } = await supabaseClient
+      .from('profiles')
+      .select('id, fullname, role_id, department_id')
+      .eq('id', newOwnerId)
+      .single();
+    if (assigneeError || !assignee) return res.status(404).json({ error: 'Assignee not found.' });
+
+    // 2. Fetch assigner role name
+    const { data: roleData, error: roleError } = await supabaseClient
+      .from('role')
+      .select('name')
+      .eq('role_id', assigner.role_id)
+      .single();
+    if (roleError || !roleData) return res.status(500).json({ error: 'Assigner role not found.' });
+
+    const assignerRole = roleData.name;
+
+    // 3. Permission check
+    const allowedRoles = ['Admin', 'Director', 'Manager'];
+    if (!allowedRoles.includes(assignerRole)) {
+      return res.status(403).json({ error: 'You do not have permission to assign tasks.' });
+    }
+
+    // 4. Determine allowed assignees
+    let allowed = false;
+
+    if (['Admin', 'Director'].includes(assignerRole)) {
+      allowed = true; // can assign to anyone
+    } else if (assignerRole === 'Manager') {
+      // managers can assign only within their department
+      allowed = assigner.department_id === assignee.department_id;
+    }
+
+    if (!allowed) {
+      return res.status(403).json({ error: 'You cannot assign this task to this user.' });
+    }
+
+    // 5. Update task owner
+    const { data: task, error: taskError } = await supabaseClient
+      .from('tasks')
+      .update({ owner: newOwnerId, last_updated: new Date().toISOString() })
+      .eq('id', taskId)
+      .select()
+      .single();
+
+    if (taskError || !task) return res.status(404).json({ error: 'Task not found.' });
+
+    res.json({ task });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 module.exports = router;
