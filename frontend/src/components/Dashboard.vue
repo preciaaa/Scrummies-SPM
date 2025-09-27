@@ -12,7 +12,12 @@
           placeholder="Search tasks..."
         />
 
-        <TeamTasks v-if="showTeamTasks" :tasks="teamTasks" :department="user.department" />
+        <TeamTasks
+          v-if="showTeamTasks.value"
+          :user-id="props.user.id"
+          :department="props.user.department"
+          @view="viewTaskDetails"
+        />
         <TaskStats :cards="statsCards" />
 
         <div class="row">
@@ -40,9 +45,10 @@
     <!-- Modals -->
     <TaskDetailsModal
       v-if="showDetailsModal"
-      :task="selectedTask"
+      :task-id="selectedTaskId"
       @close="closeDetails"
     />
+
     <DeleteTaskModal
       v-if="showDeleteModal"
       :task="taskToDelete"
@@ -90,7 +96,13 @@ const isDeleting = ref(false)
 
 // Details modal
 const showDetailsModal = ref(false)
-const selectedTask = ref<any | null>(null)
+const selectedTaskId = ref<number | null>(null)
+
+function viewTaskDetails(taskId: number) {
+  selectedTaskId.value = taskId
+  showDetailsModal.value = true
+}
+
 
 /* ---------------- Lifecycle ---------------- */
 onMounted(async () => {
@@ -177,18 +189,6 @@ async function deleteTask() {
   }
 }
 
-async function viewTaskDetails(taskId: number) {
-  try {
-    const res = await axios.post(`http://localhost:5000/api/tasks/${taskId}/view`, {
-      userName: props.user.fullname,
-    })
-    selectedTask.value = tasks.value.find((t) => t.id === taskId) || null
-    showDetailsModal.value = true
-  } catch (err) {
-    console.error("Error viewing task:", err)
-  }
-}
-
 /* ---------------- Computed ---------------- */
 const filteredTasks = computed(() =>
   tasks.value.filter(
@@ -234,7 +234,7 @@ const statsCards = computed(() => [
 /* ---------------- Helpers ---------------- */
 function closeDetails() {
   showDetailsModal.value = false
-  selectedTask.value = null
+  selectedTaskId.value = null
 }
 
 function confirmDeleteTask(task: any) {
