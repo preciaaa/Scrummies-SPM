@@ -16,6 +16,8 @@
         </li>
       </ul>
 
+      
+
       <!-- Active Tasks -->
       <div v-if="tab === 'active'">
         <div v-if="activeTasks.length === 0" class="text-center text-muted py-3">
@@ -54,6 +56,7 @@
           </button>
         </div>
       </div>
+      
 
       <!-- Completed Tasks -->
       <div v-else>
@@ -87,22 +90,27 @@
             </div>
           </li>
         </ul>
+        
         <div v-if="completedTasks.length > 3" class="text-center mt-2">
           <button class="btn btn-link btn-sm" @click="showAllCompleted = !showAllCompleted">
             {{ showAllCompleted ? "Show Less" : "Show More" }}
           </button>
         </div>
+        
       </div>
+         <!-- Task Edit Modal -->
+         <div>
+        <TaskEditModal
+          :visible="showModal"
+          :task="selectedTask"
+          @close="showModal = false"
+          @save="handleSave"
+        />
+        </div>
     </div>
   </div>
 
-   <!-- Task Edit Modal -->
-  <TaskEditModal
-    :visible="showModal"
-    :task="selectedTask"
-    @close="showModal = false"
-    @save="handleSave"
-  />
+
 </template>
 
 <script setup lang="ts">
@@ -146,10 +154,4 @@ function onEdit(id: number) {
   showModal.value = true
 }
 
-function handleSave(updatedTask: any) {
-  // Call API (PATCH) here
-  // Example: emit("update", updatedTask)
-  console.log("Saving task:", updatedTask)
-  showModal.value = false
-}
 </script>
