@@ -77,9 +77,7 @@
                 </p>
               </div>
               <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">
-                  ✏️
-                </button>
+               
                 <button class="btn btn-outline-warning" @click="onToggle(t)">
                   ↺
                 </button>
@@ -105,6 +103,7 @@
           :task="selectedTask"
           @close="showModal = false"
           @save="handleSave"
+          @statusChanged="handleStatusChange"
         />
         </div>
     </div>
@@ -126,6 +125,8 @@ const emit = defineEmits<{
   (e: "view", id: number): void
   (e: "toggle", task: any): void
   (e: "delete", task: any): void
+  (e: "save", task: any): void
+  (e: "statusChanged", task: any): void
 }>()
 
 const tab = ref<"active" | "completed">("active")
@@ -153,5 +154,13 @@ function onEdit(id: number) {
   selectedTask.value = task
   showModal.value = true
 }
+function handleSave(task: any) {
+  emit("save", task)
+  showModal.value = false
+}
 
+function handleStatusChange(task: any) {
+  emit("statusChanged", task)
+  showModal.value = false
+}
 </script>

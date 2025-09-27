@@ -163,6 +163,18 @@ function close() {
 }
 
 async function save() {
+  // Validation: ensure all fields are filled
+  if (
+    !form.title.trim() ||
+    !form.description.trim() ||
+    !form.priority.trim() ||
+    !form.deadline.trim() ||
+    !form.status.trim()
+  ) {
+    alert("⚠️ Please fill in all fields before saving the task.")
+    return
+  }
+
   if (!props.task?.id) {
     console.error("No task ID provided")
     alert("❌ Error: No task ID provided")
@@ -172,10 +184,7 @@ async function save() {
   try {
     console.log("Saving task with ID:", props.task.id)
     console.log("Form data:", form)
-    console.log("Original status:", originalStatus.value)
-    console.log("New status:", form.status)
-    
-    // Create updated task object
+
     const updatedTask: Task = {
       ...props.task,
       title: form.title,
@@ -185,26 +194,17 @@ async function save() {
       status: form.status,
     }
 
-    // Handle completion timestamp logic
     let statusChanged = false
-    
     if (form.status === "completed" && originalStatus.value !== "completed") {
-      // Task is being marked as completed
       updatedTask.completed_datetime = new Date().toISOString()
       statusChanged = true
-      console.log("Task marked as completed, setting completed_datetime:", updatedTask.completed_datetime)
     } else if (form.status !== "completed" && originalStatus.value === "completed") {
-      // Task is being marked as not completed
       updatedTask.completed_datetime = null
       statusChanged = true
-      console.log("Task unmarked from completed, removing completed_datetime")
     } else if (form.status === "completed" && originalStatus.value === "completed") {
-      // Task stays completed, keep existing timestamp
       updatedTask.completed_datetime = props.task.completed_datetime
-      console.log("Task stays completed, keeping existing timestamp:", updatedTask.completed_datetime)
     }
 
-    // Prepare API payload
     const apiPayload = {
       title: form.title,
       description: form.description,
@@ -215,40 +215,22 @@ async function save() {
       owner: props.task.owner,
     }
 
-    console.log("API Payload:", apiPayload)
-
-    // Update in database via API
     const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
       method: "PATCH",
-      headers: { 
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(apiPayload),
     })
 
-    console.log("API Response status:", res.status)
-
     if (!res.ok) {
       const errorText = await res.text()
-      console.error("API Error Response:", errorText)
       throw new Error(`Failed to update task: ${res.status} - ${errorText}`)
     }
 
     const response = await res.json()
-    console.log("API Success Response:", response)
-    
-    // Use the response from API or fallback to our updated task
     const savedTask = response.task || updatedTask
-    console.log("Final saved task:", savedTask)
 
-    // Always emit save first
     emit("save", savedTask)
-    
-    // If status changed to/from completed, emit special event for immediate UI update
-    if (statusChanged) {
-      console.log("Status changed - emitting statusChanged event")
-      emit("statusChanged", savedTask)
-    }
+    if (statusChanged) emit("statusChanged", savedTask)
 
     alert("✅ Task updated successfully")
     close()

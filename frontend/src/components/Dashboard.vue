@@ -34,6 +34,8 @@
               @view="viewTaskDetails"
               @toggle="toggleComplete"
               @delete="confirmDeleteTask"
+              @save="updateTask"
+              @statusChanged="moveTask"
             />
           </div>
         </div>
@@ -171,7 +173,20 @@ async function toggleComplete(task: any) {
     console.error("Error updating task status:", err)
   }
 }
+function updateTask(task: any) {
+  const idx = tasks.value.findIndex((t) => t.id === task.id)
+  if (idx !== -1) {
+    tasks.value[idx] = { ...tasks.value[idx], ...task }
+  }
+}
 
+// move between active and completed
+function moveTask(task: any) {
+  const idx = tasks.value.findIndex((t) => t.id === task.id)
+  if (idx !== -1) {
+    tasks.value[idx] = { ...tasks.value[idx], status: task.status }
+  }
+}
 async function deleteTask() {
   if (!taskToDelete.value) return
   isDeleting.value = true
