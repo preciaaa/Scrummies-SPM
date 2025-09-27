@@ -60,15 +60,14 @@ router.get('/:id', async (req, res) => {
 });
 // Create task
 router.post('/', async (req, res) => {
-  const { title, description, priority, status, deadline, createdBy, project_id, role_id } = req.body;
+  const { title, description, priority, status, deadline, createdBy, project_id, owner, role_id } = req.body;
 
   try {
-    // 1. Validation: title
     if (!title || !title.trim()) {
       return res.status(400).json({ error: "Task title is required" });
     }
-
-    // 2. Validation: deadline (must be future date if provided)
+    
+    // Deadline logic unchanged...
     let deadlineValue = null;
     if (deadline) {
       const d = new Date(deadline);
@@ -77,14 +76,10 @@ router.post('/', async (req, res) => {
       }
       deadlineValue = d.toISOString();
     }
-
-    // 3. Assignee logic by role
-    let finalOwner = null;
-    if (role_id !== 1 && role_id !== 2) {
-      finalOwner = createdBy; // auto-assign staff
-    }
-
-    // 4. Insert into DB
+    
+    // FINAL OWNER LOGIC: fallback to createdBy if owner blank/undefined
+    const finalOwner = !owner ? createdBy : owner;
+    
     const { data, error } = await supabaseClient
       .from('task')
       .insert([{
@@ -101,7 +96,7 @@ router.post('/', async (req, res) => {
       }])
       .select()
       .single();
-
+ 
     if (error) throw error;
     res.status(201).json({ task: data });
 
@@ -110,6 +105,7 @@ router.post('/', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
 
 
 // PATCH /api/tasks/:id

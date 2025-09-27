@@ -121,11 +121,19 @@ onMounted(() => {
   })
 })
 
-const emit = defineEmits<{ (e: "addTask", task: any): void }>()
+const emit = defineEmits(['add-task'])
 
 const errors = reactive({
   title: "",
   dueDate: ""
+})
+
+const formData = reactive({
+  title: '',
+  description: '',
+  priority: 'medium',
+  assignedTo: '', // Make sure this is properly bound
+  dueDate: ''
 })
 
 function validate(): boolean {
@@ -148,7 +156,7 @@ function validate(): boolean {
 function submit() {
   if (!validate()) return
 
-  emit("addTask", {
+  emit('add-task', {
     title: form.title.trim(),
     description: form.description.trim() || null,
     priority: form.priority,
@@ -156,17 +164,24 @@ function submit() {
     deadline: form.dueDate || null,
     createdBy: props.user.id,        // Fix: use props.user.id instead of props.id
     role_id: props.user.role_id,     // Fix: use props.user.role_id instead of props.role_id
-    owner: form.assignedTo || null,
+    owner: form.assignedTo ,
     project_id: form.projectId || null
   })
 
-  // Reset form
-  form.title = ""
-  form.description = ""
-  form.priority = "medium"
-  form.status = "pending"
-  form.dueDate = ""
-  form.assignedTo = ""
-  form.projectId = ""
+  // // Reset form
+  // Object.assign(formData, {
+  //   title: '',
+  //   description: '',
+  //   priority: 'medium',
+  //   assignedTo: '',
+  //   dueDate: ''
+  // })
+  form.title = "";
+  form.description = "";
+  form.priority = "medium";
+  form.status = "pending";
+  form.dueDate = "";
+  form.assignedTo = "";
+  form.projectId = props.projectId?.toString() || "";
 }
 </script>

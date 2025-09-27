@@ -26,7 +26,7 @@
             <!-- Update TaskForm component with all required props -->
             <TaskForm 
               :collaborators="collaborators"
-              :user="user"
+              :user="{ id: user.id, role_id: user.role_id }"
               :projects="projects"
               :project-id="currentProjectId"
               @add-task="addTask"
@@ -177,12 +177,18 @@ watch(currentProjectId, async (newId) => {
 
 async function addTask(task: any) {
   try {
+
+    const resolvedOwner = task.owner && task.owner.trim() !== "" ? task.owner : props.user.id;
+
     const payload = {
       ...task,
       createdBy: props.user.id,
-      owner: props.user.id,
+      owner: resolvedOwner,
       project_id: currentProjectId.value,
     }
+    
+    console.log('Sending payload:', payload);
+    
     const res = await axios.post("http://localhost:5000/api/tasks", payload)
     tasks.value.push(res.data.task)
   } catch (err) {
