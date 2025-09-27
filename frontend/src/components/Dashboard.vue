@@ -12,7 +12,12 @@
           placeholder="Search tasks..."
         />
 
-        <TeamTasks v-if="showTeamTasks" :tasks="teamTasks" :department="user.department" />
+        <TeamTasks
+          v-if="showTeamTasks.value"
+          :user-id="props.user.id"
+          :department="props.user.department"
+          @view="viewTaskDetails"
+        />
         <TaskStats :cards="statsCards" />
 
         <div class="row">
@@ -36,6 +41,8 @@
               @view="viewTaskDetails"
               @toggle="toggleComplete"
               @delete="confirmDeleteTask"
+              @save="updateTask"
+              @statusChanged="moveTask"
             />
           </div>
         </div>
@@ -47,9 +54,10 @@
     <!-- Modals -->
     <TaskDetailsModal
       v-if="showDetailsModal"
-      :task="selectedTask"
+      :task-id="selectedTaskId"
       @close="closeDetails"
     />
+
     <DeleteTaskModal
       v-if="showDeleteModal"
       :task="taskToDelete"
@@ -97,7 +105,13 @@ const isDeleting = ref(false)
 
 // Details modal
 const showDetailsModal = ref(false)
-const selectedTask = ref<any | null>(null)
+const selectedTaskId = ref<number | null>(null)
+
+function viewTaskDetails(taskId: number) {
+  selectedTaskId.value = taskId
+  showDetailsModal.value = true
+}
+
 
 /* ---------------- Lifecycle ---------------- */
 onMounted(async () => {
@@ -188,7 +202,20 @@ async function toggleComplete(task: any) {
     console.error("Error updating task status:", err)
   }
 }
+function updateTask(task: any) {
+  const idx = tasks.value.findIndex((t) => t.id === task.id)
+  if (idx !== -1) {
+    tasks.value[idx] = { ...tasks.value[idx], ...task }
+  }
+}
 
+// move between active and completed
+function moveTask(task: any) {
+  const idx = tasks.value.findIndex((t) => t.id === task.id)
+  if (idx !== -1) {
+    tasks.value[idx] = { ...tasks.value[idx], status: task.status }
+  }
+}
 async function deleteTask() {
   if (!taskToDelete.value) return
   isDeleting.value = true
@@ -203,18 +230,6 @@ async function deleteTask() {
     console.error("Error deleting task:", err)
   } finally {
     isDeleting.value = false
-  }
-}
-
-async function viewTaskDetails(taskId: number) {
-  try {
-    const res = await axios.post(`http://localhost:5000/api/tasks/${taskId}/view`, {
-      userName: props.user.fullname,
-    })
-    selectedTask.value = tasks.value.find((t) => t.id === taskId) || null
-    showDetailsModal.value = true
-  } catch (err) {
-    console.error("Error viewing task:", err)
   }
 }
 
@@ -263,7 +278,7 @@ const statsCards = computed(() => [
 /* ---------------- Helpers ---------------- */
 function closeDetails() {
   showDetailsModal.value = false
-  selectedTask.value = null
+  selectedTaskId.value = null
 }
 
 function confirmDeleteTask(task: any) {

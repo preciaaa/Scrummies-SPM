@@ -27,8 +27,22 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ tasks: any[], department: string }>()
-function formatDate(date: string) { return new Date(date).toLocaleDateString() }
+import { ref, onMounted } from 'vue'
+import axios from 'axios'
+
+const props = defineProps<{ department: string, userId: string }>()
+const emit = defineEmits(['view'])
+
+const teamTasks = ref<any[]>([])
+
+onMounted(async () => {
+  try {
+    const res = await axios.get(`http://localhost:5000/api/tasks/userTask?owner=${props.userId}`)
+    teamTasks.value = res.data.task.filter(t => t.department === props.department)
+  } catch (err) {
+    console.error('Error fetching team tasks:', err)
+  }
+})
 </script>
 
 <style scoped>

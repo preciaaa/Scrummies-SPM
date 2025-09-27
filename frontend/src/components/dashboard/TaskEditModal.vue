@@ -17,6 +17,7 @@
         <!-- Body -->
         <div class="modal-body">
           <form @submit.prevent="save">
+            <!-- Title -->
             <div class="mb-3">
               <label class="form-label">Title</label>
               <input
@@ -27,6 +28,18 @@
               />
             </div>
 
+            <!-- Description -->
+            <div class="mb-3">
+              <label class="form-label">Description</label>
+              <textarea
+                v-model="form.description"
+                class="form-control"
+                rows="3"
+                placeholder="Enter task details"
+              ></textarea>
+            </div>
+
+            <!-- Priority -->
             <div class="mb-3">
               <label class="form-label">Priority</label>
               <select v-model="form.priority" class="form-select">
@@ -36,20 +49,23 @@
               </select>
             </div>
 
+            <!-- Deadline -->
             <div class="mb-3">
               <label class="form-label">Deadline</label>
               <input
-                v-model="form.dueDate"
+                v-model="form.deadline"
                 type="date"
                 class="form-control"
               />
             </div>
 
+            <!-- Status -->
             <div class="mb-3">
               <label class="form-label">Status</label>
               <select v-model="form.status" class="form-select">
                 <option value="pending">Pending</option>
-                <option value="in-progress">In Progress</option>
+                <option value="in_progress">In Progress</option>
+                <option value="active">Active</option>
                 <option value="completed">Completed</option>
               </select>
             </div>
@@ -69,39 +85,74 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, watch, toRefs } from "vue"
+import { reactive, watch, ref } from "vue"
+
+interface Task {
+  id: number | string
+  title: string
+  description?: string
+  priority?: string
+  deadline: string
+  completed_datetime?: string
+  owner: string
+  status?: string
+}
 
 const props = defineProps<{
   visible: boolean
-  task: any | null
+  task: Task | null
 }>()
 
 const emit = defineEmits<{
   (e: "close"): void
-  (e: "save", task: any): void
+  (e: "save", task: Task): void
+  (e: "statusChanged", task: Task): void
 }>()
 
 const form = reactive({
   title: "",
+  description: "",
   priority: "medium",
-  dueDate: "",
+  deadline: "",
   status: "pending",
 })
 
-// Sync props → form
+const originalStatus = ref("")
+
+// Sync props → form when editing existing task
 watch(
   () => props.task,
   (t) => {
+    console.log("TaskEditModal received task:", t)
     if (t) {
       form.title = t.title
+      form.description = t.description || ""
       form.priority = t.priority || "medium"
-      form.dueDate = t.dueDate ? t.dueDate.split("T")[0] : ""
-      form.status = t.status || "pending"
+      form.deadline = t.deadline ? t.deadline.split("T")[0] : ""
+      
+      // Handle status - check for different possible field names
+      let taskStatus = "pending"
+      if (t.status) {
+        taskStatus = t.status
+      } else if (t.completed_datetime) {
+        taskStatus = "completed"
+      } else {
+        // Fallback logic based on completed_datetime
+        taskStatus = "active"
+      }
+      
+      form.status = taskStatus
+      originalStatus.value = taskStatus
+      
+      console.log("Set form status to:", taskStatus)
+      console.log("Original status:", taskStatus)
     } else {
       form.title = ""
+      form.description = ""
       form.priority = "medium"
-      form.dueDate = ""
+      form.deadline = ""
       form.status = "pending"
+      originalStatus.value = "pending"
     }
   },
   { immediate: true }
@@ -111,7 +162,81 @@ function close() {
   emit("close")
 }
 
-function save() {
-  emit("save", { ...props.task, ...form })
+async function save() {
+  // Validation: ensure all fields are filled
+  if (
+    !form.title.trim() ||
+    !form.description.trim() ||
+    !form.priority.trim() ||
+    !form.deadline.trim() ||
+    !form.status.trim()
+  ) {
+    alert("⚠️ Please fill in all fields before saving the task.")
+    return
+  }
+
+  if (!props.task?.id) {
+    console.error("No task ID provided")
+    alert("❌ Error: No task ID provided")
+    return
+  }
+
+  try {
+    console.log("Saving task with ID:", props.task.id)
+    console.log("Form data:", form)
+
+    const updatedTask: Task = {
+      ...props.task,
+      title: form.title,
+      description: form.description,
+      priority: form.priority,
+      deadline: form.deadline,
+      status: form.status,
+    }
+
+    let statusChanged = false
+    if (form.status === "completed" && originalStatus.value !== "completed") {
+      updatedTask.completed_datetime = new Date().toISOString()
+      statusChanged = true
+    } else if (form.status !== "completed" && originalStatus.value === "completed") {
+      updatedTask.completed_datetime = null
+      statusChanged = true
+    } else if (form.status === "completed" && originalStatus.value === "completed") {
+      updatedTask.completed_datetime = props.task.completed_datetime
+    }
+
+    const apiPayload = {
+      title: form.title,
+      description: form.description,
+      priority: form.priority,
+      deadline: form.deadline ? new Date(form.deadline).toISOString() : null,
+      status: form.status,
+      completed_datetime: updatedTask.completed_datetime,
+      owner: props.task.owner,
+    }
+
+    const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(apiPayload),
+    })
+
+    if (!res.ok) {
+      const errorText = await res.text()
+      throw new Error(`Failed to update task: ${res.status} - ${errorText}`)
+    }
+
+    const response = await res.json()
+    const savedTask = response.task || updatedTask
+
+    emit("save", savedTask)
+    if (statusChanged) emit("statusChanged", savedTask)
+
+    alert("✅ Task updated successfully")
+    close()
+  } catch (err) {
+    console.error("Save error:", err)
+    alert(`❌ Failed to update task: ${err.message}`)
+  }
 }
 </script>

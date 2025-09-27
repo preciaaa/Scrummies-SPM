@@ -16,6 +16,8 @@
         </li>
       </ul>
 
+      
+
       <!-- Active Tasks -->
       <div v-if="tab === 'active'">
         <div v-if="activeTasks.length === 0" class="text-center text-muted py-3">
@@ -54,6 +56,7 @@
           </button>
         </div>
       </div>
+      
 
       <!-- Completed Tasks -->
       <div v-else>
@@ -74,9 +77,7 @@
                 </p>
               </div>
               <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">
-                  ✏️
-                </button>
+               
                 <button class="btn btn-outline-warning" @click="onToggle(t)">
                   ↺
                 </button>
@@ -87,22 +88,28 @@
             </div>
           </li>
         </ul>
+        
         <div v-if="completedTasks.length > 3" class="text-center mt-2">
           <button class="btn btn-link btn-sm" @click="showAllCompleted = !showAllCompleted">
             {{ showAllCompleted ? "Show Less" : "Show More" }}
           </button>
         </div>
+        
       </div>
+         <!-- Task Edit Modal -->
+         <div>
+        <TaskEditModal
+          :visible="showModal"
+          :task="selectedTask"
+          @close="showModal = false"
+          @save="handleSave"
+          @statusChanged="handleStatusChange"
+        />
+        </div>
     </div>
   </div>
 
-   <!-- Task Edit Modal -->
-  <TaskEditModal
-    :visible="showModal"
-    :task="selectedTask"
-    @close="showModal = false"
-    @save="handleSave"
-  />
+
 </template>
 
 <script setup lang="ts">
@@ -118,6 +125,8 @@ const emit = defineEmits<{
   (e: "view", id: number): void
   (e: "toggle", task: any): void
   (e: "delete", task: any): void
+  (e: "save", task: any): void
+  (e: "statusChanged", task: any): void
 }>()
 
 const tab = ref<"active" | "completed">("active")
@@ -145,11 +154,13 @@ function onEdit(id: number) {
   selectedTask.value = task
   showModal.value = true
 }
+function handleSave(task: any) {
+  emit("save", task)
+  showModal.value = false
+}
 
-function handleSave(updatedTask: any) {
-  // Call API (PATCH) here
-  // Example: emit("update", updatedTask)
-  console.log("Saving task:", updatedTask)
+function handleStatusChange(task: any) {
+  emit("statusChanged", task)
   showModal.value = false
 }
 </script>
