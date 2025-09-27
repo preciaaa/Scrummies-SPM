@@ -189,18 +189,6 @@ async function deleteTask() {
   }
 }
 
-async function viewTaskDetails(taskId: number) {
-  try {
-    const res = await axios.post(`http://localhost:5000/api/tasks/${taskId}/view`, {
-      userName: props.user.fullname,
-    })
-    selectedTask.value = tasks.value.find((t) => t.id === taskId) || null
-    showDetailsModal.value = true
-  } catch (err) {
-    console.error("Error viewing task:", err)
-  }
-}
-
 /* ---------------- Computed ---------------- */
 const filteredTasks = computed(() =>
   tasks.value.filter(
