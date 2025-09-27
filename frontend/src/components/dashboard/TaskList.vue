@@ -146,10 +146,4 @@ function onEdit(id: number) {
   showModal.value = true
 }
 
-function handleSave(updatedTask: any) {
-  // Call API (PATCH) here
-  // Example: emit("update", updatedTask)
-  console.log("Saving task:", updatedTask)
-  showModal.value = false
-}
 </script>

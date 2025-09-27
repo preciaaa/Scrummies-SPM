@@ -111,7 +111,51 @@ function close() {
   emit("close")
 }
 
-function save() {
-  emit("save", { ...props.task, ...form })
+
+
+async function handleSave(updatedTask: any) {
+  const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: updatedTask.title,
+      priority: updatedTask.priority,
+      deadline: updatedTask.deadline,
+      status: updatedTask.status,
+      owner: updatedTask.owner,
+    }),
+  })
+  if (!res.ok) throw new Error("Failed to update task")
+  const { task } = await res.json()
+  console.log("Updated:", task)
 }
+
+async function save() {
+  try {
+    const updatedTask = { ...props.task, ...form }
+    const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: updatedTask.title,
+        priority: updatedTask.priority,
+        deadline: updatedTask.deadline,
+        status: updatedTask.status,
+        owner: updatedTask.owner,
+      }),
+    })
+
+    if (!res.ok) throw new Error("Failed to update task")
+
+    const { task } = await res.json()
+    console.log("Updated:", task)
+
+    alert("✅ Task updated successfully")
+    emit("close") // close modal
+  } catch (err) {
+    console.error(err)
+    alert("❌ Failed to update task")
+  }
+}
+
 </script>
