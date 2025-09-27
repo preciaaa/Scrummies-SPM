@@ -58,24 +58,44 @@ router.get('/:id', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
-// POST /api/tasks - add new task
+// Create task
 router.post('/', async (req, res) => {
-  const { title, description, priority, deadline, project_id, parent_task_id, createdBy, owner } = req.body;
+  const { title, description, priority, status, deadline, createdBy, project_id, role_id } = req.body;
 
   try {
+    // 1. Validation: title
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: "Task title is required" });
+    }
+
+    // 2. Validation: deadline (must be future date if provided)
+    let deadlineValue = null;
+    if (deadline) {
+      const d = new Date(deadline);
+      if (isNaN(d.getTime()) || d <= new Date()) {
+        return res.status(400).json({ error: "Deadline must be a valid future date" });
+      }
+      deadlineValue = d.toISOString();
+    }
+
+    // 3. Assignee logic by role
+    let finalOwner = null;
+    if (role_id !== 1 && role_id !== 2) {
+      finalOwner = createdBy; // auto-assign staff
+    }
+
+    // 4. Insert into DB
     const { data, error } = await supabaseClient
       .from('task')
       .insert([{
-        title,
-        description,
-        priority,
-        deadline,
+        title: title.trim(),
+        description: description || null,
+        priority: priority || 'medium',
+        deadline: deadlineValue,
         project_id,
-        parent_task_id,
         createdBy,
-        owner,
-        status: 'active',
+        owner: finalOwner,
+        status: status || 'pending',
         created_at: new Date().toISOString(),
         last_updated: new Date().toISOString()
       }])
@@ -83,11 +103,14 @@ router.post('/', async (req, res) => {
       .single();
 
     if (error) throw error;
-    res.json({ task: data });
+    res.status(201).json({ task: data });
+
   } catch (err) {
+    console.error("Error creating task:", err);
     res.status(500).json({ error: err.message });
   }
 });
+
 
 // PATCH /api/tasks/:id
 // Update by (status, title, priority, deadline, owner)
