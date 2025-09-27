@@ -31,6 +31,7 @@
             <TaskList
               :active-tasks="activeTasks"
               :completed-tasks="completedTasks"
+              :user-id="props.user.id"
               @view="viewTaskDetails"
               @toggle="toggleComplete"
               @delete="confirmDeleteTask"
@@ -117,7 +118,7 @@ onMounted(async () => {
 /* ---------------- API Calls ---------------- */
 async function fetchTasks() {
   try {
-    const res = await axios.get(`http://localhost:5000/api/tasks/userTask?owner=${props.user.id}`)
+    const res = await axios.get(`http://localhost:5000/api/tasks/userTasksIncludingCollaborator?userId=${props.user.id}`)
     const rawTasks = res.data.task
     tasks.value = rawTasks
     console.log("Tasks loaded:", tasks.value)

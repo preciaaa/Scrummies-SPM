@@ -103,11 +103,11 @@ a {
 }
 
 /* Main Content */
-.app-main {
-    flex: 1;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding: 2rem 1rem;
+/* After main.css is loaded */
+
+.app-main > * {
+    justify-content: flex-center;
+    width: 90%;
 }
+
 </style>
