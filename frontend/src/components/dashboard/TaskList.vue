@@ -42,9 +42,7 @@
                 </div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-primary" @click="onView(t.id)">
-                <i class="bi bi-eye"></i>
-                </button>
+                <button class="btn btn-outline-primary" @click="onView(t.id)">👁️ View </button>
                 <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
                 <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
