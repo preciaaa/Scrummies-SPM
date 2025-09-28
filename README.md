@@ -25,7 +25,11 @@ Password: scrummies@123
 
 ### Before running the docker file, remember to do the following:
 ```sh
-Download and copy the .env file into the root folder, frontend folder and backend folder
+# In the frontend folder, run 
+npm install @supabase/supabase-js
+
+Download and copy the .env file into the root folder and backend folder
+Download and copy the frontend .env file into the frontend folder
 ```
 
 ### How to run the docker file (run all of these commands in the root directory)
