@@ -58,7 +58,9 @@
             :class="{ 'list-group-item-danger': isOverdue(t), 'list-group-item-warning': isDueSoon(t) }"
             >
             <div>
-                <strong>{{ t.title }}</strong>
+                <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
+                  <strong>{{ t.title }}</strong>
+                </a>
                 <span
                 class="badge ms-2"
                 :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'"
@@ -70,7 +72,6 @@
                 </div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-primary" @click="onView(t.id)">👁️ View </button>
                 <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
                 <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
@@ -321,5 +322,14 @@ function handleStatusChange(task: any) {
 .tab-active-success {
   background-color: #198754 !important; /* Bootstrap success */
   color: #fff !important;
+}
+  
+.task-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.task-link:hover {
+  text-decoration: underline;
 }
 </style>
