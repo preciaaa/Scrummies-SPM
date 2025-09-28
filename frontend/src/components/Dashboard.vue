@@ -360,7 +360,7 @@ import axios from 'axios'
 
 const props = defineProps({ 
   user: { type: Object, required: true },
-  projectId: { type: Number, required: true } 
+  projectId: { type: Number, required: false, default: null } 
 })
 
 const employees = ref([])

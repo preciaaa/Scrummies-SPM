@@ -38,6 +38,7 @@ async function handleLogout() {
                     <router-link to="/activity"> Activity </router-link>
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
+                    <router-link to="/role-test" class="test-link">🧪 Role Test</router-link>
                     <span v-if="userProfile" class="user-greeting">Welcome, {{ userProfile.fullname }}!</span>
                     <a href="#" @click.prevent="handleLogout">Logout</a>
                 </nav>
@@ -120,6 +121,15 @@ a {
     color: #666;
     font-size: 0.9rem;
     font-style: italic;
+}
+
+.test-link {
+    background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+    color: white !important;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
 }
 
 /* Main Content */
