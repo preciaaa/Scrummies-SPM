@@ -37,6 +37,8 @@
           <div class="col-lg-8">
             <TaskList
               :active-tasks="activeTasks"
+              :pending-tasks="pendingTasks"
+              :in-progress-tasks="inProgressTasks"
               :completed-tasks="completedTasks"
               :user-id="props.user.id"
               @view="viewTaskDetails"
@@ -251,6 +253,15 @@ const filteredTasks = computed(() =>
 const activeTasks = computed(() =>
   filteredTasks.value.filter((t) => t.status !== "completed")
 )
+
+const pendingTasks = computed(() =>
+  filteredTasks.value.filter((t) => t.status === "pending")
+)
+
+const inProgressTasks = computed(() =>
+  filteredTasks.value.filter((t) => t.status === "inProgress")
+)
+
 const completedTasks = computed(() =>
   filteredTasks.value.filter((t) => t.status === "completed")
 )
