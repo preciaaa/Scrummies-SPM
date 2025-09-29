@@ -62,6 +62,8 @@ onMounted(async () => {
 })
 
 function formatDate(d: string) {
-  return new Date(d).toLocaleString()
+  if (!d) return '—'
+  const date = new Date(d)
+  return isNaN(date.getTime()) ? '—' : date.toLocaleDateString()
 }
 </script>

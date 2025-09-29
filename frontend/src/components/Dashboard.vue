@@ -11,14 +11,15 @@
           class="form-control mb-3"
           placeholder="Search tasks..."
         />
+        
+        <TaskStats :cards="statsCards" />
 
         <TeamTasks
           v-if="showTeamTasks"
-          :user-id="props.user.id"
+          :userId="props.user.id"
           :department="props.user.department"
           @view="viewTaskDetails"
         />
-        <TaskStats :cards="statsCards" />
 
         <div class="row">
           <!-- Task creation form -->
@@ -133,6 +134,7 @@ async function loadUserProfile() {
     const res = await axios.get(`http://localhost:5000/api/profiles/${props.user.id}`)
     // Update the user object with profile data
     Object.assign(props.user, res.data.profile)
+    console.log(props.user)
     console.log('Updated user with profile:', props.user.role_id)
   } catch (err) {
     console.error('Error loading profile:', err)
@@ -291,8 +293,9 @@ const allAuditEntries = computed(() =>
 )
 
 const showTeamTasks = computed(() => {
-  const isAuthorizedRole = ["manager", "director"].includes(props.user.role)
-  const isRelevantDepartment = ["IT", "Sales"].includes(props.user.department)
+  const isAuthorizedRole = [1,2].includes(props.user.role_id)
+  const isRelevantDepartment = [5,2].includes(props.user.department_id)
+  console.log(props.user)
   return isAuthorizedRole && isRelevantDepartment
 })
 
