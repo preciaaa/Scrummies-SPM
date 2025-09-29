@@ -55,7 +55,7 @@ router.post('/signup', async (req, res) => {
       .upsert([
         {
           id: user.id,
-          fullname,             // ✅ use fullname column
+          fullname,
           role_id,
           department_id,
         },
@@ -94,7 +94,6 @@ router.get('/roles', async (req, res) => {
 
 router.get('/departments', (req, res) => {
   try {
-    // Replace with your actual database query
     const departments = [
       { dept_id: 1, name: 'Sales' },
       { dept_id: 2, name: 'Consultancy' },
@@ -126,13 +125,13 @@ router.get('/', async (req, res) => {
     }
 });
 
-// GET /api/profiles/:id
+// GET /api/profiles/:id - Get profile by ID with all fields
 router.get('/:id', async (req, res) => {
     try {
         const { id } = req.params;
         const { data, error } = await supabaseClient
             .from('profiles')
-            .select('*')
+            .select('id, fullname, role_id, department_id')
             .eq('id', id)
             .single();
         
@@ -140,6 +139,7 @@ router.get('/:id', async (req, res) => {
         
         res.json({ profile: data });
     } catch (err) {
+        console.error('Error fetching profile:', err);
         res.status(500).json({ error: err.message });
     }
 });
@@ -197,25 +197,28 @@ router.delete('/:id', async (req, res) => {
     }
 });
 
-// GET /api/profiles/auth/currentUser
+// GET /api/profiles/auth/currentUser - Enhanced to return complete profile
 router.get('/auth/currentUser', async (req, res) => {
   try {
-    // Supabase client can get user from auth header or cookie
     const { user, error } = await supabaseClient.auth.getUser(req.headers.authorization || '')
     if (error || !user) return res.status(401).json({ error: 'Unauthorized' })
 
-    // Fetch profile from your table
+    // Fetch complete profile with all fields including role_id
     const { data: profile, error: profileError } = await supabaseClient
       .from('profiles')
-      .select('*')
+      .select('id, fullname, role_id, department_id')
       .eq('id', user.id)
       .single()
 
-    if (profileError) throw profileError
+    if (profileError) {
+      console.error('Profile fetch error:', profileError)
+      throw profileError
+    }
 
+    console.log('Current user profile:', profile)
     res.json({ user, profile })
   } catch (err) {
-    console.error(err)
+    console.error('Error fetching current user:', err)
     res.status(500).json({ error: 'Failed to fetch current user' })
   }
 })

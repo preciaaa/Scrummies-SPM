@@ -2,36 +2,35 @@ const express = require('express');
 const { supabaseClient } = require('../lib/supabaseClient');
 const router = express.Router();
 
-// GET /api/project - get all project
+// GET /api/projects - get all projects
 router.get('/', async (req, res) => {
   try {
     const { data, error } = await supabaseClient
       .from('project')
       .select('*');
     if (error) throw error;
-    // return as "projects" (array) for consistency with frontend
     res.json({ projects: data });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /api/project/user/:userId - get project where user is owner
+// GET /api/projects/user/:userId - get projects where user is owner
 router.get('/user/:userId', async (req, res) => {
   const { userId } = req.params;
   try {
     const { data, error } = await supabaseClient
       .from('project')
       .select('*');
-    
+        
     if (error) throw error;
-
+    
     // Filter projects for this user
     const userProjects = data.filter(project => 
-      project.owner === userId || 
+      project.owner === userId ||
       (project.teamMembers && project.teamMembers.includes(userId))
     );
-
+    
     res.json({ projects: userProjects });
   } catch (err) {
     console.error('Error:', err);
@@ -39,7 +38,7 @@ router.get('/user/:userId', async (req, res) => {
   }
 });
 
-// GET /api/project/:id - get single project
+// GET /api/projects/:id - get single project
 router.get('/:id', async (req, res) => {
   const { id } = req.params;
   try {
@@ -55,7 +54,7 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// POST /api/project - create a new project
+// POST /api/projects - create a new project
 router.post('/', async (req, res) => {
   const { title, description, status } = req.body;
   try {
@@ -71,7 +70,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PATCH /api/project/:id - update a project
+// PATCH /api/projects/:id - update a project
 router.patch('/:id', async (req, res) => {
   const { id } = req.params;
   const { title, description, status } = req.body;
@@ -89,7 +88,7 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/project/:id - delete a project
+// DELETE /api/projects/:id - delete a project
 router.delete('/:id', async (req, res) => {
   const { id } = req.params;
   try {
@@ -104,13 +103,13 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-// GET /api/project/:id/collaborators
+// GET /api/projects/:id/collaborators - Enhanced to include role_id
 router.get('/:id/collaborators', async (req, res) => {
   const { id } = req.params;
   try {
     console.log('Fetching collaborators for project:', id);
-
-    // Get project collaborators with joined profile data
+    
+    // Get project collaborators with joined profile data including role_id
     const { data, error } = await supabaseClient
       .from('project_collaborator')
       .select(`
@@ -118,22 +117,24 @@ router.get('/:id/collaborators', async (req, res) => {
         collaborator_id,
         profiles!collaborator_id (
           id,
-          fullname
+          fullname,
+          role_id
         )
       `)
       .eq('project_id', id);
-
+    
     if (error) throw error;
-
+    
     console.log('Raw collaborator data:', data);
-
-    // Transform the data
+    
+    // Transform the data to include role_id
     const collaborators = (data || []).map(item => ({
       id: item.collaborator_id,
-      fullname: item.profiles?.fullname || 'Unknown'
+      fullname: item.profiles?.fullname || 'Unknown',
+      role_id: item.profiles?.role_id || null
     }));
-
-    console.log('Formatted collaborators:', collaborators);
+    
+    console.log('Formatted collaborators with roles:', collaborators);
     res.json({ collaborators });
   } catch (err) {
     console.error('Error fetching collaborators:', err);

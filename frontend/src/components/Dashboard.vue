@@ -13,7 +13,7 @@
         />
 
         <TeamTasks
-          v-if="showTeamTasks.value"
+          v-if="showTeamTasks"
           :user-id="props.user.id"
           :department="props.user.department"
           @view="viewTaskDetails"
@@ -123,9 +123,22 @@ onMounted(async () => {
   await fetchProjects()
   await fetchCollaborators()
   updateTeamTasks()
+  await loadUserProfile()
 })
 
 /* ---------------- API Calls ---------------- */
+// In your Dashboard's onMounted or parent component
+async function loadUserProfile() {
+  try {
+    const res = await axios.get(`http://localhost:5000/api/profiles/${props.user.id}`)
+    // Update the user object with profile data
+    Object.assign(props.user, res.data.profile)
+    console.log('Updated user with profile:', props.user.role_id)
+  } catch (err) {
+    console.error('Error loading profile:', err)
+  }
+}
+
 async function fetchTasks() {
   try {
     const res = await axios.get(`http://localhost:5000/api/tasks/userTasksIncludingCollaborator?userId=${props.user.id}`)
