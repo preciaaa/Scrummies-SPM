@@ -72,7 +72,7 @@
                 </div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
+                <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
                 <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
@@ -103,7 +103,7 @@
                 <div class="small text-muted">Created: {{ formatDate(t.created_at) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
+                <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
                 <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
@@ -134,7 +134,7 @@
                 <div class="small text-muted">Started: {{ formatDate(t.start_datetime || t.created_at) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
+                <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
                 <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>

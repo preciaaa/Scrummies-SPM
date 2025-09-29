@@ -22,8 +22,7 @@
 
         <div class="row">
           <!-- Task creation form -->
-          <div class="col-lg-4">
-            <!-- Update TaskForm component with all required props -->
+          <div class="col-lg-5">
             <TaskForm 
               :collaborators="collaborators"
               :user="{ id: user.id, role_id: user.role_id }"
@@ -34,7 +33,7 @@
           </div>
 
           <!-- Task list -->
-          <div class="col-lg-8">
+          <div class="col-lg-7">
             <TaskList
               :active-tasks="activeTasks"
               :pending-tasks="pendingTasks"
