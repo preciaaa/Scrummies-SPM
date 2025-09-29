@@ -1,30 +1,36 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from './services/authStore.js'
 
 const router = useRouter()
-const isLoggedIn = ref(sessionStorage.getItem('isLoggedIn') === 'true')
+const { isAuthenticated, logout, initializeAuth, loading, userProfile } = useAuthStore()
 
-function handleLogout() {
+// Initialize authentication when app loads
+onMounted(async () => {
+  await initializeAuth()
+})
+
+async function handleLogout() {
     if (window.confirm('Are you sure you want to log out?')) {
-        sessionStorage.removeItem('isLoggedIn')
-        isLoggedIn.value = false
-        router.push('/')
+        try {
+            await logout()
+            router.push('/')
+        } catch (error) {
+            console.error('Logout error:', error)
+            // Fallback: clear storage and redirect anyway
+            sessionStorage.removeItem('isLoggedIn')
+            sessionStorage.removeItem('profile')
+            router.push('/')
+        }
     }
 }
-
-function updateLoginState() {
-    isLoggedIn.value = sessionStorage.getItem('isLoggedIn') === 'true'
-}
-
-window.addEventListener('storage', updateLoginState)
-window.addEventListener('login-success', updateLoginState)
 </script>
 
 <template>
     <div id="app">
         <!-- Header -->
-        <header v-if="isLoggedIn" class="app-header">
+        <header v-if="isAuthenticated && !loading" class="app-header">
             <div class="container">
                 <h1 class="brand">Smart Task Management System</h1>
                 <nav class="nav-links">
@@ -32,13 +38,21 @@ window.addEventListener('login-success', updateLoginState)
                     <router-link to="/activity"> Activity </router-link>
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
+                    <router-link to="/role-test" class="test-link">🧪 Role Test</router-link>
+                    <span v-if="userProfile" class="user-greeting">Welcome, {{ userProfile.fullname }}!</span>
                     <a href="#" @click.prevent="handleLogout">Logout</a>
                 </nav>
             </div>
         </header>
 
+        <!-- Loading State -->
+        <div v-if="loading" class="loading-container">
+            <div class="spinner"></div>
+            <p>Loading...</p>
+        </div>
+
         <!-- Main Content -->
-        <main class="app-main">
+        <main v-else class="app-main">
             <router-view />
         </main>
 
@@ -88,6 +102,7 @@ a {
 .nav-links {
     display: flex;
     gap: 1.5rem;
+    align-items: center;
 }
 
 .nav-links a {
@@ -102,12 +117,50 @@ a {
     font-weight: 600;
 }
 
+.user-greeting {
+    color: #666;
+    font-size: 0.9rem;
+    font-style: italic;
+}
+
+.test-link {
+    background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+    color: white !important;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
 /* Main Content */
-.app-main {
+/* After main.css is loaded */
+
+.app-main > * {
+    justify-content: flex-center;
+    width: 90%;
+}
+
+/* Loading State */
+.loading-container {
     flex: 1;
     display: flex;
+    flex-direction: column;
     justify-content: center;
-    align-items: flex-start;
-    padding: 2rem 1rem;
+    align-items: center;
+    gap: 1rem;
+}
+
+.spinner {
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #000;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
 }
 </style>

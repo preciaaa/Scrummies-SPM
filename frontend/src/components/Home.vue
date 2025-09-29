@@ -17,6 +17,6 @@ onMounted(() => {
 
 <template>
   <div class="home">
-    <Dashboard v-if="profile" :user="profile" />
+    <Dashboard v-if="profile" :user="profile" :project-id="profile.default_project_id || 1"/>
   </div>
 </template>

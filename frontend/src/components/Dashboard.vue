@@ -13,7 +13,7 @@
         />
 
         <TeamTasks
-          v-if="showTeamTasks.value"
+          v-if="showTeamTasks"
           :user-id="props.user.id"
           :department="props.user.department"
           @view="viewTaskDetails"
@@ -23,14 +23,24 @@
         <div class="row">
           <!-- Task creation form -->
           <div class="col-lg-4">
-            <TaskForm :collaborators="collaborators" @addTask="addTask" />
+            <!-- Update TaskForm component with all required props -->
+            <TaskForm 
+              :collaborators="collaborators"
+              :user="{ id: user.id, role_id: user.role_id }"
+              :projects="projects"
+              :project-id="currentProjectId"
+              @add-task="addTask"
+            />
           </div>
 
           <!-- Task list -->
           <div class="col-lg-8">
             <TaskList
               :active-tasks="activeTasks"
+              :pending-tasks="pendingTasks"
+              :in-progress-tasks="inProgressTasks"
               :completed-tasks="completedTasks"
+              :user-id="props.user.id"
               @view="viewTaskDetails"
               @toggle="toggleComplete"
               @delete="confirmDeleteTask"
@@ -62,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue"
+import { ref, onMounted, computed, watch } from "vue"
 import axios from "axios"
 
 import HeaderBar from "@/components/dashboard/HeaderBar.vue"
@@ -77,15 +87,15 @@ import DeleteTaskModal from "@/components/dashboard/DeleteTaskModal.vue"
 
 const props = defineProps({
   user: { type: Object, required: true },
-  projectId: { type: Number, required: true },
+  projectId: { type: Number, required: false, default: null }
 })
 
 /* ---------------- State ---------------- */
 const employees = ref<any[]>([])
 const tasks = ref<any[]>([])
 const projects = ref<any[]>([])
-const projectId = ref<number | null>(props.projectId)
-const collaborators = ref<any[]>([])
+const currentProjectId = ref<number | null>(props.projectId || null)
+const collaborators = ref<Array<{ id: string, fullname: string }>>([])
 const teamTasks = ref<any[]>([])
 
 const activeTab = ref<"tasks" | "activity">("tasks")
@@ -108,16 +118,30 @@ function viewTaskDetails(taskId: number) {
 
 /* ---------------- Lifecycle ---------------- */
 onMounted(async () => {
+  // load tasks/projects/collaborators on mount
   await fetchTasks()
   await fetchProjects()
   await fetchCollaborators()
   updateTeamTasks()
+  await loadUserProfile()
 })
 
 /* ---------------- API Calls ---------------- */
+// In your Dashboard's onMounted or parent component
+async function loadUserProfile() {
+  try {
+    const res = await axios.get(`http://localhost:5000/api/profiles/${props.user.id}`)
+    // Update the user object with profile data
+    Object.assign(props.user, res.data.profile)
+    console.log('Updated user with profile:', props.user.role_id)
+  } catch (err) {
+    console.error('Error loading profile:', err)
+  }
+}
+
 async function fetchTasks() {
   try {
-    const res = await axios.get(`http://localhost:5000/api/tasks/userTask?owner=${props.user.id}`)
+    const res = await axios.get(`http://localhost:5000/api/tasks/userTasksIncludingCollaborator?userId=${props.user.id}`)
     const rawTasks = res.data.task
     tasks.value = rawTasks
     console.log("Tasks loaded:", tasks.value)
@@ -130,30 +154,57 @@ async function fetchTasks() {
 async function fetchProjects() {
   try {
     const res = await axios.get(`http://localhost:5000/api/projects/user/${props.user.id}`)
-    projects.value = res.data.projects || []
-  } catch (err) {
-    console.error("Error fetching projects:", err)
+    projects.value = res.data.projects || [];
+    console.log('Fetched projects:', projects.value);
+    
+    // Use props.projectId instead of first project
+    if (props.projectId) {
+      currentProjectId.value = props.projectId
+      await fetchCollaborators()
+    }
+  } catch (err: any) {
+    console.error("Error fetching projects:", err.response?.data || err);
+    projects.value = [];
   }
 }
 
 async function fetchCollaborators() {
-  if (!projectId.value) return
+  if (!currentProjectId.value) {
+    console.log('No project ID available')
+    return
+  }
+
   try {
-    const res = await axios.get(`http://localhost:5000/api/projects/${projectId.value}/collaborators`)
-    collaborators.value = res.data.collaborators || []
-  } catch (err) {
-    console.error("Error fetching collaborators:", err)
+    const res = await axios.get(`http://localhost:5000/api/projects/${currentProjectId.value}/collaborators`);
+    collaborators.value = res.data.collaborators || [];
+    console.log('Fetched collaborators:', collaborators.value)
+  } catch (err: any) {
+    console.error("Error fetching collaborators:", err.response?.data || err);
+    collaborators.value = [];
   }
 }
 
+// Add this watch to handle project changes
+watch(currentProjectId, async (newId) => {
+  if (newId) {
+    await fetchCollaborators()
+  }
+}, { immediate: true })
+
 async function addTask(task: any) {
   try {
+
+    const resolvedOwner = task.owner && task.owner.trim() !== "" ? task.owner : props.user.id;
+
     const payload = {
       ...task,
       createdBy: props.user.id,
-      owner: props.user.id,
-      project_id: projectId.value,
+      owner: resolvedOwner,
+      project_id: currentProjectId.value,
     }
+    
+    console.log('Sending payload:', payload);
+    
     const res = await axios.post("http://localhost:5000/api/tasks", payload)
     tasks.value.push(res.data.task)
   } catch (err) {
@@ -215,6 +266,15 @@ const filteredTasks = computed(() =>
 const activeTasks = computed(() =>
   filteredTasks.value.filter((t) => t.status !== "completed")
 )
+
+const pendingTasks = computed(() =>
+  filteredTasks.value.filter((t) => t.status === "pending")
+)
+
+const inProgressTasks = computed(() =>
+  filteredTasks.value.filter((t) => t.status === "inProgress")
+)
+
 const completedTasks = computed(() =>
   filteredTasks.value.filter((t) => t.status === "completed")
 )

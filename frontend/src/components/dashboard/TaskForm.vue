@@ -29,7 +29,6 @@
         </select>
       </div>
 
-
       <!-- Status -->
       <div class="mb-3">
         <label class="form-label">Status</label>
@@ -39,13 +38,31 @@
         </select>
       </div>
       
-      <!-- Assign To -->
+      <!-- Assign To - Conditionally disabled based on role_id -->
       <div class="mb-3">
-        <label class="form-label">Assign To</label>
-        <select v-model="form.assignedTo" class="form-select">
+        <label class="form-label">
+          Assign To
+          <span v-if="isAssignmentDisabled" class="text-muted small">(Not available for your role)</span>
+          <span v-else-if="props.user.role_id === 2 && filteredCollaborators.length === 0" class="text-muted small">(No employees available)</span>
+        </label>
+        <select 
+          v-model="form.assignedTo" 
+          class="form-select" 
+          :disabled="isAssignmentDisabled || (props.user.role_id === 2 && filteredCollaborators.length === 0)"
+          :class="{ 'bg-light': isAssignmentDisabled }"
+        >
           <option value="">Unassigned</option>
-          <option v-for="c in collaborators" :key="c.id" :value="c.id">{{ c.fullname }}</option>
+          <option v-for="c in filteredCollaborators" :key="c.id" :value="c.id">
+            {{ c.fullname }}
+            <span v-if="props.user.role_id === 1">({{ getRoleName(c.role_id) }})</span>
+          </option>
         </select>
+        <div v-if="isAssignmentDisabled" class="text-muted small mt-1">
+          <i class="bi bi-info-circle"></i> Employees can only create tasks for themselves
+        </div>
+        <div v-else-if="props.user.role_id === 2" class="text-muted small mt-1">
+          <i class="bi bi-info-circle"></i> Managers can only assign tasks to employees ({{ filteredCollaborators.length }} available)
+        </div>
       </div>
 
       <!-- Deadline -->
@@ -54,6 +71,7 @@
         <input v-model="form.dueDate" type="date" class="form-control" />
         <div v-if="errors.dueDate" class="text-danger small">{{ errors.dueDate }}</div>
       </div>
+
       <!-- Project -->
       <div class="mb-3">
         <label class="form-label">Project</label>
@@ -66,7 +84,7 @@
       </div>
 
       <div class="alert alert-info py-2 mb-3">
-        <small><i class="bi bi-info-circle"></i> You’ll automatically be added as a collaborator.</small>
+        <small><i class="bi bi-info-circle"></i> You'll automatically be added as a collaborator.</small>
       </div>
 
       <button class="btn btn-primary w-100" @click="submit" :disabled="!form.title.trim()">Add Task</button>
@@ -75,16 +93,40 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from "vue"
+import { reactive, ref, onMounted, watch, computed } from "vue"
 
-const props = defineProps<{ 
-  collaborators: { id: string, fullname: string }[], 
-  user: { id: string, role_id: number }, 
-  projects: { id: string, name: string }[]
-}>()
+// Update props interface with required fields
+interface TaskFormProps {
+  collaborators: Array<{ id: string, fullname: string, role_id?: number }>
+  user: { 
+    id: string
+    role_id: number 
+  }
+  projects: Array<{ 
+    id: string
+    name: string 
+  }>
+  projectId: number | null
+}
 
-const emit = defineEmits<{ (e: "addTask", task: any): void }>()
+const props = defineProps<TaskFormProps>()
 
+// Computed property to check if assignment should be disabled
+const isAssignmentDisabled = computed(() => {
+  return props.user.role_id === 3
+})
+
+// Computed property to filter collaborators based on user role
+const filteredCollaborators = computed(() => {
+  // If user is a Manager (role_id === 2), only show Employees (role_id === 3)
+  if (props.user.role_id === 2) {
+    return props.collaborators.filter(c => c.role_id === 3)
+  }
+  // For other roles (Directors, etc.), show all collaborators
+  return props.collaborators
+})
+
+// Initialize form with projectId from props
 const form = reactive({
   title: "",
   description: "",
@@ -92,13 +134,60 @@ const form = reactive({
   status: "pending", 
   dueDate: "",
   assignedTo: "",
-  projectId: ""   // default = NA
+  projectId: props.projectId?.toString() || ""
 })
+
+// Update projectId when props change
+watch(() => props.projectId, (newId) => {
+  if (newId) {
+    form.projectId = newId.toString()
+  }
+})
+
+// Watch role_id changes and reset assignedTo if user becomes restricted
+watch(() => props.user.role_id, (newRoleId) => {
+  if (newRoleId === 3) {
+    form.assignedTo = ""
+  }
+})
+
+// Debug props on mount
+onMounted(() => {
+  console.log('TaskForm mounted with props:', {
+    projectId: props.projectId,
+    collaboratorsCount: props.collaborators?.length,
+    filteredCollaboratorsCount: filteredCollaborators.value.length,
+    user: props.user,
+    projectsCount: props.projects?.length,
+    isAssignmentDisabled: isAssignmentDisabled.value
+  })
+  
+  console.log('All collaborators:', props.collaborators)
+  console.log('Filtered collaborators for role_id', props.user.role_id, ':', filteredCollaborators.value)
+  
+  // Clear assignedTo if user has role_id 3
+  if (isAssignmentDisabled.value) {
+    form.assignedTo = ""
+  }
+})
+
+const emit = defineEmits(['add-task'])
 
 const errors = reactive({
   title: "",
   dueDate: ""
 })
+
+// Helper function to get role name for display
+function getRoleName(roleId: number | undefined): string {
+  const roles: { [key: number]: string } = {
+    1: 'Director',
+    2: 'Manager',
+    3: 'Employee',
+    4: 'Intern'
+  }
+  return roleId ? roles[roleId] || 'Unknown' : 'Unknown'
+}
 
 function validate(): boolean {
   errors.title = form.title.trim() ? "" : "Task title is required."
@@ -120,25 +209,36 @@ function validate(): boolean {
 function submit() {
   if (!validate()) return
 
-  emit("addTask", {
+  emit('add-task', {
     title: form.title.trim(),
     description: form.description.trim() || null,
     priority: form.priority,
     status: form.status,
     deadline: form.dueDate || null,
-    createdBy: props.id,
-    role_id: props.role_id,
-    owner: form.assignedTo || null, // backend applies rules
-    project_id: form.projectId || null   // send null if NA
+    createdBy: props.user.id,
+    role_id: props.user.role_id,
+    owner: form.assignedTo,  // Will be empty string if role_id is 3
+    project_id: form.projectId || null
   })
 
   // Reset form
-  form.title = ""
-  form.description = ""
-  form.priority = "medium"
-  form.status = "pending"
-  form.dueDate = ""
-  form.assignedTo = ""
-  form.projectId = ""
+  form.title = "";
+  form.description = "";
+  form.priority = "medium";
+  form.status = "pending";
+  form.dueDate = "";
+  form.assignedTo = "";
+  form.projectId = props.projectId?.toString() || "";
 }
 </script>
+
+<style scoped>
+.form-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.bg-light {
+  background-color: #e9ecef !important;
+}
+</style>

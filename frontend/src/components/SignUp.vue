@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import axios from 'axios'
+import { useAuthStore } from '../services/authStore.js'
 
 const router = useRouter()
 
@@ -28,15 +28,47 @@ const departments = ref([])
 const showPopup = ref(false)
 const loading = ref(false)
 
+// Load roles and departments from Supabase tables
 async function loadOptions() {
   try {
-    const { data: rolesData } = await axios.get('http://localhost:5000/api/profiles/roles')
-    roles.value = rolesData || []
+    // Import supabase here to use direct queries
+    const { default: supabase } = await import('../services/supabase.js')
+    
+    // Fetch roles from database
+    const { data: rolesData, error: rolesError } = await supabase
+      .from('role')
+      .select('*')
+      .order('role_id')
+    
+    if (rolesError) {
+      console.error("Error loading roles:", rolesError)
+      // Fallback to empty array
+      roles.value = []
+    } else {
+      console.log("Loaded roles:", rolesData)
+      roles.value = rolesData || []
+    }
 
-    const { data: deptData } = await axios.get('http://localhost:5000/api/profiles/departments')
-    departments.value = deptData || []
+    // Fetch departments from database  
+    const { data: deptData, error: deptError } = await supabase
+      .from('department')
+      .select('*')
+      .order('dept_id')
+    
+    if (deptError) {
+      console.error("Error loading departments:", deptError)
+      // Fallback to empty array
+      departments.value = []
+    } else {
+      console.log("Loaded departments:", deptData)
+      departments.value = deptData || []
+    }
+
   } catch (error) {
     console.error("Error loading options:", error)
+    // Set empty arrays as fallback
+    roles.value = []
+    departments.value = []
   }
 }
 
@@ -85,6 +117,9 @@ function validateFullname() {
   }
 }
 
+// Use auth store
+const { signup } = useAuthStore()
+
 async function handleSignUp() {
   // reset server error
   serverError.value = ''
@@ -100,20 +135,16 @@ async function handleSignUp() {
   }
 
   try {
-    const response = await axios.post('http://localhost:5000/api/profiles/signup', {
-      fullname: fullname.value,
-      email: email.value,
-      password: password.value,
-      role_id: role_id.value,
-      department_id: department_id.value,
-    })
+    const authResponse = await signup(
+      email.value,
+      password.value,
+      fullname.value,
+      role_id.value,
+      department_id.value
+    )
 
-    console.log("Signup response:", response.data)
+    console.log("Signup response:", authResponse)
     message.value = '✅ Account created!'
-
-    // Save session
-    sessionStorage.setItem('isLoggedIn', 'true')
-    sessionStorage.setItem('profile', JSON.stringify(response.data.profile))
 
     // clear form
     fullname.value = ''
@@ -133,7 +164,7 @@ async function handleSignUp() {
     }, 2000)
   } catch (error) {
     console.error("Error during signup:", error)
-    serverError.value = error.response?.data?.error || "Signup failed. Please try again."
+    serverError.value = error.message || "Signup failed. Please try again."
   }
 }
 
@@ -153,19 +184,21 @@ onMounted(loadOptions)
       <div class="form-grid">
         <!-- Full Name -->
         <div>
-          <input v-model="fullname" @input="validateFullname(); serverError=''" placeholder="Enter full name" required />
+          <input v-model="fullname" @input="validateFullname(); serverError = ''" placeholder="Enter full name"
+            required />
           <div v-if="fullnameError" class="error-msg">{{ fullnameError }}</div>
         </div>
 
         <!-- Email -->
         <div>
-          <input v-model="email" @input="validateEmail(); serverError=''" type="email" placeholder="Enter email" required />
+          <input v-model="email" @input="validateEmail(); serverError = ''" type="email" placeholder="Enter email"
+            required />
           <div v-if="emailError" class="error-msg">{{ emailError }}</div>
         </div>
 
         <!-- Role -->
         <div>
-          <select v-model.number="role_id" @change="serverError=''" required>
+          <select v-model.number="role_id" @change="serverError = ''" required>
             <option disabled value="">Select a role</option>
             <option v-for="r in roles" :key="r.role_id" :value="r.role_id">{{ r.name }}</option>
           </select>
@@ -173,7 +206,7 @@ onMounted(loadOptions)
 
         <!-- Department -->
         <div>
-          <select v-model.number="department_id" @change="serverError=''" required>
+          <select v-model.number="department_id" @change="serverError = ''" required>
             <option disabled value="">Select a department</option>
             <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">{{ d.name }}</option>
           </select>
@@ -181,18 +214,20 @@ onMounted(loadOptions)
 
         <!-- Password -->
         <div>
-          <input v-model="password" @input="validatePassword(); serverError=''" type="password" placeholder="Create a password" required />
+          <input v-model="password" @input="validatePassword(); serverError = ''" type="password"
+            placeholder="Create a password" required />
           <div v-if="passwordError" class="error-msg">{{ passwordError }}</div>
         </div>
 
         <!-- Confirm Password -->
         <div>
-          <input v-model="confirmPassword" @input="validateConfirmPassword(); serverError=''" type="password" placeholder="Re-enter password" required />
+          <input v-model="confirmPassword" @input="validateConfirmPassword(); serverError = ''" type="password"
+            placeholder="Re-enter password" required />
           <div v-if="confirmPasswordError" class="error-msg">{{ confirmPasswordError }}</div>
         </div>
       </div>
       <div class="d-flex justify-content-center mt-3">
-        <button type="submit" class="btn btn-dark w-25">Create Account</button>
+        <button type="submit" class="btn btn-dark w-50">Create Account</button>
       </div>
     </form>
 
@@ -249,7 +284,7 @@ select {
 input:focus,
 select:focus {
   border-color: #000;
-  box-shadow: 0 0 0 2px rgba(0,0,0,0.1);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
 }
 
 button {
@@ -278,9 +313,11 @@ button {
 /* ✅ Popup overlay + spinner */
 .popup-overlay {
   position: fixed;
-  top: 0; left: 0;
-  width: 100%; height: 100%;
-  background: rgba(0,0,0,0.5);
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -306,7 +343,12 @@ button {
 }
 
 @keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
 }
 </style>
