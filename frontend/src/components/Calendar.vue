@@ -1,0 +1,1743 @@
+<template>
+  <div class="calendar-container">
+    <!-- Top Navigation Bar -->
+    <div class="calendar-header">
+      <div class="calendar-nav-left">
+        <div class="calendar-branding">
+          <svg class="calendar-icon" width="40" height="40" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="16" rx="2" fill="#4285f4"/>
+            <rect x="3" y="4" width="18" height="4" rx="2" fill="#1a73e8"/>
+            <path d="M7 2v4M17 2v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <h1 class="calendar-title">Calendar</h1>
+        </div>
+        <button class="btn today-btn" @click="goToToday">Today</button>
+        <div class="nav-arrows">
+          <button class="btn nav-arrow" @click="goToPrevious">
+            <svg width="20" height="20" viewBox="0 0 24 24">
+              <path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2" fill="none"/>
+            </svg>
+          </button>
+          <button class="btn nav-arrow" @click="goToNext">
+            <svg width="20" height="20" viewBox="0 0 24 24">
+              <path d="M9 18L15 12L9 6" stroke="currentColor" stroke-width="2" fill="none"/>
+            </svg>
+          </button>
+        </div>
+        <h2 class="current-month">{{ currentDateTitle }}</h2>
+      </div>
+      
+      <div class="calendar-nav-right">
+        <div class="search-container">
+          <svg class="search-icon enhanced-search-icon" width="20" height="20" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2" fill="none"/>
+            <path d="21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <input
+            type="text"
+            v-model="searchQuery"
+            placeholder="Search"
+            class="search-input"
+            @input="filterTasks"
+          />
+        </div>
+        <div class="view-selector">
+          <select v-model="currentView" @change="changeView" class="view-select">
+            <option value="dayGridMonth">Month</option>
+            <option value="timeGridWeek">Week</option>
+            <option value="timeGridDay">Day</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="calendar-content">
+      <!-- Left Sidebar -->
+      <div class="calendar-sidebar">
+        <!-- Create Button -->
+        <button class="create-btn" @click="createNewTask">
+          <svg class="create-icon" width="24" height="24" viewBox="0 0 24 24">
+            <path d="M12 5v14M5 12h14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          Create
+        </button>
+
+        <!-- Tasks Due This Week Section -->
+        <div class="sidebar-section">
+          <h6 class="sidebar-title mb-2">Tasks Due This Week</h6>
+          <div class="task-list">
+            <div
+              v-for="user in taskSummary"
+              :key="user.userId"
+              class="task-item"
+            >
+              <div class="task-user">
+                <span class="user-initial" :style="`background-color: ${getUserColor(user.name)}`">
+                  {{ getUserInitial(user.name) }}
+                </span>
+                <span class="user-name">{{ user.name }}</span>
+              </div>
+              <span class="task-count">{{ user.count }}</span>
+            </div>
+            <div v-if="taskSummary.length === 0" class="empty-state">
+              No tasks due this week
+            </div>
+          </div>
+        </div>
+
+        <!-- Status Filter Section -->
+        <div class="sidebar-section">
+          <h6 class="sidebar-title mb-2">Status</h6>
+          <div class="filter-list">
+            <label class="filter-item">
+              <input
+                type="checkbox"
+                v-model="statusFilters.ongoing"
+                @change="applyFilters"
+                class="filter-checkbox"
+              />
+              <span class="checkmark"></span>
+              <span class="filter-label">Ongoing</span>
+            </label>
+            <label class="filter-item">
+              <input
+                type="checkbox"
+                v-model="statusFilters.underReview"
+                @change="applyFilters"
+                class="filter-checkbox"
+              />
+              <span class="checkmark"></span>
+              <span class="filter-label">Under Review</span>
+            </label>
+            <label class="filter-item">
+              <input
+                type="checkbox"
+                v-model="statusFilters.completed"
+                @change="applyFilters"
+                class="filter-checkbox"
+              />
+              <span class="checkmark"></span>
+              <span class="filter-label">Completed</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Team Members Filter Section -->
+        <div class="sidebar-section">
+          <div class="section-header">
+            <h6 class="sidebar-title">Team Members</h6>
+            <button class="select-all-btn" @click="selectAllMembers">{{ allMembersSelected ? 'Deselect All' : 'Select All' }}</button>
+          </div>
+          <div class="member-list">
+            <label
+              v-for="member in teamMembers"
+              :key="member.id"
+              class="member-item"
+            >
+              <input
+                type="checkbox"
+                v-model="member.selected"
+                @change="applyFilters"
+                class="member-checkbox"
+              />
+              <span class="member-checkmark" :style="`--member-color: ${member.colorCode}`"></span>
+              <span class="member-name">{{ member.name }}</span>
+            </label>
+            <div v-if="teamMembers.length === 0" class="empty-state">
+              No team members found
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Calendar Area -->
+      <div class="calendar-main">
+        <FullCalendar
+          ref="fullCalendar"
+          :options="calendarOptions"
+        />
+      </div>
+
+      <!-- Task Details Floating Popover -->
+      <div v-if="showTaskDetails" class="task-popover-overlay" @click="closeTaskDetails">
+        <div 
+          class="task-details-popover" 
+          :style="popoverStyle"
+          @click.stop
+        >
+          <div class="popover-header">
+            <h4 class="task-title">{{ selectedTask?.title }}</h4>
+            <button class="close-btn" @click="closeTaskDetails">
+              <svg width="18" height="18" viewBox="0 0 24 24">
+                <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+          
+          <div class="popover-content">
+            <div class="detail-row" v-if="selectedTask?.start">
+              <span class="detail-label">📅 Deadline</span>
+              <span class="detail-value">{{ formatTaskDateWithTime(selectedTask.start) }}</span>
+            </div>
+            
+            <!-- Status and Priority on same row -->
+            <div class="detail-row inline" v-if="selectedTask?.extendedProps?.status || selectedTask?.extendedProps?.priority">
+              <div class="detail-item" v-if="selectedTask?.extendedProps?.status">
+                <span class="detail-label">📊 Status</span>
+                <span class="detail-value status-badge" :class="`status-${selectedTask.extendedProps.status.toLowerCase().replace(/\s+/g, '-')}`">
+                  {{ selectedTask.extendedProps.status }}
+                </span>
+              </div>
+              <div class="detail-item" v-if="selectedTask?.extendedProps?.priority">
+                <span class="detail-label">⚡ Priority</span>
+                <span class="detail-value priority-badge" :class="`priority-${selectedTask.extendedProps.priority.toLowerCase()}`">
+                  {{ selectedTask.extendedProps.priority }}
+                </span>
+              </div>
+            </div>
+            
+            <div class="detail-row" v-if="selectedTask?.extendedProps?.assigneeName">
+              <span class="detail-label">👤 Owner</span>
+              <span class="detail-value">{{ selectedTask.extendedProps.assigneeName }}</span>
+            </div>
+            
+            <div class="detail-row" v-if="selectedTask?.extendedProps?.collaborators?.length > 0">
+              <span class="detail-label">👥 Collaborators</span>
+              <div class="collaborators-list">
+                <span v-for="collab in selectedTask.extendedProps.collaborators" :key="collab.id" class="collaborator-tag">
+                  {{ collab.fullname || collab.name }}
+                </span>
+              </div>
+            </div>
+            
+            <div class="detail-row" v-if="selectedTask?.extendedProps?.description">
+              <span class="detail-label">📝 Description</span>
+              <div class="detail-value description">
+                {{ selectedTask.extendedProps.description }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, nextTick } from 'vue'
+import FullCalendar from '@fullcalendar/vue3'
+import dayGridPlugin from '@fullcalendar/daygrid'
+import timeGridPlugin from '@fullcalendar/timegrid'
+import interactionPlugin from '@fullcalendar/interaction'
+import { useCalendarService } from '../services/calendarService.js'
+import { authService } from '../services/supabase.js'
+
+// Calendar reference
+const fullCalendar = ref(null)
+
+// Search and filters
+const searchQuery = ref('')
+const currentView = ref('dayGridMonth')
+const currentDateTitle = ref('')
+
+// Status filters
+const statusFilters = ref({
+  ongoing: true,
+  underReview: true,
+  completed: true
+})
+
+// Team members with color coding
+const teamMembers = ref([])
+
+// Task summary for sidebar
+const taskSummary = ref([])
+
+// Task details panel
+const selectedTask = ref(null)
+const showTaskDetails = ref(false)
+const popoverStyle = ref({})
+const clickPosition = ref({ x: 0, y: 0 })
+
+// Calendar service
+const calendarService = useCalendarService()
+
+// Calendar events (filtered)
+const calendarEvents = ref([])
+const allEvents = ref([])
+
+// Computed for select all functionality
+const allMembersSelected = computed(() => {
+  return teamMembers.value.length > 0 && teamMembers.value.every(member => member.selected)
+})
+
+// Calendar options
+const calendarOptions = computed(() => ({
+  plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin],
+  initialView: currentView.value,
+  headerToolbar: false, // We handle navigation manually
+  height: 'auto', // Auto height to fit content without extra space
+  fixedWeekCount: false, // Show only weeks containing days of current month
+  showNonCurrentDates: true, // Show dates from adjacent months (like Google Calendar)
+  aspectRatio: 1.35, // Maintain good proportions
+  dayMaxEvents: 3, // Show max 3 events, then "+X more" link
+  dayMaxEventRows: 3, // Limit to 3 rows of events per day
+  expandRows: false, // Don't expand rows, keep compact
+  moreLinkClick: 'popover', // Show popover when clicking "+X more"
+  events: calendarEvents.value,
+  eventDisplay: 'block',
+  eventClick: handleEventClick,
+  dateClick: handleDateClick,
+  eventDidMount: handleEventMount,
+  datesSet: handleDatesSet,
+  eventClassNames: (arg) => {
+    const assigneeId = arg.event.extendedProps.assigneeId
+    const member = teamMembers.value.find(m => m.id === assigneeId)
+    return member ? [`event-${member.color}`] : ['event-gray']
+  }
+}))
+
+// Navigation methods
+function goToToday() {
+  const calendarApi = fullCalendar.value?.getApi()
+  if (calendarApi) {
+    calendarApi.today()
+  }
+}
+
+function goToPrevious() {
+  const calendarApi = fullCalendar.value?.getApi()
+  if (calendarApi) {
+    calendarApi.prev()
+  }
+}
+
+function goToNext() {
+  const calendarApi = fullCalendar.value?.getApi()
+  if (calendarApi) {
+    calendarApi.next()
+  }
+}
+
+function changeView() {
+  const calendarApi = fullCalendar.value?.getApi()
+  if (calendarApi) {
+    calendarApi.changeView(currentView.value)
+  }
+}
+
+// Event handlers
+function handleEventClick(clickInfo) {
+  const event = clickInfo.event
+  const jsEvent = clickInfo.jsEvent
+  
+  // Store click position for popover positioning
+  clickPosition.value = {
+    x: jsEvent.clientX,
+    y: jsEvent.clientY
+  }
+  
+  // Position popover near the clicked element
+  const rect = jsEvent.target.getBoundingClientRect()
+  const viewportWidth = window.innerWidth
+  const viewportHeight = window.innerHeight
+  const popoverWidth = 320
+  const popoverMaxHeight = viewportHeight * 0.7 // 70vh
+  
+  let left = rect.right + 10
+  let top = rect.top
+  
+  // Adjust horizontal position if popover would go off-screen
+  if (left + popoverWidth > viewportWidth) {
+    left = rect.left - popoverWidth - 10 // Show on left side
+  }
+  
+  // Adjust vertical position if popover would go off-screen
+  if (top + popoverMaxHeight > viewportHeight) {
+    top = Math.max(10, viewportHeight - popoverMaxHeight - 10) // Keep 10px margin from bottom
+  }
+  
+  // Ensure popover doesn't go above viewport
+  if (top < 10) {
+    top = 10
+  }
+  
+  popoverStyle.value = {
+    left: `${left}px`,
+    top: `${top}px`
+  }
+  
+  selectedTask.value = event
+  showTaskDetails.value = true
+}
+
+function closeTaskDetails() {
+  showTaskDetails.value = false
+  selectedTask.value = null
+  popoverStyle.value = {}
+}
+
+function formatTaskDate(dateInput) {
+  if (!dateInput) return 'No deadline set'
+  
+  const date = new Date(dateInput)
+  return date.toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  })
+}
+
+function formatTaskDateWithTime(dateInput) {
+  if (!dateInput) return 'No deadline set'
+  
+  const date = new Date(dateInput)
+  return date.toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true
+  })
+}
+
+function handleDateClick(dateInfo) {
+  console.log('Date clicked:', dateInfo.dateStr)
+  // Could open a "create task" modal for this date
+}
+
+// Create new task function
+function createNewTask() {
+  // This would typically open a modal or navigate to a task creation page
+  alert('Create new task functionality - this would open a task creation modal')
+}
+
+// Select all members function
+function selectAllMembers() {
+  const shouldSelect = !allMembersSelected.value
+  teamMembers.value.forEach(member => {
+    member.selected = shouldSelect
+  })
+  applyFilters()
+}
+
+// Helper functions for user display
+function getUserInitial(name) {
+  return name ? name.charAt(0).toUpperCase() : '?'
+}
+
+function getUserColor(name) {
+  const member = teamMembers.value.find(m => m.name === name || m.originalName === name)
+  return member ? member.colorCode : '#6c757d'
+}
+
+// Get member color information
+function getMemberColorInfo(memberId) {
+  const member = teamMembers.value.find(m => m.id === memberId)
+  if (member) {
+    return {
+      colorCode: member.colorCode,
+      colorName: member.color,
+      textColor: member.color === 'yellow' ? '#000000' : '#ffffff'
+    }
+  }
+  return {
+    colorCode: '#6c757d',
+    colorName: 'gray',
+    textColor: '#ffffff'
+  }
+}
+
+function handleEventMount(info) {
+  // Add custom styling or tooltips to events
+  const element = info.el
+  const event = info.event
+  
+  // Add tooltip
+  element.title = `${event.title}\nAssignee: ${event.extendedProps.assigneeName || 'Unassigned'}\nStatus: ${event.extendedProps.status || 'Unknown'}`
+  
+  // Add task count badge if there are multiple tasks
+  if (event.extendedProps.taskCount && event.extendedProps.taskCount > 1) {
+    const badge = document.createElement('span')
+    badge.className = 'task-count-badge'
+    badge.textContent = event.extendedProps.taskCount
+    element.appendChild(badge)
+  }
+}
+
+function handleDatesSet(dateInfo) {
+  // Update the current date title when the view changes
+  currentDateTitle.value = dateInfo.view.title
+}
+
+// Filter methods
+function filterTasks() {
+  if (!searchQuery.value.trim()) {
+    calendarEvents.value = allEvents.value.filter(event => passesStatusFilter(event) && passesMemberFilter(event))
+  } else {
+    const query = searchQuery.value.toLowerCase().trim()
+    calendarEvents.value = allEvents.value.filter(event => {
+      const matchesSearch = 
+        event.title.toLowerCase().includes(query) ||
+        (event.extendedProps.assigneeName || '').toLowerCase().includes(query) ||
+        (event.extendedProps.description || '').toLowerCase().includes(query)
+      
+      return matchesSearch && passesStatusFilter(event) && passesMemberFilter(event)
+    })
+  }
+}
+
+function applyFilters() {
+  filterTasks()
+}
+
+function passesStatusFilter(event) {
+  const status = event.extendedProps.status?.toLowerCase()
+  if (status === 'ongoing' || status === 'in progress') return statusFilters.value.ongoing
+  if (status === 'under review' || status === 'review') return statusFilters.value.underReview
+  if (status === 'completed' || status === 'done') return statusFilters.value.completed
+  return true // Unknown status passes through
+}
+
+function passesMemberFilter(event) {
+  const assigneeId = event.extendedProps.assigneeId
+  if (!assigneeId) return true // Unassigned tasks always show
+  
+  const member = teamMembers.value.find(m => m.id === assigneeId)
+  return member ? member.selected : true
+}
+
+// Data loading
+async function loadCalendarData() {
+  try {
+    console.log('Loading calendar data...')
+    
+    // For now, let's try project ID 4 specifically, then fallback to auto-detection
+    let projectId = 4 // You can change this or make it dynamic
+    
+    // Load team members for current project
+    console.log(`Fetching team members for project ${projectId}...`)
+    let members = await calendarService.getProjectTeamMembers(projectId)
+    console.log('Raw team members data:', members)
+    console.log(`Found ${members.length} team members`)
+    
+    // If we didn't get many members, try without project ID (auto-detect)
+    if (members.length < 4) {
+      console.log('Less than 4 members found, trying auto-detection...')
+      const autoMembers = await calendarService.getProjectTeamMembers(null)
+      console.log('Auto-detected team members:', autoMembers)
+      if (autoMembers.length > members.length) {
+        members = autoMembers
+        console.log(`Using auto-detected members: ${members.length} found`)
+      }
+    }
+    
+    // If still low, try a few different project IDs
+    if (members.length < 4) {
+      const tryProjectIds = [1, 2, 3, 5, 6]
+      for (const tryId of tryProjectIds) {
+        console.log(`Trying project ID ${tryId}...`)
+        const tryMembers = await calendarService.getProjectTeamMembers(tryId)
+        console.log(`Project ${tryId} has ${tryMembers.length} members`)
+        if (tryMembers.length > members.length) {
+          members = tryMembers
+          projectId = tryId // Update the project ID we're using
+          console.log(`Using project ${tryId} with ${members.length} members`)
+          break
+        }
+      }
+    }
+    
+    // Log each member individually
+    members.forEach((member, index) => {
+      console.log(`Member ${index + 1}:`, {
+        id: member.id,
+        name: member.fullname || member.name,
+        email: member.email,
+        role: member.role
+      })
+    })
+    
+    // Get current user info for comparison
+    const currentUser = await authService.getCurrentUser()
+    const currentUserProfile = await authService.getProfile(currentUser?.id)
+    
+    // Sort members by role hierarchy and alphabetically, with current user at top
+    const sortedMembers = [...members].sort((a, b) => {
+      // Current user always first
+      if (a.id === currentUser?.id) return -1
+      if (b.id === currentUser?.id) return 1
+      
+      // Role hierarchy: Director > Manager > Employee
+      const roleOrder = { 'director': 1, 'manager': 2, 'employee': 3 }
+      const aRole = (a.role || 'employee').toLowerCase()
+      const bRole = (b.role || 'employee').toLowerCase()
+      
+      if (roleOrder[aRole] !== roleOrder[bRole]) {
+        return (roleOrder[aRole] || 999) - (roleOrder[bRole] || 999)
+      }
+      
+      // Alphabetical within same role
+      const aName = (a.fullname || a.name || '').toLowerCase()
+      const bName = (b.fullname || b.name || '').toLowerCase()
+      return aName.localeCompare(bName)
+    })
+    
+    teamMembers.value = sortedMembers.map((member, index) => ({
+      id: member.id,
+      name: member.id === currentUser?.id ? 'You' : (member.fullname || member.name),
+      originalName: member.fullname || member.name,
+      role: member.role,
+      isCurrentUser: member.id === currentUser?.id,
+      color: getColorName(index),
+      colorCode: getColorCode(index),
+      selected: true
+    }))
+    
+    console.log('Processed team members for UI:', teamMembers.value)
+
+    // Load tasks and convert to calendar events (using the final determined projectId)
+    console.log(`Loading tasks for project ${projectId}...`)
+    const tasks = await calendarService.getProjectTasks(projectId)
+    console.log('Loaded tasks:', tasks)
+    allEvents.value = tasks.map(task => {
+      const assigneeId = task.owner || task.createdBy
+      const assigneeName = getAssigneeName(task, members)
+      const memberColorInfo = getMemberColorInfo(assigneeId)
+      
+      console.log(`Processing task: ${task.title}, deadline: ${task.deadline}, assignee: ${assigneeName}`)
+      
+      const isCompleted = (task.status || '').toLowerCase() === 'completed'
+      const eventClasses = [`event-${memberColorInfo.colorName}`]
+      if (isCompleted) {
+        eventClasses.push('task-completed')
+      }
+      
+      return {
+        id: task.id,
+        title: task.title,
+        start: task.deadline || task.created_at,
+        backgroundColor: memberColorInfo.colorCode,
+        borderColor: memberColorInfo.colorCode,
+        textColor: memberColorInfo.textColor,
+        className: eventClasses.join(' '),
+        extendedProps: {
+          description: task.description,
+          status: task.status,
+          priority: task.priority,
+          assigneeId: assigneeId,
+          assigneeName: assigneeName,
+          projectId: task.project_id,
+          taskCount: 1,
+          collaborators: task.collaborators || [],
+          createdBy: task.createdBy,
+          owner: task.owner,
+          creatorName: task.creatorName,
+          ownerName: task.ownerName
+        }
+      }
+    })
+    
+    console.log('Converted calendar events:', allEvents.value)
+
+    // Group tasks by date and assignee for better display
+    groupTasksByDateAndAssignee()
+
+    // Calculate task summary for sidebar
+    calculateTaskSummary()
+
+    // Apply initial filters
+    applyFilters()
+
+  } catch (error) {
+    console.error('Error loading calendar data:', error)
+  }
+}
+
+function getColorName(index) {
+  const colors = ['purple', 'blue', 'orange', 'green', 'red', 'teal', 'pink', 'yellow']
+  return colors[index % colors.length]
+}
+
+function getColorCode(index) {
+  const colorCodes = [
+    '#6f42c1', // purple
+    '#0d6efd', // blue
+    '#fd7e14', // orange
+    '#198754', // green
+    '#dc3545', // red
+    '#20c997', // teal
+    '#d63384', // pink
+    '#ffc107'  // yellow
+  ]
+  return colorCodes[index % colorCodes.length]
+}
+
+function getTaskColor(task) {
+  // Color based on priority or status
+  if (task.priority === 'high') return '#dc3545' // red
+  if (task.priority === 'medium') return '#fd7e14' // orange
+  if (task.priority === 'low') return '#198754' // green
+  
+  // Fallback color based on status
+  if (task.status === 'completed') return '#6c757d' // gray
+  if (task.status === 'under review') return '#0dcaf0' // cyan
+  
+  return '#0d6efd' // default blue
+}
+
+function getAssigneeName(task, members) {
+  const assigneeId = task.owner || task.createdBy
+  const assignee = members.find(m => m.id === assigneeId)
+  if (!assignee) return 'Unassigned'
+  
+  // Check if this assignee is the current user in teamMembers
+  const teamMember = teamMembers.value.find(tm => tm.id === assigneeId)
+  return teamMember?.name || assignee.fullname || assignee.name
+}
+
+function groupTasksByDateAndAssignee() {
+  // Group tasks that happen on the same date by the same person
+  const grouped = {}
+  
+  allEvents.value.forEach(event => {
+    const dateKey = event.start.split('T')[0] // Get date part only
+    const assigneeKey = event.extendedProps.assigneeId || 'unassigned'
+    const key = `${dateKey}-${assigneeKey}`
+    
+    if (!grouped[key]) {
+      grouped[key] = []
+    }
+    grouped[key].push(event)
+  })
+
+  // Merge events for same date/assignee
+  const mergedEvents = []
+  Object.keys(grouped).forEach(key => {
+    const events = grouped[key]
+    if (events.length === 1) {
+      mergedEvents.push(events[0])
+    } else {
+      // Create a merged event
+      const firstEvent = events[0]
+      const taskTitles = events.map(e => e.title).join(', ')
+      const totalTasks = events.length
+      
+      mergedEvents.push({
+        ...firstEvent,
+        title: totalTasks > 1 ? `${totalTasks} tasks` : firstEvent.title,
+        extendedProps: {
+          ...firstEvent.extendedProps,
+          taskCount: totalTasks,
+          originalTasks: events,
+          description: `Multiple tasks: ${taskTitles}`
+        }
+      })
+    }
+  })
+
+  allEvents.value = mergedEvents
+}
+
+function calculateTaskSummary() {
+  // Get tasks due this week
+  const now = new Date()
+  const weekStart = new Date(now.setDate(now.getDate() - now.getDay()))
+  const weekEnd = new Date(weekStart)
+  weekEnd.setDate(weekStart.getDate() + 7)
+
+  const thisWeekTasks = allEvents.value.filter(event => {
+    const eventDate = new Date(event.start)
+    return eventDate >= weekStart && eventDate < weekEnd
+  })
+
+  // Count tasks per user
+  const userTaskCounts = {}
+  thisWeekTasks.forEach(event => {
+    const assigneeName = event.extendedProps.assigneeName || 'Unassigned'
+    const taskCount = event.extendedProps.taskCount || 1
+    
+    if (!userTaskCounts[assigneeName]) {
+      userTaskCounts[assigneeName] = 0
+    }
+    userTaskCounts[assigneeName] += taskCount
+  })
+
+  taskSummary.value = Object.keys(userTaskCounts).map(name => {
+    const member = teamMembers.value.find(m => m.name === name || m.originalName === name)
+    return {
+      name: member?.name || name, // Use 'You' if it's the current user
+      count: userTaskCounts[name],
+      userId: member?.id || null
+    }
+  })
+}
+
+// Initialize component
+onMounted(async () => {
+  await loadCalendarData()
+  
+  // Set initial date title
+  await nextTick()
+  const calendarApi = fullCalendar.value?.getApi()
+  if (calendarApi) {
+    currentDateTitle.value = calendarApi.view.title
+  }
+})
+</script>
+
+<style scoped>
+.calendar-container {
+  min-height: 100vh;
+  background: #ffffff;
+  margin: 0;
+  padding: 0;
+  font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
+}
+
+.calendar-header {
+  background: white;
+  border-bottom: 1px solid #e8eaed;
+  padding: 0px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 64px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.calendar-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+
+
+.calendar-branding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calendar-icon {
+  flex-shrink: 0;
+}
+
+.calendar-title {
+  font-size: 22px;
+  color: #3c4043;
+  margin: 0;
+  font-weight: 400;
+}
+
+.today-btn {
+  background: none;
+  border: 1px solid #dadce0;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-size: 14px;
+  color: #3c4043;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.today-btn:hover {
+  background-color: #f8f9fa;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.nav-arrows {
+  display: flex;
+  gap: 4px;
+}
+
+.nav-arrow {
+  background: none;
+  border: none;
+  padding: 8px;
+  border-radius: 50%;
+  color: #5f6368;
+  transition: background-color 0.2s;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-arrow:hover {
+  background-color: #f1f3f4;
+}
+
+.current-month {
+  font-size: 22px;
+  color: #3c4043;
+  margin: 0;
+  font-weight: 400;
+  margin-left: 8px;
+  white-space: nowrap;
+  min-width: 200px;
+}
+
+.calendar-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.search-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #f1f3f4;
+  border-radius: 24px;
+  padding: 8px 16px;
+  transition: all 0.2s;
+}
+
+.search-container:focus-within {
+  background: white;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.search-icon {
+  color: #5f6368;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.enhanced-search-icon {
+  transition: all 0.2s ease;
+  color: #4285f4;
+}
+
+.search-container:hover .enhanced-search-icon {
+  color: #1a73e8;
+  transform: scale(1.1);
+}
+
+.search-container:focus-within .enhanced-search-icon {
+  color: #1a73e8;
+}
+
+.search-input {
+  background: transparent;
+  border: none;
+  font-size: 14px;
+  width: 240px;
+  outline: none;
+  color: #3c4043;
+}
+
+.search-input::placeholder {
+  color: #5f6368;
+}
+
+.view-select {
+  background: none;
+  border: 1px solid #dadce0;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 14px;
+  color: #3c4043;
+  outline: none;
+}
+
+
+
+.calendar-content {
+  display: flex;
+  height: calc(100vh - 64px);
+  overflow: hidden;
+}
+
+.calendar-sidebar {
+  width: 256px;
+  background: white;
+  border-right: 1px solid #e8eaed;
+  padding: 16px;
+  overflow-y: auto;
+  height: calc(100vh - 64px);
+  position: sticky;
+  top: 64px;
+}
+
+.create-btn {
+  background: #4285f4;
+  border: none;
+  border-radius: 24px;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px;
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 32px;
+  transition: all 0.2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.create-btn:hover {
+  background: #3367d6;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+.create-icon {
+  flex-shrink: 0;
+}
+
+.sidebar-section {
+  margin-bottom: 24px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.sidebar-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #3c4043;
+  margin: 0;
+  font-weight: 600;
+}
+
+.select-all-btn {
+  background: none;
+  border: none;
+  color: #1a73e8;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+.select-all-btn:hover {
+  background-color: #f8f9ff;
+}
+
+.task-list,
+.filter-list,
+.member-list {
+  display: flex;
+  flex-direction: column;
+  /* gap: 8px; */
+}
+
+.task-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+
+.task-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-initial {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.user-name {
+  font-size: 14px;
+  color: #3c4043;
+}
+
+.task-count {
+  font-size: 12px;
+  color: #5f6368;
+  background: #f1f3f4;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.filter-item,
+.member-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.filter-checkbox,
+.member-checkbox {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.checkmark {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #dadce0;
+  border-radius: 2px;
+  position: relative;
+  transition: all 0.2s;
+}
+
+.filter-checkbox:checked + .checkmark {
+  background-color: #4285f4;
+  border-color: #4285f4;
+}
+
+.filter-checkbox:checked + .checkmark::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.member-checkmark {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #dadce0;
+  border-radius: 2px;
+  position: relative;
+  transition: all 0.2s;
+  background-color: var(--member-color);
+  opacity: 0.3;
+}
+
+.member-checkbox:checked + .member-checkmark {
+  opacity: 1;
+  border-color: var(--member-color);
+}
+
+.member-checkbox:checked + .member-checkmark::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.filter-label,
+.member-name {
+  font-size: 14px;
+  color: #3c4043;
+}
+
+.empty-state {
+  font-size: 12px;
+  color: #9aa0a6;
+  font-style: italic;
+  padding: 12px 0;
+}
+
+/* Task Details Side Panel */
+/* Floating popover overlay */
+.task-popover-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(2px);
+  z-index: 1000;
+  animation: fadeIn 0.2s ease;
+}
+
+/* Floating popover card */
+.task-details-popover {
+  position: fixed;
+  width: 320px;
+  max-width: 90vw;
+  max-height: 70vh;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  z-index: 1001;
+  animation: popoverSlideIn 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  border: 1px solid #e8eaed;
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes popoverSlideIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.popover-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 12px 16px 10px 16px;
+  border-bottom: 1px solid #e8eaed;
+  gap: 12px;
+  background: #f8f9fa;
+  flex-shrink: 0;
+}
+
+.task-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a73e8;
+  margin: 0;
+  line-height: 1.3;
+  flex: 1;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  padding: 6px;
+  border-radius: 50%;
+  color: #5f6368;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.close-btn:hover {
+  background-color: #f1f3f4;
+  color: #1a73e8;
+  transform: scale(1.1);
+}
+
+.popover-content {
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1;
+  max-height: none;
+}
+
+.detail-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.detail-row.inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-row.inline .detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.detail-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #5f6368;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.detail-value {
+  font-size: 14px;
+  color: #3c4043;
+  line-height: 1.4;
+}
+
+.description {
+  white-space: pre-wrap;
+  background: #f8f9fa;
+  padding: 12px;
+  border-radius: 8px;
+  border-left: 4px solid #4285f4;
+}
+
+.status-badge,
+.priority-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.status-ongoing { background: #e3f2fd; color: #1976d2; }
+.status-under-review { background: #fff3e0; color: #f57c00; }
+.status-completed { background: #e8f5e8; color: #388e3c; }
+
+.priority-high { background: #ffebee; color: #d32f2f; }
+.priority-medium { background: #fff3e0; color: #f57c00; }
+.priority-low { background: #e8f5e8; color: #388e3c; }
+
+.collaborators-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.collaborator-tag {
+  background: #f1f3f4;
+  color: #3c4043;
+  padding: 4px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.calendar-main {
+  flex: 1;
+  background: white;
+  padding: 16px 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0; /* Prevent flex item overflow */
+  height: 100%;
+}
+
+/* FullCalendar custom styles */
+:deep(.fc) {
+  font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
+  font-size: 14px;
+  width: 100%;
+  overflow: visible;
+  height: auto !important;
+}
+
+:deep(.fc-daygrid) {
+  height: 100% !important;
+}
+
+:deep(.fc-view-harness) {
+  height: 100% !important;
+}
+
+:deep(.fc-daygrid-body-balanced) {
+  height: 100% !important;
+}
+
+:deep(.fc-scrollgrid-section-body) {
+  height: 100% !important;
+}
+
+:deep(.fc-toolbar) {
+  display: none; /* We handle navigation in our custom header */
+}
+
+:deep(.fc-daygrid) {
+  font-size: 14px;
+  width: 100%;
+}
+
+:deep(.fc-daygrid-body) {
+  width: 100%;
+}
+
+:deep(.fc-scrollgrid) {
+  border: 1px solid #e8eaed;
+  border-radius: 8px;
+}
+
+:deep(.fc-scrollgrid-sync-table) {
+  width: 100% !important;
+  table-layout: fixed !important; /* Force equal column widths */
+  height: 100% !important;
+}
+
+/* Ensure proper column distribution */
+:deep(.fc-col-header-cell),
+:deep(.fc-daygrid-day) {
+  width: calc(100% / 7) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+
+:deep(.fc-daygrid-body) {
+  height: 100% !important;
+}
+
+:deep(.fc-daygrid-body table) {
+  height: 100% !important;
+}
+
+:deep(.fc-daygrid-body tr) {
+  height: 100px !important;
+}
+
+:deep(.fc-col-header) {
+  width: 100%;
+}
+
+:deep(.fc-daygrid-day-events) {
+  min-height: 16px;
+  margin-top: 2px;
+  padding: 0 2px;
+}
+
+:deep(.fc-daygrid-day-events) {
+  min-height: 16px;
+  margin-top: 2px;
+  padding: 0 2px;
+}
+
+:deep(.fc-daygrid-body-unbalanced .fc-daygrid-day-events) {
+  min-height: 16px;
+}
+
+:deep(.fc-col-header-cell) {
+  background: transparent;
+  border: none;
+  padding: 8px 4px;
+  width: 14.28571429% !important; /* Ensure equal width for all 7 days */
+  min-width: 0;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+/* Fix daygrid day cells to have equal widths */
+:deep(.fc-daygrid-day) {
+  width: 14.28571429% !important; /* 100/7 = 14.28571429% */
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+:deep(.fc-col-header-cell-cushion) {
+  color: #5f6368;
+  font-weight: 500;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  text-decoration: none;
+}
+
+:deep(.fc-daygrid-day) {
+  border: 1px solid #e8eaed;
+  min-height: 100px !important;
+  max-height: 100px !important;
+  height: 100px !important;
+  width: 14.28571429% !important; /* Ensure equal width for all 7 days */
+  min-width: 120px; /* Minimum width to prevent Saturday cutoff */
+  box-sizing: border-box;
+  overflow: visible; /* Allow content to be fully visible */
+  vertical-align: top;
+  position: relative;
+}
+
+:deep(.fc-daygrid-day:hover) {
+  background-color: #f8f9fa;
+}
+
+:deep(.fc-daygrid-day-number) {
+  color: #3c4043;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 4px 8px;
+  text-decoration: none;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: inherit;
+}
+
+:deep(.fc-day-today) {
+  background-color: #e8f0fe !important;
+}
+
+:deep(.fc-day-today .fc-daygrid-day-number) {
+  background-color: #4285f4;
+  color: white;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px;
+}
+
+/* Make adjacent month dates appear normal (not greyed out) */
+:deep(.fc-day-other .fc-daygrid-day-number) {
+  color: #3c4043 !important;
+  opacity: 1 !important;
+}
+
+:deep(.fc-day-other) {
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+:deep(.fc-event) {
+  border: none !important;
+  border-radius: 3px;
+  margin: 1px 1px;
+  font-size: 10px;
+  font-weight: 400;
+  cursor: pointer;
+  transition: all 0.2s;
+  padding: 1px 3px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  height: 14px !important;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: calc(100% - 2px);
+}
+
+/* Completed task styling */
+:deep(.fc-event.task-completed) {
+  opacity: 0.6;
+  position: relative;
+}
+
+:deep(.fc-event.task-completed .fc-event-title) {
+  text-decoration: line-through;
+}
+
+:deep(.fc-event.task-completed::after) {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-color: rgba(0, 0, 0, 0.4);
+  transform: translateY(-50%);
+}
+
+:deep(.fc-event:hover) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+}
+
+:deep(.fc-event-title) {
+  font-weight: 500;
+  color: white;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+  width: 100%;
+  display: block;
+}
+
+:deep(.fc-daygrid-event) {
+  border-radius: 3px;
+  padding: 1px 3px;
+  width: 100% !important;
+  box-sizing: border-box;
+}
+
+:deep(.fc-daygrid-event-harness) {
+  margin-bottom: 1px;
+  width: 100% !important;
+}
+
+:deep(.fc-more-link) {
+  color: #1a73e8;
+  font-size: 10px;
+  font-weight: 500;
+  text-decoration: none;
+  padding: 1px 4px;
+  margin: 1px 2px;
+  border-radius: 2px;
+  background: #f8f9fa;
+  border: 1px solid #e8eaed;
+  transition: all 0.2s;
+}
+
+:deep(.fc-more-link:hover) {
+  background: #e8f0fe;
+  border-color: #4285f4;
+}
+
+:deep(.task-count-badge) {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: #ea4335;
+  color: white;
+  border-radius: 50%;
+  font-size: 10px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  border: 2px solid white;
+}
+
+/* Team member color classes */
+:deep(.event-purple) { background-color: #9c27b0 !important; }
+:deep(.event-blue) { background-color: #2196f3 !important; }
+:deep(.event-orange) { background-color: #ff9800 !important; }
+:deep(.event-green) { background-color: #4caf50 !important; }
+:deep(.event-red) { background-color: #f44336 !important; }
+:deep(.event-teal) { background-color: #009688 !important; }
+:deep(.event-pink) { background-color: #e91e63 !important; }
+:deep(.event-yellow) { background-color: #ffeb3b !important; color: #000 !important; }
+
+/* Responsive design */
+@media (max-width: 1024px) {
+  .calendar-nav-left {
+    gap: 16px;
+  }
+  
+  .calendar-nav-right {
+    gap: 12px;
+  }
+  
+  .search-input {
+    width: 180px;
+  }
+}
+
+@media (max-width: 768px) {
+  .calendar-header {
+    flex-direction: column;
+    height: auto;
+    padding: 12px 16px;
+    gap: 12px;
+  }
+  
+  .calendar-nav-left {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  
+  .calendar-nav-right {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  
+  .calendar-content {
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+  }
+  
+  .calendar-sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid #e8eaed;
+    max-height: 300px;
+    height: auto;
+    position: static;
+  }
+  
+  .search-input {
+    width: 200px;
+  }
+  
+  .current-month {
+    order: 1;
+    width: 100%;
+    text-align: center;
+    margin: 8px 0;
+  }
+}
+
+@media (max-width: 576px) {
+  .calendar-container {
+    padding: 0;
+  }
+  
+  .calendar-header {
+    padding: 8px 12px;
+  }
+  
+  .calendar-sidebar,
+  .calendar-main {
+    padding: 12px;
+  }
+  
+  .calendar-branding .calendar-title {
+    display: none;
+  }
+  
+  .search-input {
+    width: 160px;
+  }
+  
+  .calendar-nav-left {
+    gap: 8px;
+  }
+  
+  .create-btn {
+    padding: 8px 16px;
+    font-size: 13px;
+  }
+  
+  :deep(.fc-daygrid-day) {
+    min-height: 70px !important;
+    max-height: 70px !important;
+    height: 70px !important;
+  }
+  
+  /* Mobile popover adjustments */
+  .task-details-popover {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    left: 12px !important;
+    right: 12px !important;
+    top: 50% !important;
+    transform: translateY(-50%);
+  }
+  
+  .popover-content {
+    max-height: 50vh;
+  }
+  
+  .sidebar-section {
+    margin-bottom: 16px;
+  }
+}
+</style>

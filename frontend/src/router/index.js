@@ -41,6 +41,12 @@ const router = createRouter({
       component: () => import('../components/RoleTestWrapper.vue'),
       meta: { requiresAuth: true }
     },
+    {
+      path: '/calendar',
+      name: 'calendar',
+      component: () => import('../components/Calendar.vue'),
+      meta: { requiresAuth: true }
+    },
   ],
 })
 

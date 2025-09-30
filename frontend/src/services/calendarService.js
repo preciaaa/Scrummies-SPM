@@ -1,0 +1,538 @@
+import { ref } from 'vue'
+import supabase from './supabase.js'
+import { authService } from './supabase.js'
+
+// Composable for calendar data management
+export function useCalendarService() {
+  const loading = ref(false)
+  const error = ref(null)
+
+  // Get current user's project team members
+  async function getProjectTeamMembers(projectId = null) {
+    loading.value = true
+    error.value = null
+    
+    try {
+      // Get current user's profile to determine default project
+      const user = await authService.getCurrentUser()
+      if (!user?.id) {
+        throw new Error('User not authenticated')
+      }
+
+      const userProfile = await authService.getProfile(user.id)
+      if (!userProfile) {
+        throw new Error('User profile not found')
+      }
+
+      // Use provided projectId or get user's default project, fallback to first available project
+      let targetProjectId = projectId
+      
+      if (!targetProjectId) {
+        // Get user's projects (where they are a collaborator)
+        const { data: userProjects, error: projectError } = await supabase
+          .from('project_collaborator')
+          .select(`
+            project_id,
+            project:project_id (
+              id,
+              title,
+              description,
+              status
+            )
+          `)
+          .eq('collaborator_id', user.id)
+
+        if (projectError) throw projectError
+
+        if (userProjects && userProjects.length > 0) {
+          targetProjectId = userProjects[0].project_id
+        } else {
+          // If user is not a collaborator in any project, return empty array
+          return []
+        }
+      }
+
+      // Get all collaborators for the target project
+      const { data: collaborators, error: collabError } = await supabase
+        .from('project_collaborator')
+        .select(`
+          collaborator_id,
+          profiles:collaborator_id (
+            id,
+            fullname,
+            email,
+            role:role_id (
+              role_id,
+              name
+            ),
+            department:department_id (
+              dept_id,
+              name
+            )
+          )
+        `)
+        .eq('project_id', targetProjectId)
+
+      let teamMembers = []
+      
+      if (!collabError && collaborators) {
+        // Transform the collaborator data
+        teamMembers = collaborators.map(collab => ({
+          id: collab.profiles.id,
+          fullname: collab.profiles.fullname,
+          email: collab.profiles.email,
+          name: collab.profiles.fullname, // alias for consistency
+          role: collab.profiles.role?.name || 'Unknown',
+          department: collab.profiles.department?.name || 'Unknown'
+        }))
+      }
+
+      // Also get users who have tasks in this project (including current user)
+      const { data: taskUsers, error: taskUserError } = await supabase
+        .from('task')
+        .select(`
+          owner,
+          createdBy,
+          owner_profile:owner (
+            id,
+            fullname,
+            email,
+            role:role_id (
+              role_id,
+              name
+            ),
+            department:department_id (
+              dept_id,
+              name
+            )
+          ),
+          creator_profile:createdBy (
+            id,
+            fullname,
+            email,
+            role:role_id (
+              role_id,
+              name
+            ),
+            department:department_id (
+              dept_id,
+              name
+            )
+          )
+        `)
+        .eq('project_id', targetProjectId)
+
+      if (!taskUserError && taskUsers) {
+        // Collect all unique users from tasks
+        const taskUserProfiles = new Map()
+        
+        taskUsers.forEach(task => {
+          if (task.owner_profile) {
+            taskUserProfiles.set(task.owner_profile.id, {
+              id: task.owner_profile.id,
+              fullname: task.owner_profile.fullname,
+              email: task.owner_profile.email,
+              name: task.owner_profile.fullname,
+              role: task.owner_profile.role?.name || 'Unknown',
+              department: task.owner_profile.department?.name || 'Unknown'
+            })
+          }
+          if (task.creator_profile && task.creator_profile.id !== task.owner_profile?.id) {
+            taskUserProfiles.set(task.creator_profile.id, {
+              id: task.creator_profile.id,
+              fullname: task.creator_profile.fullname,
+              email: task.creator_profile.email,
+              name: task.creator_profile.fullname,
+              role: task.creator_profile.role?.name || 'Unknown',
+              department: task.creator_profile.department?.name || 'Unknown'
+            })
+          }
+        })
+
+        // Merge with collaborators, avoiding duplicates
+        const existingIds = new Set(teamMembers.map(member => member.id))
+        taskUserProfiles.forEach(profile => {
+          if (!existingIds.has(profile.id)) {
+            teamMembers.push(profile)
+          }
+        })
+      }
+
+      console.log('Team members found:', teamMembers)
+      return teamMembers
+
+    } catch (err) {
+      console.error('Error fetching team members:', err)
+      error.value = err.message
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Get tasks for the current project
+  async function getProjectTasks(projectId = null) {
+    loading.value = true
+    error.value = null
+    
+    try {
+      // Get current user
+      const user = await authService.getCurrentUser()
+      if (!user?.id) {
+        throw new Error('User not authenticated')
+      }
+
+      console.log('Current user ID:', user.id)
+
+      // Use provided projectId or get user's default project
+      let targetProjectId = projectId
+      
+      if (!targetProjectId) {
+        // Get user's projects (where they are a collaborator or have tasks)
+        const { data: userProjects, error: projectError } = await supabase
+          .from('project_collaborator')
+          .select('project_id')
+          .eq('collaborator_id', user.id)
+
+        console.log('User projects from collaborator table:', userProjects)
+
+        if (projectError) {
+          console.warn('Project collaborator query failed:', projectError)
+          // Fallback: try to get projects where user has tasks
+          const { data: taskProjects, error: taskProjectError } = await supabase
+            .from('task')
+            .select('project_id')
+            .or(`owner.eq.${user.id},createdBy.eq.${user.id}`)
+            .not('project_id', 'is', null)
+
+          if (!taskProjectError && taskProjects && taskProjects.length > 0) {
+            // Get unique project IDs
+            const uniqueProjectIds = [...new Set(taskProjects.map(t => t.project_id))]
+            targetProjectId = uniqueProjectIds[0]
+            console.log('Fallback: Using project from user tasks:', targetProjectId)
+          } else {
+            console.log('No projects found for user')
+            return []
+          }
+        } else if (userProjects && userProjects.length > 0) {
+          targetProjectId = userProjects[0].project_id
+        } else {
+          // Final fallback: check for tasks owned by user
+          const { data: userTasks, error: userTaskError } = await supabase
+            .from('task')
+            .select('project_id')
+            .or(`owner.eq.${user.id},createdBy.eq.${user.id}`)
+            .not('project_id', 'is', null)
+            .limit(1)
+
+          if (!userTaskError && userTasks && userTasks.length > 0) {
+            targetProjectId = userTasks[0].project_id
+            console.log('Using project ID from user tasks:', targetProjectId)
+          } else {
+            console.log('No projects found for user')
+            return []
+          }
+        }
+      }
+
+      console.log('Target project ID:', targetProjectId)
+
+      // Get tasks for the project, including owner and creator info
+      const { data: tasks, error: taskError } = await supabase
+        .from('task')
+        .select(`
+          *,
+          owner_profile:owner (
+            id,
+            fullname,
+            email
+          ),
+          creator_profile:createdBy (
+            id,
+            fullname,
+            email
+          ),
+          project:project_id (
+            id,
+            title,
+            description,
+            status
+          ),
+          parent_task:parent_task_id (
+            id,
+            title
+          )
+        `)
+        .eq('project_id', targetProjectId)
+        .order('created_at', { ascending: false })
+
+      if (taskError) throw taskError
+
+      // Also get task collaborators to identify all people involved in tasks
+      const taskIds = tasks.map(task => task.id)
+      let taskCollaborators = []
+      
+      if (taskIds.length > 0) {
+        const { data: collabData, error: collabError } = await supabase
+          .from('task_collaborator')
+          .select(`
+            task_id,
+            collaborator_id,
+            profiles:collaborator_id (
+              id,
+              fullname,
+              email
+            )
+          `)
+          .in('task_id', taskIds)
+
+        if (!collabError && collabData) {
+          taskCollaborators = collabData
+        }
+      }
+
+      // Enhance tasks with collaborator information
+      const enhancedTasks = tasks.map(task => {
+        const collaborators = taskCollaborators
+          .filter(tc => tc.task_id === task.id)
+          .map(tc => tc.profiles)
+
+        return {
+          ...task,
+          collaborators,
+          ownerName: task.owner_profile?.fullname || 'Unassigned',
+          creatorName: task.creator_profile?.fullname || 'Unknown'
+        }
+      })
+
+      return enhancedTasks
+
+    } catch (err) {
+      console.error('Error fetching tasks:', err)
+      error.value = err.message
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Get tasks assigned to specific team members
+  async function getTasksByAssignees(assigneeIds, projectId = null) {
+    loading.value = true
+    error.value = null
+    
+    try {
+      const allTasks = await getProjectTasks(projectId)
+      
+      // Filter tasks by assignees (owner or collaborators)
+      const filteredTasks = allTasks.filter(task => {
+        // Check if task owner is in assignee list
+        if (task.owner && assigneeIds.includes(task.owner)) {
+          return true
+        }
+        
+        // Check if any collaborator is in assignee list
+        return task.collaborators.some(collab => assigneeIds.includes(collab.id))
+      })
+
+      return filteredTasks
+
+    } catch (err) {
+      console.error('Error fetching tasks by assignees:', err)
+      error.value = err.message
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Get tasks due within a specific date range
+  async function getTasksDueInRange(startDate, endDate, projectId = null) {
+    loading.value = true
+    error.value = null
+    
+    try {
+      const allTasks = await getProjectTasks(projectId)
+      
+      const start = new Date(startDate)
+      const end = new Date(endDate)
+      
+      const tasksInRange = allTasks.filter(task => {
+        if (!task.deadline) return false
+        
+        const taskDeadline = new Date(task.deadline)
+        return taskDeadline >= start && taskDeadline <= end
+      })
+
+      return tasksInRange
+
+    } catch (err) {
+      console.error('Error fetching tasks in date range:', err)
+      error.value = err.message
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Get project information
+  async function getProjectInfo(projectId = null) {
+    loading.value = true
+    error.value = null
+    
+    try {
+      const user = await authService.getCurrentUser()
+      if (!user?.id) {
+        throw new Error('User not authenticated')
+      }
+
+      let targetProjectId = projectId
+      
+      if (!targetProjectId) {
+        // Get user's first project
+        const { data: userProjects, error: projectError } = await supabase
+          .from('project_collaborator')
+          .select('project_id')
+          .eq('collaborator_id', user.id)
+          .limit(1)
+
+        if (projectError) throw projectError
+        
+        if (userProjects && userProjects.length > 0) {
+          targetProjectId = userProjects[0].project_id
+        } else {
+          return null
+        }
+      }
+
+      const { data: project, error: projectError } = await supabase
+        .from('project')
+        .select('*')
+        .eq('id', targetProjectId)
+        .single()
+
+      if (projectError) throw projectError
+
+      return project
+
+    } catch (err) {
+      console.error('Error fetching project info:', err)
+      error.value = err.message
+      return null
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Get user's available projects
+  async function getUserProjects() {
+    loading.value = true
+    error.value = null
+    
+    try {
+      const user = await authService.getCurrentUser()
+      if (!user?.id) {
+        throw new Error('User not authenticated')
+      }
+
+      const { data: userProjects, error: projectError } = await supabase
+        .from('project_collaborator')
+        .select(`
+          project_id,
+          project:project_id (
+            id,
+            title,
+            description,
+            status
+          )
+        `)
+        .eq('collaborator_id', user.id)
+
+      if (projectError) throw projectError
+
+      return userProjects.map(up => up.project)
+
+    } catch (err) {
+      console.error('Error fetching user projects:', err)
+      error.value = err.message
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Update task status (useful for calendar interactions)
+  async function updateTaskStatus(taskId, newStatus) {
+    loading.value = true
+    error.value = null
+    
+    try {
+      const { data, error: updateError } = await supabase
+        .from('task')
+        .update({ 
+          status: newStatus,
+          last_updated: new Date().toISOString()
+        })
+        .eq('id', taskId)
+        .select()
+
+      if (updateError) throw updateError
+
+      return data[0]
+
+    } catch (err) {
+      console.error('Error updating task status:', err)
+      error.value = err.message
+      return null
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Create a new task (useful for calendar date clicks)
+  async function createTask(taskData) {
+    loading.value = true
+    error.value = null
+    
+    try {
+      const user = await authService.getCurrentUser()
+      if (!user?.id) {
+        throw new Error('User not authenticated')
+      }
+
+      const { data, error: createError } = await supabase
+        .from('task')
+        .insert({
+          ...taskData,
+          createdBy: user.id,
+          created_at: new Date().toISOString(),
+          last_updated: new Date().toISOString()
+        })
+        .select()
+
+      if (createError) throw createError
+
+      return data[0]
+
+    } catch (err) {
+      console.error('Error creating task:', err)
+      error.value = err.message
+      return null
+    } finally {
+      loading.value = false
+    }
+  }
+
+  return {
+    loading,
+    error,
+    getProjectTeamMembers,
+    getProjectTasks,
+    getTasksByAssignees,
+    getTasksDueInRange,
+    getProjectInfo,
+    getUserProjects,
+    updateTaskStatus,
+    createTask
+  }
+}
