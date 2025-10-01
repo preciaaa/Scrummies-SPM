@@ -4,7 +4,7 @@
     <div class="card-body">
       <!-- Tabs -->
         <ul class="nav nav-tabs mb-3">
-            <li class="nav-item">
+            <li class="nav-item" v-if="[1, 2].includes(props.roleId)">
                 <button
                 class="nav-link"
                 :class="{ active: tab === 'unassigned', 'tab-active-primary': tab === 'unassigned' }"
@@ -65,6 +65,9 @@
                 >
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
+                </span>
                 <div class="small text-muted">
                     Created at: {{  formatDate(t.created_at) }}
                     Due: {{ formatDate(t.deadline) }}
@@ -99,6 +102,9 @@
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
+                </span>
                 <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
@@ -130,7 +136,10 @@
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
-                <div class="small text-muted">Started: {{ formatDate(t.start_datetime || t.created_at) }}</div>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
+                </span>
+                <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
@@ -167,6 +176,9 @@
                     :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'"
                 >
                     {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
+                </span>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
                 </span>
               <div class="small text-muted">Completed on: {{ formatDate(t.completed_datetime || t.deadline) }}</div>
             </div>
@@ -206,11 +218,13 @@ const props = defineProps({
   underReviewTasks: { type: Array as () => Task[], default: () => [] },
   completedTasks: { type: Array as () => Task[], default: () => [] },
   userId: { type: [String, Number], required: true },
+  roleId: { type: [Number], required: true },
 })
 
 
 interface Task {
   id: number
+  role_id: number
   title: string
   owner: string | number
   status: "unassigned" | "ongoing" | "under review" | "completed"
@@ -290,6 +304,12 @@ function sortTasks(tasks: Task[]): Task[] {
 
     return a.title.localeCompare(b.title)
   })
+}
+
+function getPriorityLabel(task: Task) {
+  if (!task.priority) return ''
+  const numPriority = parseInt(task.priority)
+  return numPriority > 7 ? 'High Priority' : ''
 }
 
 function onView(id: number) {

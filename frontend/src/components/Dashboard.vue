@@ -41,6 +41,7 @@
               :under-review="underReviewTasks"
               :completed-tasks="completedTasks"
               :user-id="props.user.id"
+              :role-id="props.user.role_id"
               @view="viewTaskDetails"
               @toggle="toggleComplete"
               @delete="confirmDeleteTask"
@@ -280,7 +281,7 @@ const completedTasks = computed(() =>
   (filteredTasks.value || []).filter((t) => t.status === "completed")
 )
 const highPriorityTasks = computed(() =>
-  ongoingTasks.value.filter((t) => t.priority === "high")
+  ongoingTasks.value.filter((t) => t.priority>9)
 )
 
 const userProjects = computed(() =>
