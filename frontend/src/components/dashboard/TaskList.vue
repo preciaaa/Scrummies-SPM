@@ -50,7 +50,7 @@
 
         <ul v-else class="list-group list-group-flush">
             <li
-            v-for="t in visibleunassignedTasks"
+            v-for="t in visibleUnassignedTasks"
             :key="t.id"
             class="list-group-item d-flex justify-content-between align-items-start"
             :class="{ 'list-group-item-danger': isOverdue(t), 'list-group-item-warning': isDueSoon(t) }"
@@ -66,7 +66,8 @@
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
                 <div class="small text-muted">
-                Due: {{ formatDate(t.deadline) }}
+                    Created at: {{  formatDate(t.created_at) }}
+                    Due: {{ formatDate(t.deadline) }}
                 </div>
             </div>
             <div class="btn-group btn-group-sm">
@@ -78,8 +79,8 @@
         </ul>
 
         <div v-if="unassignedTasks.length > sliceLimit" class="text-center mt-2">
-          <button class="btn btn-link btn-sm" @click="showAllActive = !showAllActive">
-            {{ showAllActive ? "Show Less" : "Show More" }}
+          <button class="btn btn-link btn-sm" @click="showAllUnassigned = !showAllUnassigned">
+            {{ showAllUnassigned ? "Show Less" : "Show More" }}
           </button>
         </div>
       </div>
@@ -91,14 +92,14 @@
         </div>
 
         <ul v-else class="list-group list-group-flush">
-            <li v-for="t in visibleongoingTasks" :key="t.id"
+            <li v-for="t in visibleOngoingTasks" :key="t.id"
                 class="list-group-item d-flex justify-content-between align-items-start">
             <div>
                 <strong>{{ t.title }}</strong>
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
-                <div class="small text-muted">Created: {{ formatDate(t.created_at) }}</div>
+                <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
                 <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
@@ -109,20 +110,20 @@
         </ul>
 
         <div v-if="ongoingTasks.length > sliceLimit" class="text-center mt-2">
-            <button class="btn btn-link btn-sm" @click="showAllPending = !showAllPending">
-            {{ showAllPending ? "Show Less" : "Show More" }}
+            <button class="btn btn-link btn-sm" @click="showAllOngoing = !showAllOngoing">
+            {{ showAllOngoing ? "Show Less" : "Show More" }}
             </button>
         </div>
         </div>
 
-        <!-- Ongoing Tasks -->
+        <!-- Under Review Tasks -->
         <div v-else-if="tab === 'underReview'">
         <div v-if="underReviewTasks.length === 0" class="alert alert-light text-center">
             🚧 No tasks in review.
         </div>
 
         <ul v-else class="list-group list-group-flush">
-            <li v-for="t in visibleunderReviewTasks" :key="t.id"
+            <li v-for="t in visibleUnderReviewTasks" :key="t.id"
                 class="list-group-item d-flex justify-content-between align-items-start">
             <div>
                 <strong>{{ t.title }}</strong>
@@ -140,8 +141,8 @@
         </ul>
 
         <div v-if="underReviewTasks.length > sliceLimit" class="text-center mt-2">
-            <button class="btn btn-link btn-sm" @click="showAllInProgress = !showAllInProgress">
-            {{ showAllInProgress ? "Show Less" : "Show More" }}
+            <button class="btn btn-link btn-sm" @click="showAllUnderReview = !showAllUnderReview">
+            {{ showAllUnderReview ? "Show Less" : "Show More" }}
             </button>
         </div>
         </div>
@@ -230,38 +231,39 @@ const emit = defineEmits<{
 }>()
 
 const tab = ref<"unassigned" | "ongoing" | "underReview" | "completed">("ongoing")
-const showAllActive = ref(false)
+const showAllUnassigned = ref(false)
 const showAllCompleted = ref(false)
-const showAllPending = ref(false)
-const showAllInProgress = ref(false)
+const showAllOngoing = ref(false)
+const showAllUnderReview = ref(false)
 
 const sliceLimit = 10
-const visibleunassignedTasks = computed(() => {
-  const now = new Date()
-  const tasks = showAllActive.value ? props.unassignedTasks : props.unassignedTasks.slice(0, sliceLimit)
-
-  return [...tasks].sort((a, b) => {
-    const aOverdue = isOverdue(a)
-    const bOverdue = isOverdue(b)
-
-    if (aOverdue && !bOverdue) return -1
-    if (!aOverdue && bOverdue) return 1
-
-    return a.title.localeCompare(b.title)
-  })
+const visibleUnassignedTasks = computed(() => {
+  const tasks = showAllUnassigned.value
+    ? props.unassignedTasks
+    : props.unassignedTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
 })
 
-const visibleongoingTasks = computed(() =>
-  showAllPending.value ? props.ongoingTasks : props.ongoingTasks.slice(0, sliceLimit)
-)
+const visibleOngoingTasks = computed(() => {
+  const tasks = showAllOngoing.value
+    ? props.ongoingTasks
+    : props.ongoingTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
+})
 
-const visibleunderReviewTasks = computed(() =>
-  showAllInProgress.value ? props.underReviewTasks : props.underReviewTasks.slice(0, sliceLimit)
-)
+const visibleUnderReviewTasks = computed(() => {
+  const tasks = showAllUnderReview.value
+    ? props.underReviewTasks
+    : props.underReviewTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
+})
 
-const visibleCompletedTasks = computed(() =>
-  showAllCompleted.value ? props.completedTasks : props.completedTasks.slice(0, sliceLimit)
-)
+const visibleCompletedTasks = computed(() => {
+  const tasks = showAllCompleted.value
+    ? props.completedTasks
+    : props.completedTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
+})
 
 function isOverdue(task: any) {
   return task.deadline && new Date(task.deadline) < new Date() && task.status !== "completed"
@@ -273,6 +275,21 @@ function isDueSoon(task: any) {
   const deadline = new Date(task.deadline)
   const diff = deadline.getTime() - now.getTime()
   return diff > 0 && diff < 48 * 60 * 60 * 1000 // due within 48h
+}
+
+function sortTasks(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const aPriority = a.priority ? parseInt(a.priority) : 10
+    const bPriority = b.priority ? parseInt(b.priority) : 10
+    if (aPriority !== bPriority) return aPriority - bPriority
+
+    const aOverdue = isOverdue(a)
+    const bOverdue = isOverdue(b)
+    if (aOverdue && !bOverdue) return -1
+    if (!aOverdue && bOverdue) return 1
+
+    return a.title.localeCompare(b.title)
+  })
 }
 
 function onView(id: number) {
