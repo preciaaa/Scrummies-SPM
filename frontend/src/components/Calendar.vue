@@ -54,15 +54,17 @@
     <div class="calendar-content">
       <!-- Left Sidebar -->
       <div class="calendar-sidebar">
-        <!-- Create Button -->
-        <button class="create-btn" @click="createNewTask">
-          <svg class="create-icon" width="24" height="24" viewBox="0 0 24 24">
-            <path d="M12 5v14M5 12h14" stroke="white" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          Create
-        </button>
+        <!-- Show sidebar content only when not loading and access granted -->
+        <div v-if="!isLoading && !accessDenied">
+          <!-- Create Button -->
+          <button class="create-btn" @click="createNewTask">
+            <svg class="create-icon" width="24" height="24" viewBox="0 0 24 24">
+              <path d="M12 5v14M5 12h14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            Create
+          </button>
 
-        <!-- Tasks Due This Week Section -->
+          <!-- Tasks Due This Week Section -->
         <div class="sidebar-section">
           <h6 class="sidebar-title mb-2">Tasks Due This Week</h6>
           <div class="task-list">
@@ -148,11 +150,39 @@
             </div>
           </div>
         </div>
+        </div>
       </div>
 
       <!-- Main Calendar Area -->
       <div class="calendar-main">
+        <!-- Loading State -->
+        <div v-if="isLoading" class="calendar-loading">
+          <div class="loading-spinner"></div>
+          <p>Loading calendar data...</p>
+        </div>
+        
+        <!-- Access Denied Message -->
+        <div v-else-if="accessDenied" class="access-denied">
+          <div class="access-denied-content">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" class="access-icon">
+              <circle cx="12" cy="12" r="10" fill="#dc3545"/>
+              <path d="M9 9l6 6m0-6l-6 6" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <h3>Access Restricted</h3>
+            <p>{{ accessErrorMessage }}</p>
+            <button class="btn retry-btn" @click="loadCalendarData">
+              <svg width="16" height="16" viewBox="0 0 24 24">
+                <path d="M1 4v6h6M23 20v-6h-6" stroke="currentColor" stroke-width="2" fill="none"/>
+                <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15" stroke="currentColor" stroke-width="2" fill="none"/>
+              </svg>
+              Retry
+            </button>
+          </div>
+        </div>
+        
+        <!-- Calendar Component -->
         <FullCalendar
+          v-else
           ref="fullCalendar"
           :options="calendarOptions"
         />
@@ -258,6 +288,12 @@ const selectedTask = ref(null)
 const showTaskDetails = ref(false)
 const popoverStyle = ref({})
 const clickPosition = ref({ x: 0, y: 0 })
+
+// Access control and loading states
+const isLoading = ref(true)
+const accessDenied = ref(false)
+const accessErrorMessage = ref('')
+const currentProjectId = ref(null)
 
 // Calendar service
 const calendarService = useCalendarService()
@@ -513,10 +549,25 @@ function passesMemberFilter(event) {
 // Data loading
 async function loadCalendarData() {
   try {
+    isLoading.value = true
+    accessDenied.value = false
+    accessErrorMessage.value = ''
     console.log('Loading calendar data...')
     
-    // For now, let's try project ID 4 specifically, then fallback to auto-detection
-    let projectId = 4 // You can change this or make it dynamic
+    // First, get user's available projects
+    const userProjects = await calendarService.getUserProjects()
+    console.log('User has access to projects:', userProjects)
+    
+    if (!userProjects || userProjects.length === 0) {
+      accessDenied.value = true
+      accessErrorMessage.value = 'You are not assigned to any projects. Please contact your administrator to be added to a project.'
+      return
+    }
+    
+    // Use the first available project for the user
+    let projectId = userProjects[0].id
+    currentProjectId.value = projectId
+    console.log(`Using user's first project: ${projectId}`)
     
     // Load team members for current project
     console.log(`Fetching team members for project ${projectId}...`)
@@ -524,32 +575,7 @@ async function loadCalendarData() {
     console.log('Raw team members data:', members)
     console.log(`Found ${members.length} team members`)
     
-    // If we didn't get many members, try without project ID (auto-detect)
-    if (members.length < 4) {
-      console.log('Less than 4 members found, trying auto-detection...')
-      const autoMembers = await calendarService.getProjectTeamMembers(null)
-      console.log('Auto-detected team members:', autoMembers)
-      if (autoMembers.length > members.length) {
-        members = autoMembers
-        console.log(`Using auto-detected members: ${members.length} found`)
-      }
-    }
-    
-    // If still low, try a few different project IDs
-    if (members.length < 4) {
-      const tryProjectIds = [1, 2, 3, 5, 6]
-      for (const tryId of tryProjectIds) {
-        console.log(`Trying project ID ${tryId}...`)
-        const tryMembers = await calendarService.getProjectTeamMembers(tryId)
-        console.log(`Project ${tryId} has ${tryMembers.length} members`)
-        if (tryMembers.length > members.length) {
-          members = tryMembers
-          projectId = tryId // Update the project ID we're using
-          console.log(`Using project ${tryId} with ${members.length} members`)
-          break
-        }
-      }
-    }
+    // No need for fallback logic since we're only using user's authorized projects
     
     // Log each member individually
     members.forEach((member, index) => {
@@ -654,6 +680,15 @@ async function loadCalendarData() {
 
   } catch (error) {
     console.error('Error loading calendar data:', error)
+    if (error.message && error.message.includes('Access denied')) {
+      accessDenied.value = true
+      accessErrorMessage.value = error.message
+    } else {
+      accessDenied.value = true
+      accessErrorMessage.value = 'Unable to load calendar data. Please check your permissions or try again later.'
+    }
+  } finally {
+    isLoading.value = false
   }
 }
 
@@ -1739,5 +1774,85 @@ onMounted(async () => {
   .sidebar-section {
     margin-bottom: 16px;
   }
+}
+
+/* Loading and Access Control Styles */
+.calendar-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  color: #6c757d;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #4285f4;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 16px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.access-denied {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  background-color: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e9ecef;
+}
+
+.access-denied-content {
+  text-align: center;
+  max-width: 400px;
+  padding: 32px;
+}
+
+.access-icon {
+  margin-bottom: 16px;
+  opacity: 0.7;
+}
+
+.access-denied h3 {
+  color: #dc3545;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+.access-denied p {
+  color: #6c757d;
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+
+.retry-btn {
+  background-color: #4285f4;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.retry-btn:hover {
+  background-color: #3367d6;
+}
+
+.retry-btn svg {
+  flex-shrink: 0;
 }
 </style>
