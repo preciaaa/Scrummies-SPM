@@ -52,6 +52,13 @@ export function useCalendarService() {
         }
       }
 
+      // Verify user is a member of this project before fetching data
+      const hasAccess = await isProjectMember(targetProjectId)
+      if (!hasAccess) {
+        console.warn(`User ${user.id} does not have access to project ${targetProjectId}`)
+        throw new Error('Access denied: You are not a member of this project')
+      }
+
       // Get all collaborators for the target project
       const { data: collaborators, error: collabError } = await supabase
         .from('project_collaborator')
@@ -236,6 +243,13 @@ export function useCalendarService() {
       }
 
       console.log('Target project ID:', targetProjectId)
+
+      // Verify user is a member of this project before fetching tasks
+      const hasAccess = await isProjectMember(targetProjectId)
+      if (!hasAccess) {
+        console.warn(`User ${user.id} does not have access to project ${targetProjectId}`)
+        throw new Error('Access denied: You are not a member of this project')
+      }
 
       // Get tasks for the project, including owner and creator info
       const { data: tasks, error: taskError } = await supabase
@@ -489,6 +503,33 @@ export function useCalendarService() {
     }
   }
 
+  // Check if current user is a member of the specified project
+  async function isProjectMember(projectId) {
+    try {
+      const user = await authService.getCurrentUser()
+      if (!user?.id) {
+        return false
+      }
+
+      const { data, error } = await supabase
+        .from('project_collaborator')
+        .select('project_id')
+        .eq('project_id', projectId)
+        .eq('collaborator_id', user.id)
+        .limit(1)
+
+      if (error) {
+        console.error('Error checking project membership:', error)
+        return false
+      }
+
+      return data && data.length > 0
+    } catch (err) {
+      console.error('Error verifying project access:', err)
+      return false
+    }
+  }
+
   // Create a new task (useful for calendar date clicks)
   async function createTask(taskData) {
     loading.value = true
@@ -533,6 +574,7 @@ export function useCalendarService() {
     getProjectInfo,
     getUserProjects,
     updateTaskStatus,
-    createTask
+    createTask,
+    isProjectMember
   }
 }
