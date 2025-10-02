@@ -36,11 +36,12 @@
           <!-- Task list -->
           <div class="col-lg-7">
             <TaskList
-              :active-tasks="activeTasks"
-              :pending-tasks="pendingTasks"
-              :in-progress-tasks="inProgressTasks"
+              :unassigned-tasks="unassignedTasks"
+              :ongoing-tasks="ongoingTasks"
+              :under-review="underReviewTasks"
               :completed-tasks="completedTasks"
               :user-id="props.user.id"
+              :role-id="props.user.role_id"
               @view="viewTaskDetails"
               @toggle="toggleComplete"
               @delete="confirmDeleteTask"
@@ -258,30 +259,31 @@ async function deleteTask() {
 
 /* ---------------- Computed ---------------- */
 const filteredTasks = computed(() =>
-  tasks.value.filter(
+  (tasks.value || []).filter(
     (t) =>
       !searchQuery.value ||
       t.title.toLowerCase().includes(searchQuery.value.toLowerCase())
   )
 )
-const activeTasks = computed(() =>
-  filteredTasks.value.filter((t) => t.status !== "completed")
+const unassignedTasks = computed(() =>
+  (filteredTasks.value || []).filter((t) => t.status === "unassigned")
 )
 
-const pendingTasks = computed(() =>
-  filteredTasks.value.filter((t) => t.status === "pending")
+const ongoingTasks = computed(() =>
+  (filteredTasks.value || []).filter((t) => t.status === "ongoing")
 )
 
-const inProgressTasks = computed(() =>
-  filteredTasks.value.filter((t) => t.status === "inProgress")
+const underReviewTasks = computed(() =>
+  (filteredTasks.value || []).filter((t) => t.status === "under review")
 )
 
 const completedTasks = computed(() =>
-  filteredTasks.value.filter((t) => t.status === "completed")
+  (filteredTasks.value || []).filter((t) => t.status === "completed")
 )
 const highPriorityTasks = computed(() =>
-  activeTasks.value.filter((t) => t.priority === "high")
+  ongoingTasks.value.filter((t) => t.priority>9)
 )
+
 const userProjects = computed(() =>
   projects.value.filter(
     (p) => p.owner === props.user.id || p.teamMembers?.includes(props.user.id)
@@ -301,7 +303,7 @@ const showTeamTasks = computed(() => {
 const statsCards = computed(() => [
   {
     title: "Active Tasks",
-    count: activeTasks.value.length,
+    count: unassignedTasks.value.length,
     subtitle: `${highPriorityTasks.value.length} high priority`,
   },
   { title: "Completed", count: completedTasks.value.length },

@@ -4,31 +4,31 @@
     <div class="card-body">
       <!-- Tabs -->
         <ul class="nav nav-tabs mb-3">
-            <li class="nav-item">
+            <li class="nav-item" v-if="[1, 2].includes(props.roleId)">
                 <button
                 class="nav-link"
-                :class="{ active: tab === 'active', 'tab-active-primary': tab === 'active' }"
-                @click="tab = 'active'"
+                :class="{ active: tab === 'unassigned', 'tab-active-primary': tab === 'unassigned' }"
+                @click="tab = 'unassigned'"
                 >
-                Active ({{ activeTasks.length }})
+                Unassigned ({{ unassignedTasks.length }})
                 </button>
             </li>
             <li class="nav-item">
                 <button
                 class="nav-link"
-                :class="{ active: tab === 'pending', 'tab-active-warning': tab === 'pending' }"
-                @click="tab = 'pending'"
+                :class="{ active: tab === 'ongoing', 'tab-active-warning': tab === 'ongoing' }"
+                @click="tab = 'ongoing'"
                 >
-                Pending ({{ pendingTasks.length }})
+                Ongoing ({{ ongoingTasks.length }})
                 </button>
             </li>
             <li class="nav-item">
                 <button
                 class="nav-link"
-                :class="{ active: tab === 'inProgress', 'tab-active-info': tab === 'inProgress' }"
-                @click="tab = 'inProgress'"
+                :class="{ active: tab === 'underReview', 'tab-active-info': tab === 'underReview' }"
+                @click="tab = 'underReview'"
                 >
-                In Progress ({{ inProgressTasks.length }})
+                Under Review ({{ underReviewTasks.length }})
                 </button>
             </li>
             <li class="nav-item">
@@ -40,19 +40,17 @@
                 Completed ({{ completedTasks.length }})
                 </button>
             </li>
-            </ul>
+        </ul>
 
-
-
-      <!-- Active Tasks -->
-      <div v-if="tab === 'active'">
-        <div v-if="activeTasks.length === 0" class="alert alert-light text-center">
-          🎉 No active tasks!
+      <!-- Unassigned Tasks -->
+      <div v-if="tab === 'unassigned'">
+        <div v-if="unassignedTasks.length === 0" class="alert alert-light text-center">
+          🎉 No unassigned tasks!
         </div>
 
         <ul v-else class="list-group list-group-flush">
             <li
-            v-for="t in visibleActiveTasks"
+            v-for="t in visibleUnassignedTasks"
             :key="t.id"
             class="list-group-item d-flex justify-content-between align-items-start"
             :class="{ 'list-group-item-danger': isOverdue(t), 'list-group-item-warning': isDueSoon(t) }"
@@ -67,8 +65,12 @@
                 >
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
+                </span>
                 <div class="small text-muted">
-                Due: {{ formatDate(t.deadline) }}
+                    Created at: {{  formatDate(t.created_at) }}
+                    Due: {{ formatDate(t.deadline) }}
                 </div>
             </div>
             <div class="btn-group btn-group-sm">
@@ -79,28 +81,31 @@
             </li>
         </ul>
 
-        <div v-if="activeTasks.length > sliceLimit" class="text-center mt-2">
-          <button class="btn btn-link btn-sm" @click="showAllActive = !showAllActive">
-            {{ showAllActive ? "Show Less" : "Show More" }}
+        <div v-if="unassignedTasks.length > sliceLimit" class="text-center mt-2">
+          <button class="btn btn-link btn-sm" @click="showAllUnassigned = !showAllUnassigned">
+            {{ showAllUnassigned ? "Show Less" : "Show More" }}
           </button>
         </div>
       </div>
 
-      <!-- Pending Tasks -->
-        <div v-else-if="tab === 'pending'">
-        <div v-if="pendingTasks.length === 0" class="alert alert-light text-center">
+      <!-- Ongoing Tasks -->
+        <div v-else-if="tab === 'ongoing'">
+        <div v-if="ongoingTasks.length === 0" class="alert alert-light text-center">
             ⏳ No pending tasks!
         </div>
 
         <ul v-else class="list-group list-group-flush">
-            <li v-for="t in visiblePendingTasks" :key="t.id"
+            <li v-for="t in visibleOngoingTasks" :key="t.id"
                 class="list-group-item d-flex justify-content-between align-items-start">
             <div>
                 <strong>{{ t.title }}</strong>
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
-                <div class="small text-muted">Created: {{ formatDate(t.created_at) }}</div>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
+                </span>
+                <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
@@ -110,28 +115,31 @@
             </li>
         </ul>
 
-        <div v-if="pendingTasks.length > sliceLimit" class="text-center mt-2">
-            <button class="btn btn-link btn-sm" @click="showAllPending = !showAllPending">
-            {{ showAllPending ? "Show Less" : "Show More" }}
+        <div v-if="ongoingTasks.length > sliceLimit" class="text-center mt-2">
+            <button class="btn btn-link btn-sm" @click="showAllOngoing = !showAllOngoing">
+            {{ showAllOngoing ? "Show Less" : "Show More" }}
             </button>
         </div>
         </div>
 
-        <!-- In Progress Tasks -->
-        <div v-else-if="tab === 'inProgress'">
-        <div v-if="inProgressTasks.length === 0" class="alert alert-light text-center">
-            🚧 No tasks in progress.
+        <!-- Under Review Tasks -->
+        <div v-else-if="tab === 'underReview'">
+        <div v-if="underReviewTasks.length === 0" class="alert alert-light text-center">
+            🚧 No tasks in review.
         </div>
 
         <ul v-else class="list-group list-group-flush">
-            <li v-for="t in visibleInProgressTasks" :key="t.id"
+            <li v-for="t in visibleUnderReviewTasks" :key="t.id"
                 class="list-group-item d-flex justify-content-between align-items-start">
             <div>
                 <strong>{{ t.title }}</strong>
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
-                <div class="small text-muted">Started: {{ formatDate(t.start_datetime || t.created_at) }}</div>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
+                </span>
+                <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
@@ -141,9 +149,9 @@
             </li>
         </ul>
 
-        <div v-if="inProgressTasks.length > sliceLimit" class="text-center mt-2">
-            <button class="btn btn-link btn-sm" @click="showAllInProgress = !showAllInProgress">
-            {{ showAllInProgress ? "Show Less" : "Show More" }}
+        <div v-if="underReviewTasks.length > sliceLimit" class="text-center mt-2">
+            <button class="btn btn-link btn-sm" @click="showAllUnderReview = !showAllUnderReview">
+            {{ showAllUnderReview ? "Show Less" : "Show More" }}
             </button>
         </div>
         </div>
@@ -168,6 +176,9 @@
                     :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'"
                 >
                     {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
+                </span>
+                <span v-if="getPriorityLabel(t)" class="badge bg-danger ms-2">
+                    {{ getPriorityLabel(t) }}
                 </span>
               <div class="small text-muted">Completed on: {{ formatDate(t.completed_datetime || t.deadline) }}</div>
             </div>
@@ -201,13 +212,29 @@
 import { ref, computed } from "vue"
 import TaskEditModal from "./TaskEditModal.vue"
 
-const props = defineProps<{
-  activeTasks: any[]
-  pendingTasks: any[]
-  inProgressTasks: any[]
-  completedTasks: any[]
-  userId: string
-}>()
+const props = defineProps({
+  unassignedTasks: { type: Array as () => Task[], default: () => [] },
+  ongoingTasks: { type: Array as () => Task[], default: () => [] },
+  underReviewTasks: { type: Array as () => Task[], default: () => [] },
+  completedTasks: { type: Array as () => Task[], default: () => [] },
+  userId: { type: [String, Number], required: true },
+  roleId: { type: [Number], required: true },
+})
+
+
+interface Task {
+  id: number
+  role_id: number
+  title: string
+  owner: string | number
+  status: "unassigned" | "ongoing" | "under review" | "completed"
+  deadline?: string
+  created_at?: string
+  start_datetime?: string
+  completed_datetime?: string
+  priority?: string
+  [key: string]: any 
+}
 
 const emit = defineEmits<{
   (e: "view", id: number): void
@@ -217,39 +244,40 @@ const emit = defineEmits<{
   (e: "statusChanged", task: any): void
 }>()
 
-const tab = ref<"active" | "pending" | "inProgress" | "completed">("active")
-const showAllActive = ref(false)
+const tab = ref<"unassigned" | "ongoing" | "underReview" | "completed">("ongoing")
+const showAllUnassigned = ref(false)
 const showAllCompleted = ref(false)
-const showAllPending = ref(false)
-const showAllInProgress = ref(false)
+const showAllOngoing = ref(false)
+const showAllUnderReview = ref(false)
 
 const sliceLimit = 10
-const visibleActiveTasks = computed(() => {
-  const now = new Date()
-  const tasks = showAllActive.value ? props.activeTasks : props.activeTasks.slice(0, sliceLimit)
-
-  return [...tasks].sort((a, b) => {
-    const aOverdue = isOverdue(a)
-    const bOverdue = isOverdue(b)
-
-    if (aOverdue && !bOverdue) return -1
-    if (!aOverdue && bOverdue) return 1
-
-    return a.title.localeCompare(b.title)
-  })
+const visibleUnassignedTasks = computed(() => {
+  const tasks = showAllUnassigned.value
+    ? props.unassignedTasks
+    : props.unassignedTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
 })
 
-const visiblePendingTasks = computed(() =>
-  showAllPending.value ? props.pendingTasks : props.pendingTasks.slice(0, sliceLimit)
-)
+const visibleOngoingTasks = computed(() => {
+  const tasks = showAllOngoing.value
+    ? props.ongoingTasks
+    : props.ongoingTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
+})
 
-const visibleInProgressTasks = computed(() =>
-  showAllInProgress.value ? props.inProgressTasks : props.inProgressTasks.slice(0, sliceLimit)
-)
+const visibleUnderReviewTasks = computed(() => {
+  const tasks = showAllUnderReview.value
+    ? props.underReviewTasks
+    : props.underReviewTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
+})
 
-const visibleCompletedTasks = computed(() =>
-  showAllCompleted.value ? props.completedTasks : props.completedTasks.slice(0, sliceLimit)
-)
+const visibleCompletedTasks = computed(() => {
+  const tasks = showAllCompleted.value
+    ? props.completedTasks
+    : props.completedTasks.slice(0, sliceLimit)
+  return sortTasks(tasks)
+})
 
 function isOverdue(task: any) {
   return task.deadline && new Date(task.deadline) < new Date() && task.status !== "completed"
@@ -261,6 +289,27 @@ function isDueSoon(task: any) {
   const deadline = new Date(task.deadline)
   const diff = deadline.getTime() - now.getTime()
   return diff > 0 && diff < 48 * 60 * 60 * 1000 // due within 48h
+}
+
+function sortTasks(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const aPriority = a.priority ? parseInt(a.priority) : 10
+    const bPriority = b.priority ? parseInt(b.priority) : 10
+    if (aPriority !== bPriority) return aPriority - bPriority
+
+    const aOverdue = isOverdue(a)
+    const bOverdue = isOverdue(b)
+    if (aOverdue && !bOverdue) return -1
+    if (!aOverdue && bOverdue) return 1
+
+    return a.title.localeCompare(b.title)
+  })
+}
+
+function getPriorityLabel(task: Task) {
+  if (!task.priority) return ''
+  const numPriority = parseInt(task.priority)
+  return numPriority > 7 ? 'High Priority' : ''
 }
 
 function onView(id: number) {
@@ -282,9 +331,9 @@ const showModal = ref(false)
 
 function onEdit(id: number) {
   const task =
-    props.activeTasks.find((t) => t.id === id) ||
-    props.pendingTasks.find((t) => t.id === id) ||
-    props.inProgressTasks.find((t) => t.id === id) ||
+    props.unassignedTasks.find((t) => t.id === id) ||
+    props.ongoingTasks.find((t) => t.id === id) ||
+    props.underReviewTasks.find((t) => t.id === id) ||
     props.completedTasks.find((t) => t.id === id)
 
   selectedTask.value = task
