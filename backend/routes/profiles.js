@@ -4,7 +4,11 @@ const { supabaseClient } = require('../lib/supabaseClient');
 const router = express.Router();
 const auth = require('../lib/auth');
 
-// make auth route for auth function
+// ============================================
+// SPECIFIC ROUTES MUST COME FIRST
+// ============================================
+
+// POST /api/profiles/auth
 router.post('/auth', async (req, res) => {
     try {
         const { email, password } = req.body;
@@ -13,7 +17,6 @@ router.post('/auth', async (req, res) => {
         }).catch(err => {
             res.status(400).json({ error: err.message });
         });
-
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -25,7 +28,6 @@ router.post('/signup', async (req, res) => {
     let { email, password, fullname, role_id, department_id } = req.body;
     console.log("📥 Signup attempt:", { email, fullname, role_id, department_id });
 
-    // Ensure numbers
     role_id = Number(role_id);
     department_id = Number(department_id);
 
@@ -33,7 +35,6 @@ router.post('/signup', async (req, res) => {
       return res.status(400).json({ error: "Role and Department are required" });
     }
 
-    // 1. Create user in Supabase Auth
     const { data, error: authError } = await supabaseClient.auth.signUp({
       email,
       password,
@@ -49,7 +50,6 @@ router.post('/signup', async (req, res) => {
       return res.status(400).json({ error: "Signup failed: no user returned from Supabase" });
     }
 
-    // 2. Insert/Update into profiles table
     const { data: profile, error: profileError } = await supabaseClient
       .from('profiles')
       .upsert([
@@ -81,17 +81,18 @@ router.post('/signup', async (req, res) => {
 router.get('/roles', async (req, res) => {
     try {
         const roles = [
-      { role_id: 1, name: 'Director' },
-      { role_id: 2, name: 'Manager' },
-      { role_id: 3, name: 'Employee' },
-      { role_id: 4, name: 'Intern' }
-    ];
-    res.json(roles);
+          { role_id: 1, name: 'Director' },
+          { role_id: 2, name: 'Manager' },
+          { role_id: 3, name: 'Employee' },
+          { role_id: 4, name: 'Intern' }
+        ];
+        res.json(roles);
     } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch roles' });
-  }
+        res.status(500).json({ error: 'Failed to fetch roles' });
+    }
 });
 
+// GET /api/profiles/departments
 router.get('/departments', (req, res) => {
   try {
     const departments = [
@@ -109,6 +110,63 @@ router.get('/departments', (req, res) => {
   }
 });
 
+// GET /api/profiles/auth/currentUser - MUST come before /:id
+router.get('/auth/currentUser', async (req, res) => {
+  try {
+    const { data: { user }, error } = await supabaseClient.auth.getUser(req.headers.authorization || '');
+    
+    if (error || !user) {
+      console.log('Auth error or no user found');
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const { data: profile, error: profileError } = await supabaseClient
+      .from('profiles')
+      .select('id, fullname, role_id, department_id')
+      .eq('id', user.id)
+      .single();
+
+    if (profileError) {
+      console.error('Profile fetch error:', profileError);
+      return res.status(500).json({ error: 'Failed to fetch profile' });
+    }
+
+    console.log('Current user profile:', profile);
+    res.json({ user, profile });
+  } catch (err) {
+    console.error('Error fetching current user:', err);
+    res.status(500).json({ error: 'Failed to fetch current user' });
+  }
+});
+
+// GET /api/profiles/department/:departmentId - MUST come before /:id
+router.get('/department/:departmentId', async (req, res) => {
+    try {
+        const { departmentId } = req.params;
+        console.log('🔍 Fetching members for department ID:', departmentId);
+        
+        const { data, error } = await supabaseClient
+            .from('profiles')
+            .select('id, fullname')
+            .eq('department_id', departmentId);
+        
+        if (error) {
+            console.error('❌ Supabase error:', error);
+            return res.status(500).json({ error: error.message });
+        }
+        
+        console.log('✅ Department members found:', data);
+        res.json({ profiles: data || [] });
+    } catch (err) {
+        console.error('❌ Error fetching department members:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ============================================
+// GENERIC ROUTES MUST COME LAST
+// ============================================
+
 // GET /api/profiles
 router.get('/', async (req, res) => {
     try {
@@ -125,10 +183,12 @@ router.get('/', async (req, res) => {
     }
 });
 
-// GET /api/profiles/:id - Get profile by ID with all fields
+// GET /api/profiles/:id - This MUST be after specific routes
 router.get('/:id', async (req, res) => {
     try {
         const { id } = req.params;
+        console.log('Fetching profile for ID:', id);
+        
         const { data, error } = await supabaseClient
             .from('profiles')
             .select('id, fullname, role_id, department_id')
@@ -196,32 +256,5 @@ router.delete('/:id', async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
-
-// GET /api/profiles/auth/currentUser - Enhanced to return complete profile
-router.get('/auth/currentUser', async (req, res) => {
-  try {
-    const { user, error } = await supabaseClient.auth.getUser(req.headers.authorization || '')
-    if (error || !user) return res.status(401).json({ error: 'Unauthorized' })
-
-    // Fetch complete profile with all fields including role_id
-    const { data: profile, error: profileError } = await supabaseClient
-      .from('profiles')
-      .select('id, fullname, role_id, department_id')
-      .eq('id', user.id)
-      .single()
-
-    if (profileError) {
-      console.error('Profile fetch error:', profileError)
-      throw profileError
-    }
-
-    console.log('Current user profile:', profile)
-    res.json({ user, profile })
-  } catch (err) {
-    console.error('Error fetching current user:', err)
-    res.status(500).json({ error: 'Failed to fetch current user' })
-  }
-})
-
 
 module.exports = router;

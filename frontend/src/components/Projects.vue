@@ -9,6 +9,7 @@
 
     <CreateProjectModal
       :visible="modalOpen"
+      :currentUser="currentUser"
       @close="modalOpen = false"
       @create="handleCreate"
     />
@@ -23,12 +24,58 @@ export default {
   data() {
     return {
       modalOpen: false,
+      currentUser: null, // Store the logged-in user here
     }
   },
+  mounted() {
+    // Load current user when component mounts
+    this.loadCurrentUser();
+  },
   methods: {
+    async loadCurrentUser() {
+      try {
+        console.log('🔍 Loading current user...');
+        
+        // Option 1: Get from localStorage (if you store user there after login)
+        const userStr = sessionStorage.getItem('profile');
+        if (userStr) {
+          this.currentUser = JSON.parse(userStr);
+          console.log('✅ User loaded from sessionStorage:', this.currentUser);
+          return;
+        }
+
+        // Option 2: Fetch from API (if not in sessionStorage)
+        const token = sessionStorage.getItem('profile');
+        if (!token) {
+          console.warn('⚠️ No token found. User may not be logged in.');
+          return;
+        }
+
+        const response = await fetch('/api/profiles/auth/currentUser', {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          this.currentUser = data.profile;
+          console.log('✅ User loaded from API:', this.currentUser);
+          
+          // Save to sessionStorage for future use
+          sessionStorage.setItem('user', JSON.stringify(this.currentUser));
+        } else {
+          console.warn('⚠️ Failed to load user from API');
+        }
+      } catch (error) {
+        console.error('❌ Error loading current user:', error);
+      }
+    },
     handleCreate(data) {
-      // Handle form data
-      this.modalOpen = false
+      console.log('Creating project with data:', data);
+      // Handle form data - send to backend, update UI, etc.
+      this.modalOpen = false;
     }
   }
 }

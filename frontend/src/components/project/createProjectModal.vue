@@ -27,30 +27,18 @@
             ></textarea>
           </div>
           <div class="form-group">
-            <label for="priority" class="form-label">Priority</label>
-            <select id="priority" v-model="form.priority" class="form-select">
-              <option>Low</option>
-              <option>Medium</option>
-              <option>High</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="startDate" class="form-label">Start Date</label>
-            <input id="startDate" v-model="form.startDate" type="date" class="form-input" />
-          </div>
-          <div class="form-group">
-            <label for="endDate" class="form-label">End Date (Optional)</label>
-            <input id="endDate" v-model="form.endDate" type="date" class="form-input" />
-          </div>
-          <div class="form-group">
             <label for="teamMembers" class="form-label">Team Members</label>
-            <input
+            <select
               id="teamMembers"
               v-model="form.teamMembers"
-              type="text"
-              placeholder="Add team members"
-              class="form-input"
-            />
+              multiple
+              class="form-select form-select-multiple"
+            >
+              <option v-for="member in departmentMembers" :key="member.id" :value="member.id">
+                {{ member.fullname }}
+              </option>
+            </select>
+            <small class="form-hint">Hold Ctrl/Cmd to select multiple members</small>
           </div>
           <button type="submit" class="btn btn-primary">Create Project</button>
           <button type="button" class="btn btn-secondary" @click="close">Cancel</button>
@@ -68,6 +56,11 @@ export default {
       type: Boolean,
       default: false,
     },
+    // NEW: Receive currentUser from parent
+    currentUser: {
+      type: Object,
+      default: null
+    }
   },
   data() {
     return {
@@ -77,11 +70,109 @@ export default {
         priority: 'Medium',
         startDate: '',
         endDate: '',
-        teamMembers: '',
+        teamMembers: [],
       },
+      departmentMembers: [],
     };
   },
+  watch: {
+    visible(newVal) {
+      if (newVal) {
+        this.fetchDepartmentMembers();
+        this.loadDepartmentMembers();
+      }
+    },
+  },
   methods: {
+    async loadDepartmentMembers() {
+      // Get user ID from sessionStorage
+      const userId = this.currentUser ? this.currentUser.id : null;
+      if (!userId) {
+        console.warn('⚠️ No user ID found. Cannot load department members.');
+        return;
+      }
+
+      // Fetch user profile to get department_id
+      try {
+        const profileResponse = await fetch(`/api/profiles/${userId}`, {
+          headers: {
+            'Content-Type': 'application/json'
+          }
+        });
+
+        console.log('📥 Profile response status:', profileResponse);
+
+        if (profileResponse.ok) {
+          const profileData = await profileResponse.json();
+          this.currentUser.department_id = profileData.profile.department_id;
+          // console.log('✅ User profile loaded:', profileData);
+          console.log('🔍 Department ID:', profileData.profile.department_id);
+          const getProfilesByDept = await fetch(`/api/profiles/department/${this.currentUser.department_id}`, {
+            headers: {
+              'Content-Type': 'application/json'
+            }
+          });
+          const deptData = await getProfilesByDept.json();
+          this.departmentMembers = deptData.profiles || [];
+          console.log(this.departmentMembers)
+          console.log('✅ Department members loaded:', deptData.profiles);
+          // console.log('📥 Department members response status:', getProfilesByDept);
+        } else {
+          console.warn('⚠️ Failed to load user profile');
+        }
+      } catch (error) {
+        console.log('❌ Error loading user profile:', error);
+      }
+    },
+
+    async fetchDepartmentMembers() {
+      try {
+        console.log('🔍 Current user:', this.currentUser);
+        
+        // Validate currentUser exists
+        if (!this.currentUser) {
+          throw new Error('No current user provided. Please ensure you are logged in.');
+        }
+        console.log(this.currentUser.id)
+        if (!this.currentUser.department_id) {
+          throw new Error('Current user has no department assigned.');
+        }
+
+        console.log('🔍 Fetching members for department ID:', this.currentUser.department_id);
+        
+        const deptResponse = await fetch(
+          `/api/profiles/department/${this.currentUser.department_id}`,
+          {
+            headers: {
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+        
+        console.log('📥 Department response status:', deptResponse.status);
+        
+        if (!deptResponse.ok) {
+          const errorText = await deptResponse.text();
+          console.error('❌ Department fetch failed:', errorText);
+          throw new Error(`Failed to fetch department members: ${deptResponse.status}`);
+        }
+        
+        const deptContentType = deptResponse.headers.get('content-type');
+        if (!deptContentType || !deptContentType.includes('application/json')) {
+          throw new Error('Invalid response from server');
+        }
+        
+        const deptData = await deptResponse.json();
+        this.departmentMembers = deptData.profiles || [];
+        
+        console.log('✅ Department members loaded:', this.departmentMembers.length, 'members');
+        console.log('Members:', this.departmentMembers);
+        
+      } catch (error) {
+        console.error('❌ Error fetching department members:', error);
+        // alert(`Failed to load team members:\n${error.message}`);
+      }
+    },
     close() {
       this.$emit('close');
     },
@@ -93,7 +184,7 @@ export default {
         priority: 'Medium',
         startDate: '',
         endDate: '',
-        teamMembers: '',
+        teamMembers: [],
       };
     },
   },
@@ -110,7 +201,7 @@ export default {
   z-index: 1000;
   background: rgba(0, 0, 0, 0.3);
   display: flex;
-  align-items: flex-start; /* Align modal to top */
+  align-items: flex-start;
   justify-content: center;
   padding-top: 2rem;
   padding-bottom: 2rem;
@@ -125,8 +216,8 @@ export default {
   width: 100%;
   position: relative;
   box-sizing: border-box;
-  overflow: hidden; /* Hide overflow to preserve rounded corners */
-  max-height: calc(100vh - 4rem); /* Modal can't exceed viewport height */
+  overflow: hidden;
+  max-height: calc(100vh - 4rem);
   display: flex;
   flex-direction: column;
 }
@@ -136,7 +227,6 @@ export default {
   overflow-y: auto;
   max-height: calc(100vh - 4rem);
   box-sizing: border-box;
-  /* Optional scrollbar styling for WebKit */
   scrollbar-width: thin;
   scrollbar-color: #bdbdbd #f1f1f1;
 }
@@ -191,7 +281,7 @@ export default {
 }
 
 .form-group {
-  margin-bottom: 1.25rem; /* 20px */
+  margin-bottom: 1.25rem;
 }
 
 .form-label {
@@ -209,11 +299,26 @@ export default {
   font-size: 1rem;
   padding: 0.75rem 1.25rem;
   border: 1px solid #d1d5db;
-  border-radius: 0.5rem; /* 8px */
+  border-radius: 0.5rem;
   box-sizing: border-box;
   background-color: #fafafa;
   transition: box-shadow 0.2s ease;
   color: #374151;
+}
+
+.form-select-multiple {
+  height: 150px;
+  padding: 0.5rem;
+}
+
+.form-select-multiple option {
+  padding: 0.5rem;
+  margin-bottom: 0.25rem;
+  border-radius: 0.25rem;
+}
+
+.form-select-multiple option:hover {
+  background-color: #e5e7eb;
 }
 
 .form-input:focus,
@@ -227,6 +332,14 @@ export default {
 .form-textarea {
   resize: none;
   height: 5rem;
+}
+
+.form-hint {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+  font-style: italic;
 }
 
 .btn {
