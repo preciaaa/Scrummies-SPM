@@ -330,7 +330,13 @@ const calendarOptions = computed(() => ({
     const assigneeId = arg.event.extendedProps.assigneeId
     const member = teamMembers.value.find(m => m.id === assigneeId)
     return member ? [`event-${member.color}`] : ['event-gray']
-  }
+  },
+  eventTimeFormat: {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    meridiem: 'short'   // renders "am" / "pm"
+  },
 }))
 
 // Navigation methods
@@ -488,13 +494,83 @@ function getMemberColorInfo(memberId) {
 }
 
 function handleEventMount(info) {
-  // Add custom styling or tooltips to events
   const element = info.el
   const event = info.event
-  
-  // Add tooltip
-  element.title = `${event.title}\nAssignee: ${event.extendedProps.assigneeName || 'Unassigned'}\nStatus: ${event.extendedProps.status || 'Unknown'}`
-  
+
+  // Tooltip summarises key metadata for quick hover peek
+  element.title = event.title + '\nAssignee: ' + (event.extendedProps.assigneeName || 'Unassigned') + '\nStatus: ' + (event.extendedProps.status || 'Unknown')
+
+  // Rebuild event body for week/day views to surface richer context
+  if (info.view.type.startsWith('timeGrid')) {
+    const mainEl = element.querySelector('.fc-event-main')
+
+    if (mainEl) {
+      const container = document.createElement('div')
+      container.className = 'event-main-content'
+
+      const headerRow = document.createElement('div')
+      headerRow.className = 'event-header-row'
+
+      if (info.timeText) {
+        const normalisedTime = info.timeText.replace(/\s+/g, ' ').trim()
+        if (normalisedTime) {
+          const timeChip = document.createElement('span')
+          timeChip.className = 'event-time-chip'
+          timeChip.textContent = normalisedTime
+          headerRow.appendChild(timeChip)
+        }
+      }
+
+      const rawPriority = event.extendedProps.priority
+      const priorityValue = rawPriority ? String(rawPriority).toLowerCase() : ''
+      if (priorityValue) {
+        const prettyPriority = String(rawPriority).replace(/_/g, ' ')
+        const formattedPriority = prettyPriority.charAt(0).toUpperCase() + prettyPriority.slice(1)
+        const priorityChip = document.createElement('span')
+        priorityChip.className = 'event-priority event-priority-' + priorityValue
+        priorityChip.textContent = formattedPriority
+        headerRow.appendChild(priorityChip)
+      }
+
+      if (headerRow.children.length > 0) {
+        container.appendChild(headerRow)
+      }
+
+      const titleEl = document.createElement('div')
+      titleEl.className = 'event-main-title'
+      titleEl.textContent = event.title
+      container.appendChild(titleEl)
+
+      const metaItems = []
+      if (event.extendedProps.assigneeName) {
+        metaItems.push({ className: 'event-assignee', text: event.extendedProps.assigneeName })
+      }
+
+      const statusText = event.extendedProps.status
+        ? event.extendedProps.status.toString().replace(/_/g, ' ')
+        : ''
+      if (statusText) {
+        const niceStatus = statusText.charAt(0).toUpperCase() + statusText.slice(1)
+        metaItems.push({ className: 'event-status', text: niceStatus })
+      }
+
+      if (metaItems.length > 0) {
+        const metaRow = document.createElement('div')
+        metaRow.className = 'event-main-meta'
+        metaItems.forEach(item => {
+          const span = document.createElement('span')
+          span.className = item.className
+          span.textContent = item.text
+          metaRow.appendChild(span)
+        })
+        container.appendChild(metaRow)
+      }
+
+      mainEl.innerHTML = ''
+      mainEl.appendChild(container)
+    }
+  }
+
   // Add task count badge if there are multiple tasks
   if (event.extendedProps.taskCount && event.extendedProps.taskCount > 1) {
     const badge = document.createElement('span')
@@ -1546,7 +1622,7 @@ onMounted(async () => {
   opacity: 1 !important;
 }
 
-:deep(.fc-event) {
+:deep(.fc-daygrid .fc-event) {
   border: none !important;
   border-radius: 3px;
   margin: 1px 1px;
@@ -1564,6 +1640,185 @@ onMounted(async () => {
   align-items: center;
   min-width: 0;
   width: calc(100% - 2px);
+}
+
+/* Time-grid (week/day view) styling */
+:deep(.fc-timegrid) {
+  --fc-page-bg-color: #f4f6fb;
+  --fc-neutral-bg-color: #f4f6fb;
+}
+
+:deep(.fc-timegrid .fc-scrollgrid) {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #edf1f7;
+}
+
+:deep(.fc-timegrid-allday) {
+  background-color: #f8f9fc;
+  border-bottom: 1px solid #e4e8f0;
+}
+
+:deep(.fc-timegrid-allday .fc-scroller-harness) {
+  margin-bottom: 8px;
+}
+
+:deep(.fc-timegrid-col-frame) {
+  background-color: #ffffff;
+}
+
+:deep(.fc-timegrid-slot) {
+  height: 56px;
+}
+
+:deep(.fc-timegrid-slot-lane) {
+  border-color: #edf1f7;
+}
+
+:deep(.fc-timegrid-slot-minor) {
+  border-top-style: dotted;
+  border-color: #f1f3f8;
+}
+
+:deep(.fc-timegrid-slot-label) {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #5f6368;
+  padding: 8px 12px;
+}
+
+:deep(.fc-timegrid-axis) {
+  background: #f8fafc;
+  color: #5f6368;
+  font-weight: 600;
+}
+
+:deep(.fc-timegrid-axis-cushion) {
+  padding: 8px 12px;
+}
+
+:deep(.fc-timegrid-divider) {
+  display: none;
+}
+
+:deep(.fc-timegrid-col.fc-day-today .fc-timegrid-col-frame) {
+  background: rgba(66, 133, 244, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(66, 133, 244, 0.15);
+  border-radius: 8px;
+}
+
+:deep(.fc-timegrid-col.fc-day-sat .fc-timegrid-col-frame),
+:deep(.fc-timegrid-col.fc-day-sun .fc-timegrid-col-frame) {
+  background-color: #f9fbff;
+}
+
+:deep(.fc-timegrid-event) {
+  border: none !important;
+  border-radius: 12px;
+  box-shadow: 0 8px 18px rgba(17, 24, 39, 0.08);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+:deep(.fc-timegrid-event:hover) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.18);
+}
+
+:deep(.fc-timegrid-now-indicator-line) {
+  border-color: #ea4335;
+}
+
+:deep(.fc-timegrid-now-indicator-arrow) {
+  border-color: transparent transparent #ea4335 transparent;
+}
+
+:deep(.fc-timegrid-event .fc-event-main) {
+  padding: 10px 12px;
+}
+
+:deep(.event-header-row) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+:deep(.event-time-chip) {
+  background: rgba(255, 255, 255, 0.25);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:deep(.event-priority) {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+:deep(.event-priority-high) {
+  background: rgba(234, 67, 53, 0.25);
+}
+
+:deep(.event-priority-medium) {
+  background: rgba(251, 188, 5, 0.25);
+}
+
+:deep(.event-priority-low) {
+  background: rgba(52, 168, 83, 0.25);
+}
+
+:deep(.event-main-title) {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+:deep(.event-main-meta) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+:deep(.event-main-meta span) {
+  display: flex;
+  align-items: center;
+}
+
+:deep(.event-main-meta span:not(:last-child))::after {
+  content: '\2022';
+  margin-left: 6px;
+  opacity: 0.6;
+}
+
+:deep(.event-yellow .event-time-chip),
+:deep(.event-yellow .event-priority) {
+  background: rgba(0, 0, 0, 0.08);
+  color: #202124;
+}
+
+:deep(.event-yellow .event-main-title),
+:deep(.event-yellow .event-main-meta) {
+  color: #202124;
+}
+:deep(.fc-event.task-completed .event-main-title) {
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+
+:deep(.fc-event.task-completed .event-main-meta) {
+  opacity: 0.6;
 }
 
 /* Completed task styling */
@@ -1592,7 +1847,7 @@ onMounted(async () => {
   box-shadow: 0 2px 4px rgba(0,0,0,0.15);
 }
 
-:deep(.fc-event-title) {
+:deep(.fc-daygrid .fc-event-title) {
   font-weight: 500;
   color: white;
   overflow: visible;
@@ -1856,3 +2111,4 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 </style>
+
