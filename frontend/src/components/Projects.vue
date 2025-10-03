@@ -30,13 +30,14 @@ export default {
   mounted() {
     // Load current user when component mounts
     this.loadCurrentUser();
+    this.handleCreate();
   },
   methods: {
     async loadCurrentUser() {
       try {
         console.log('🔍 Loading current user...');
         
-        // Option 1: Get from localStorage (if you store user there after login)
+        // Option 1: Get from sessionStorage (if you store user there after login)
         const userStr = sessionStorage.getItem('profile');
         if (userStr) {
           this.currentUser = JSON.parse(userStr);
@@ -72,9 +73,54 @@ export default {
         console.error('❌ Error loading current user:', error);
       }
     },
-    handleCreate(data) {
+    async handleCreate(data) {
       console.log('Creating project with data:', data);
       // Handle form data - send to backend, update UI, etc.
+      const response = await fetch('/api/projects', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            title: data.name,
+            description: data.description,
+            teamMembers: data.teamMembers
+          })
+        }
+      );
+
+      const result = await response.json();
+      console.log('Project creation response:', result);
+      const projectId = result.project.id;
+
+      if(data.teamMembers && data.teamMembers.length > 0) {
+        console.log('Inviting team members:', data.teamMembers);
+        // Handle inviting team members logic here
+        for (const memberId of data.teamMembers) {
+          console.log(`Inviting member ID: ${memberId}`);
+          // Example: await inviteMemberToProject(result.projectId, memberId);
+          try{
+            const collabResponse = await fetch('/api/projects/project_collaborators',{
+              method:'POST',
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                project_id: projectId,
+                collaborator_id: memberId
+              })
+            });
+            if (collabResponse.ok) {
+              console.log(`✅ Successfully invited member ID: ${memberId}`);
+            } else {
+              console.warn(`⚠️ Failed to invite member ID: ${memberId}`);
+            }
+          } catch (error) {
+            console.error('❌ Error inviting collaborator:', error);
+          }
+        }
+      }
+
       this.modalOpen = false;
     }
   }

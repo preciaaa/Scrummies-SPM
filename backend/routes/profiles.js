@@ -163,6 +163,27 @@ router.get('/department/:departmentId', async (req, res) => {
     }
 });
 
+// POST /api/project_collaborator - Add collaborator to project
+router.post('/project_collaborator', async (req, res) => {
+  try {
+    const { project_id, collaborator_id } = req.body;
+    console.log('Adding collaborator:', { project_id, collaborator_id });
+
+    const { data, error } = await supabaseClient
+      .from('project_collaborator')
+      .insert([{ project_id, collaborator_id }])
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    res.status(201).json({ collaborator: data });
+  } catch (err) {
+    console.error('Error adding collaborator:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ============================================
 // GENERIC ROUTES MUST COME LAST
 // ============================================

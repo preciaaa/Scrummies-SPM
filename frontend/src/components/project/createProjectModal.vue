@@ -40,7 +40,13 @@
             </select>
             <small class="form-hint">Hold Ctrl/Cmd to select multiple members</small>
           </div>
-          <button type="submit" class="btn btn-primary">Create Project</button>
+          <button 
+            type="submit" 
+            class="btn btn-primary"
+            :disabled="isSubmitting"
+          >
+            {{ isSubmitting ? 'Creating...' : 'Create Project' }}
+          </button>
           <button type="button" class="btn btn-secondary" @click="close">Cancel</button>
         </form>
       </div>
@@ -67,12 +73,10 @@ export default {
       form: {
         name: '',
         description: '',
-        priority: 'Medium',
-        startDate: '',
-        endDate: '',
         teamMembers: [],
       },
       departmentMembers: [],
+      isSubmitting: false,
     };
   },
   watch: {
@@ -173,6 +177,38 @@ export default {
         // alert(`Failed to load team members:\n${error.message}`);
       }
     },
+
+    async submit(){
+      try{
+        this.isSubmitting = true;
+
+        if(!this.form.name){
+          alert('Project name is required');
+          this.isSubmitting = false;
+          return;
+        }
+
+        const response = await fetch('/api/projects', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            title: this.form.name,
+            description: this.form.description,
+            teamMembers: this.form.teamMembers
+          })
+        });
+
+      } catch (error) {
+        console.error('❌ Error creating project:', error);
+        alert(`Failed to create project:\n${error.message}`);
+      } finally {
+        this.isSubmitting = false;
+        this.close();
+      }
+    },
+
     close() {
       this.$emit('close');
     },

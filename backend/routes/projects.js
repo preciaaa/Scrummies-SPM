@@ -56,11 +56,14 @@ router.get('/:id', async (req, res) => {
 
 // POST /api/projects - create a new project
 router.post('/', async (req, res) => {
-  const { title, description, status } = req.body;
+  const { title, description } = req.body;
   try {
     const { data, error } = await supabaseClient
       .from('project')
-      .insert([{ title, description, status }])
+      .insert([{ 
+        title: title, 
+        description: description
+      }])
       .select()
       .single();
     if (error) throw error;
@@ -138,6 +141,43 @@ router.get('/:id/collaborators', async (req, res) => {
     res.json({ collaborators });
   } catch (err) {
     console.error('Error fetching collaborators:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/projects/:id/collaborators - Enhanced to include role_id
+// router.get('/:id/collaborators', async (req, res) => {
+//   const { title, description } = req.body;
+//   try {
+//     const { data, error } = await supabaseClient
+//       .from('project')
+//       .insert([{ 
+//         title: title, 
+//         description: description
+//       }])
+//       .select()
+//       .single();
+//     if (error) throw error;
+//     res.json({ project: data });
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+  
+//   }
+// });
+
+router.post('/project_collaborators', async (req, res) => {
+  const { project_id, collaborator_id } = req.body;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('project_collaborator')
+      .insert([{ project_id, collaborator_id }])
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.json({ project_collaborator: data });
+  } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
