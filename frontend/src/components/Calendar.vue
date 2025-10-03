@@ -231,12 +231,25 @@
               <span class="detail-value">{{ selectedTask.extendedProps.assigneeName }}</span>
             </div>
             
-            <div class="detail-row" v-if="selectedTask?.extendedProps?.collaborators?.length > 0">
-              <span class="detail-label">👥 Collaborators</span>
-              <div class="collaborators-list">
-                <span v-for="collab in selectedTask.extendedProps.collaborators" :key="collab.id" class="collaborator-tag">
-                  {{ collab.fullname || collab.name }}
+            <div class="detail-row">
+              <span class="detail-label">👥 Collaborators 
+                <span v-if="selectedTask?.extendedProps?.collaborators?.length > 0" class="collaborator-count">
+                  ({{ selectedTask.extendedProps.collaborators.length }})
                 </span>
+              </span>
+              <div v-if="selectedTask?.extendedProps?.collaborators?.length > 0" class="collaborators-list">
+                <div v-for="collab in selectedTask.extendedProps.collaborators" :key="collab.id" class="collaborator-item">
+                  <div class="collaborator-avatar">
+                    {{ (collab.fullname || collab.name || 'U').charAt(0).toUpperCase() }}
+                  </div>
+                  <div class="collaborator-info">
+                    <div class="collaborator-name">{{ collab.fullname || collab.name || 'Unknown' }}</div>
+                    <div v-if="collab.role?.name" class="collaborator-role">{{ collab.role.name }}</div>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="detail-value no-collaborators">
+                No additional collaborators assigned
               </div>
             </div>
             
@@ -746,7 +759,7 @@ async function loadCalendarData() {
     console.log('Converted calendar events:', allEvents.value)
 
     // Group tasks by date and assignee for better display
-    groupTasksByDateAndAssignee()
+    // groupTasksByDateAndAssignee() // Commented out to show individual tasks instead of grouping
 
     // Calculate task summary for sidebar
     calculateTaskSummary()
@@ -1428,8 +1441,69 @@ onMounted(async () => {
 
 .collaborators-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
+}
+
+.collaborator-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e9ecef;
+  transition: all 0.2s;
+}
+
+.collaborator-item:hover {
+  background: #e3f2fd;
+  border-color: #4285f4;
+}
+
+.collaborator-avatar {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, #4285f4, #34a853);
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.collaborator-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.collaborator-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #3c4043;
+  line-height: 1.2;
+}
+
+.collaborator-role {
+  font-size: 11px;
+  color: #5f6368;
+  text-transform: capitalize;
+  margin-top: 2px;
+}
+
+.collaborator-count {
+  font-size: 11px;
+  color: #5f6368;
+  font-weight: normal;
+}
+
+.no-collaborators {
+  color: #9aa0a6;
+  font-style: italic;
+  font-size: 13px;
 }
 
 .collaborator-tag {

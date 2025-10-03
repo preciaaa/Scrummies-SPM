@@ -293,7 +293,15 @@ export function useCalendarService() {
             profiles:collaborator_id (
               id,
               fullname,
-              email
+              email,
+              role:role_id (
+                role_id,
+                name
+              ),
+              department:department_id (
+                dept_id,
+                name
+              )
             )
           `)
           .in('task_id', taskIds)
