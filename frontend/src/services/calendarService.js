@@ -36,8 +36,7 @@ export function useCalendarService() {
             project:project_id (
               id,
               title,
-              description,
-              status
+              description
             )
           `)
           .eq('collaborator_id', user.id)
@@ -269,8 +268,7 @@ export function useCalendarService() {
           project:project_id (
             id,
             title,
-            description,
-            status
+            description
           ),
           parent_task:parent_task_id (
             id,
@@ -456,8 +454,7 @@ export function useCalendarService() {
           project:project_id (
             id,
             title,
-            description,
-            status
+            description
           )
         `)
         .eq('collaborator_id', user.id)
