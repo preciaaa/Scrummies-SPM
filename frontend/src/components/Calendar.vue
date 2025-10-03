@@ -196,7 +196,15 @@
           @click.stop
         >
           <div class="popover-header">
-            <h4 class="task-title">{{ selectedTask?.title }}</h4>
+            <h4 class="task-title">
+              <span class="task-title-text">{{ selectedTask?.title }}</span>
+              <span
+                v-if="selectedTask?.extendedProps?.isOverdue"
+                class="overdue-indicator overdue-indicator--popover"
+                aria-label="Overdue task"
+                title="Overdue task"
+              >!</span>
+            </h4>
             <button class="close-btn" @click="closeTaskDetails">
               <svg width="18" height="18" viewBox="0 0 24 24">
                 <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -318,6 +326,35 @@ const allEvents = ref([])
 // Computed for select all functionality
 const allMembersSelected = computed(() => {
   return teamMembers.value.length > 0 && teamMembers.value.every(member => member.selected)
+})
+
+const taskCollaboratorEntries = computed(() => {
+  const event = selectedTask.value
+  if (!event) return []
+
+  const toEntry = (evt) => {
+    const extended = evt.extendedProps || {}
+    const collaborators = Array.isArray(extended.collaborators)
+      ? extended.collaborators.filter(Boolean)
+      : []
+
+    return {
+      id: evt.id,
+      title: evt.title,
+      deadline: evt.start,
+      status: extended.status || '',
+      ownerName: extended.assigneeName || extended.ownerName || '',
+      collaborators,
+      isOverdue: !!extended.isOverdue
+    }
+  }
+
+  const originals = event.extendedProps?.originalTasks
+  if (Array.isArray(originals) && originals.length > 0) {
+    return originals.map(toEntry)
+  }
+
+  return [toEntry(event)]
 })
 
 // Calendar options
@@ -506,9 +543,42 @@ function getMemberColorInfo(memberId) {
   }
 }
 
+function appendOverdueIndicator(targetEl) {
+  if (!targetEl) return
+
+  targetEl.classList.add('event-title-with-indicator')
+
+  if (!targetEl.querySelector('.overdue-indicator--event')) {
+    const indicator = document.createElement('span')
+    indicator.className = 'overdue-indicator overdue-indicator--event'
+    indicator.setAttribute('aria-label', 'Overdue task')
+    indicator.setAttribute('title', 'Overdue task')
+    indicator.textContent = '!'
+    targetEl.appendChild(indicator)
+  }
+}
+
+function removeOverdueIndicator(targetEl) {
+  if (!targetEl) return
+
+  const indicator = targetEl.querySelector('.overdue-indicator--event')
+  if (indicator) {
+    indicator.remove()
+  }
+
+  targetEl.classList.remove('event-title-with-indicator')
+}
+
 function handleEventMount(info) {
   const element = info.el
   const event = info.event
+  const isOverdue = !!event.extendedProps?.isOverdue
+
+  if (isOverdue) {
+    element.classList.add('task-overdue')
+  } else {
+    element.classList.remove('task-overdue')
+  }
 
   // Tooltip summarises key metadata for quick hover peek
   element.title = event.title + '\nAssignee: ' + (event.extendedProps.assigneeName || 'Unassigned') + '\nStatus: ' + (event.extendedProps.status || 'Unknown')
@@ -552,6 +622,9 @@ function handleEventMount(info) {
       const titleEl = document.createElement('div')
       titleEl.className = 'event-main-title'
       titleEl.textContent = event.title
+      if (isOverdue) {
+        appendOverdueIndicator(titleEl)
+      }
       container.appendChild(titleEl)
 
       const metaItems = []
@@ -581,6 +654,13 @@ function handleEventMount(info) {
 
       mainEl.innerHTML = ''
       mainEl.appendChild(container)
+    }
+  } else {
+    const titleEl = element.querySelector('.fc-event-title')
+    if (isOverdue) {
+      appendOverdueIndicator(titleEl)
+    } else {
+      removeOverdueIndicator(titleEl)
     }
   }
 
@@ -718,19 +798,27 @@ async function loadCalendarData() {
     console.log(`Loading tasks for project ${projectId}...`)
     const tasks = await calendarService.getProjectTasks(projectId)
     console.log('Loaded tasks:', tasks)
+
+    const now = new Date()
+
     allEvents.value = tasks.map(task => {
       const assigneeId = task.owner || task.createdBy
       const assigneeName = getAssigneeName(task, members)
       const memberColorInfo = getMemberColorInfo(assigneeId)
-      
-      console.log(`Processing task: ${task.title}, deadline: ${task.deadline}, assignee: ${assigneeName}`)
-      
+
+      console.log('Processing task:', task.title, 'deadline:', task.deadline, 'assignee:', assigneeName)
+
       const isCompleted = (task.status || '').toLowerCase() === 'completed'
-      const eventClasses = [`event-${memberColorInfo.colorName}`]
+      const deadline = task.deadline ? new Date(task.deadline) : null
+      const isOverdue = deadline ? deadline < now && !isCompleted : false
+      const eventClasses = []
       if (isCompleted) {
         eventClasses.push('task-completed')
       }
-      
+      if (isOverdue) {
+        eventClasses.push('task-overdue')
+      }
+
       return {
         id: task.id,
         title: task.title,
@@ -751,11 +839,12 @@ async function loadCalendarData() {
           createdBy: task.createdBy,
           owner: task.owner,
           creatorName: task.creatorName,
-          ownerName: task.ownerName
+          ownerName: task.ownerName,
+          isOverdue
         }
       }
     })
-    
+
     console.log('Converted calendar events:', allEvents.value)
 
     // Group tasks by date and assignee for better display
@@ -857,7 +946,8 @@ function groupTasksByDateAndAssignee() {
           ...firstEvent.extendedProps,
           taskCount: totalTasks,
           originalTasks: events,
-          description: `Multiple tasks: ${taskTitles}`
+          description: `Multiple tasks: ${taskTitles}`,
+          isOverdue: events.some(e => e.extendedProps?.isOverdue)
         }
       })
     }
@@ -1347,6 +1437,55 @@ onMounted(async () => {
   margin: 0;
   line-height: 1.3;
   flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-title-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overdue-indicator {
+  background-color: #d93025;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.overdue-indicator--popover {
+  width: 18px;
+  height: 18px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+:deep(.event-title-with-indicator) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+:deep(.event-title-with-indicator .overdue-indicator--event) {
+background-color: #d93025;
+  color: #fff;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 10%;
 }
 
 .close-btn {
@@ -1382,6 +1521,13 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin-bottom: 16px;
+}
+
+.detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
@@ -2185,4 +2331,6 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 </style>
+
+
 
