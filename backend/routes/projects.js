@@ -38,6 +38,76 @@ router.get('/user/:userId', async (req, res) => {
   }
 });
 
+// GET /api/projects/check-name - check if project name exists
+router.get('/check-name', async (req, res) => {
+  const { title } = req.query;
+  
+  if (!title) {
+    return res.status(400).json({ error: 'Project name is required' });
+  }
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('project')
+      .select('id')
+      .ilike('title', title.trim()) // Case-insensitive comparison
+      .limit(1);
+
+    if (error) throw error;
+
+    res.json({ exists: data && data.length > 0 });
+  } catch (err) {
+    console.error('Error checking project name:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/projects - create a new project
+router.post('/', async (req, res) => {
+  const { title, description } = req.body;
+  
+  try {
+    // Double-check for duplicates on the server side
+    const { data: existingProjects } = await supabaseClient
+      .from('project')
+      .select('id')
+      .ilike('title', title.trim())
+      .limit(1);
+
+    if (existingProjects && existingProjects.length > 0) {
+      return res.status(409).json({ 
+        error: 'A project with this name already exists' 
+      });
+    }
+
+    // Insert the new project
+    const { data, error } = await supabaseClient
+      .from('project')
+      .insert([{ 
+        title: title.trim(), 
+        description: description.trim()
+      }])
+      .select()
+      .single();
+
+    if (error) throw error;
+    
+    res.status(201).json({ project: data });
+  } catch (err) {
+    console.error('Error creating project:', err);
+    
+    // Check if it's a unique constraint violation
+    if (err.code === '23505') {
+      return res.status(409).json({ 
+        error: 'A project with this name already exists' 
+      });
+    }
+    
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
 // GET /api/projects/:id - get single project
 router.get('/:id', async (req, res) => {
   const { id } = req.params;
@@ -164,6 +234,8 @@ router.get('/:id/collaborators', async (req, res) => {
   
 //   }
 // });
+
+
 
 router.post('/project_collaborators', async (req, res) => {
   const { project_id, collaborator_id } = req.body;

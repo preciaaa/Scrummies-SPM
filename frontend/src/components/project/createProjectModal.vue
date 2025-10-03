@@ -5,6 +5,12 @@
         <button @click="close" aria-label="Close" class="modal-close">×</button>
         <h2 class="modal-title">Create New Project</h2>
         <p class="modal-subtitle">Create a new project for your IT department.</p>
+        
+        <!-- Success/Error Alert -->
+        <div v-if="alertMessage" :class="['alert', alertType]">
+          {{ alertMessage }}
+        </div>
+
         <form @submit.prevent="submit" class="modal-form">
           <div class="form-group">
             <label for="projectName" class="form-label">Project Name</label>
@@ -62,7 +68,6 @@ export default {
       type: Boolean,
       default: false,
     },
-    // NEW: Receive currentUser from parent
     currentUser: {
       type: Object,
       default: null
@@ -77,26 +82,27 @@ export default {
       },
       departmentMembers: [],
       isSubmitting: false,
+      alertMessage: '',
+      alertType: '', // 'success' or 'error'
     };
   },
   watch: {
     visible(newVal) {
       if (newVal) {
-        this.fetchDepartmentMembers();
         this.loadDepartmentMembers();
+        this.alertMessage = ''; // Clear alert when modal opens
+        this.alertType = '';
       }
     },
   },
   methods: {
     async loadDepartmentMembers() {
-      // Get user ID from sessionStorage
       const userId = this.currentUser ? this.currentUser.id : null;
       if (!userId) {
         console.warn('⚠️ No user ID found. Cannot load department members.');
         return;
       }
 
-      // Fetch user profile to get department_id
       try {
         const profileResponse = await fetch(`/api/profiles/${userId}`, {
           headers: {
@@ -104,130 +110,179 @@ export default {
           }
         });
 
-        console.log('📥 Profile response status:', profileResponse);
-
         if (profileResponse.ok) {
           const profileData = await profileResponse.json();
-          this.currentUser.department_id = profileData.profile.department_id;
-          // console.log('✅ User profile loaded:', profileData);
-          console.log('🔍 Department ID:', profileData.profile.department_id);
-          const getProfilesByDept = await fetch(`/api/profiles/department/${this.currentUser.department_id}`, {
+          const departmentId = profileData.profile.department_id;
+          
+          const getProfilesByDept = await fetch(`/api/profiles/department/${departmentId}`, {
             headers: {
               'Content-Type': 'application/json'
             }
           });
+          
           const deptData = await getProfilesByDept.json();
           this.departmentMembers = deptData.profiles || [];
-          console.log(this.departmentMembers)
           console.log('✅ Department members loaded:', deptData.profiles);
-          // console.log('📥 Department members response status:', getProfilesByDept);
         } else {
           console.warn('⚠️ Failed to load user profile');
         }
       } catch (error) {
-        console.log('❌ Error loading user profile:', error);
+        console.error('❌ Error loading user profile:', error);
       }
     },
 
-    async fetchDepartmentMembers() {
+    showAlert(message, type) {
+      this.alertMessage = message;
+      this.alertType = type;
+      
+      // Auto-hide success messages after 3 seconds
+      if (type === 'success') {
+        setTimeout(() => {
+          this.alertMessage = '';
+          this.alertType = '';
+        }, 3000);
+      }
+    },
+
+    async submit() {
       try {
-        console.log('🔍 Current user:', this.currentUser);
-        
-        // Validate currentUser exists
-        if (!this.currentUser) {
-          throw new Error('No current user provided. Please ensure you are logged in.');
-        }
-        console.log(this.currentUser.id)
-        if (!this.currentUser.department_id) {
-          throw new Error('Current user has no department assigned.');
-        }
-
-        console.log('🔍 Fetching members for department ID:', this.currentUser.department_id);
-        
-        const deptResponse = await fetch(
-          `/api/profiles/department/${this.currentUser.department_id}`,
-          {
-            headers: {
-              'Content-Type': 'application/json'
-            }
-          }
-        );
-        
-        console.log('📥 Department response status:', deptResponse.status);
-        
-        if (!deptResponse.ok) {
-          const errorText = await deptResponse.text();
-          console.error('❌ Department fetch failed:', errorText);
-          throw new Error(`Failed to fetch department members: ${deptResponse.status}`);
-        }
-        
-        const deptContentType = deptResponse.headers.get('content-type');
-        if (!deptContentType || !deptContentType.includes('application/json')) {
-          throw new Error('Invalid response from server');
-        }
-        
-        const deptData = await deptResponse.json();
-        this.departmentMembers = deptData.profiles || [];
-        
-        console.log('✅ Department members loaded:', this.departmentMembers.length, 'members');
-        console.log('Members:', this.departmentMembers);
-        
-      } catch (error) {
-        console.error('❌ Error fetching department members:', error);
-        // alert(`Failed to load team members:\n${error.message}`);
-      }
-    },
-
-    async submit(){
-      try{
         this.isSubmitting = true;
+        this.alertMessage = ''; // Clear previous alerts
 
-        if(!this.form.name){
-          alert('Project name is required');
+        if (!this.form.name.trim()) {
+          this.showAlert('Project name is required', 'error');
           this.isSubmitting = false;
           return;
         }
 
+        // Check if project name already exists
+        const checkResponse = await fetch(`/api/projects/check-name?title=${encodeURIComponent(this.form.name.trim())}`, {
+          headers: {
+            'Content-Type': 'application/json'
+          }
+        });
+
+        const checkData = await checkResponse.json();
+
+        if (checkData.exists) {
+          this.showAlert('A project with this name already exists. Please choose a different name.', 'error');
+          this.isSubmitting = false;
+          return;
+        }
+
+        // Create the project
         const response = await fetch('/api/projects', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
-            title: this.form.name,
-            description: this.form.description,
+            title: this.form.name.trim(),
+            description: this.form.description.trim(),
             teamMembers: this.form.teamMembers
           })
         });
 
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || 'Failed to create project');
+        }
+
+        const result = await response.json();
+        const projectId = result.project.id;
+
+        // Add collaborators if any
+        if (this.form.teamMembers && this.form.teamMembers.length > 0) {
+          for (const memberId of this.form.teamMembers) {
+            try {
+              await fetch('/api/projects/collaborators', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  project_id: projectId,
+                  collaborator_id: memberId
+                })
+              });
+            } catch (error) {
+              console.error(`Failed to add collaborator ${memberId}:`, error);
+            }
+          }
+        }
+
+        // Show success message
+        this.showAlert('Project created successfully!', 'success');
+        
+        // Emit success event to parent
+        this.$emit('create', result.project);
+
+        // Wait a bit to show success message before closing
+        setTimeout(() => {
+          this.resetForm();
+          this.close();
+        }, 1500);
+
       } catch (error) {
         console.error('❌ Error creating project:', error);
-        alert(`Failed to create project:\n${error.message}`);
+        this.showAlert(error.message || 'Failed to create project. Please try again.', 'error');
       } finally {
         this.isSubmitting = false;
-        this.close();
       }
     },
 
-    close() {
-      this.$emit('close');
-    },
-    submit() {
-      this.$emit('create', { ...this.form });
+    resetForm() {
       this.form = {
         name: '',
         description: '',
-        priority: 'Medium',
-        startDate: '',
-        endDate: '',
         teamMembers: [],
       };
+      this.alertMessage = '';
+      this.alertType = '';
+    },
+
+    close() {
+      this.resetForm();
+      this.$emit('close');
     },
   },
 };
 </script>
 
 <style scoped>
+/* Alert styles */
+.alert {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.alert.success {
+  background-color: #d1fae5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+
+.alert.error {
+  background-color: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -387,24 +442,28 @@ export default {
   cursor: pointer;
   border: none;
   box-sizing: border-box;
+  transition: all 0.2s ease;
 }
 
 .btn-primary {
   background-color: #6b7280;
   color: white;
   margin-bottom: 0.75rem;
-  transition: background-color 0.2s ease;
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background-color: #4b5563;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
   background-color: white;
   color: #111827;
   border: 1px solid #d1d5db;
-  transition: background-color 0.2s ease;
 }
 
 .btn-secondary:hover {
