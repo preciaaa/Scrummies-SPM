@@ -33,8 +33,9 @@
       <div class="mb-3">
         <label class="form-label">Status</label>
         <select v-model="form.status" class="form-select">
-          <option value="pending">Pending</option>
-          <option value="in_progress">In Progress</option>
+          <option v-if="!isAssignmentDisabled" value="unassigned">Unassigned</option>
+          <option value="ongoing">Ongoing</option>
+          <option value="underReview">Under Review</option>
         </select>
       </div>
       
@@ -131,7 +132,7 @@ const form = reactive({
   title: "",
   description: "",
   priority: "medium",
-  status: "pending", 
+  status: "ongoing", 
   dueDate: "",
   assignedTo: "",
   projectId: props.projectId?.toString() || ""
@@ -225,7 +226,7 @@ function submit() {
   form.title = "";
   form.description = "";
   form.priority = "medium";
-  form.status = "pending";
+  form.status = "ongoing";
   form.dueDate = "";
   form.assignedTo = "";
   form.projectId = props.projectId?.toString() || "";

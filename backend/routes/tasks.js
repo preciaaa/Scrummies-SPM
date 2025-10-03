@@ -121,7 +121,7 @@ router.post('/', async (req, res) => {
         project_id,
         createdBy,
         owner: finalOwner,
-        status: status || 'pending',
+        status: status || 'ongoing',
         created_at: new Date().toISOString(),
         last_updated: new Date().toISOString()
       }])
