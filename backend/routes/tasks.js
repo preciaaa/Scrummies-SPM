@@ -89,6 +89,8 @@ router.get('/:id', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+
 // Create task
 router.post('/', async (req, res) => {
   const { title, description, priority, status, deadline, createdBy, project_id, owner, role_id } = req.body;
@@ -97,8 +99,27 @@ router.post('/', async (req, res) => {
     if (!title || !title.trim()) {
       return res.status(400).json({ error: "Task title is required" });
     }
-    
-    // Deadline logic unchanged...
+
+    // --- 🔹 Project validation ---
+    if (project_id) {
+      const { data: projectCollab, error: collabError } = await supabaseClient
+        .from('project_collaborator')
+        .select('project_id')
+        .eq('project_id', project_id)
+        .eq('collaborator_id', createdBy)
+        .maybeSingle();
+
+      if (collabError) {
+        console.error("Error checking project collaborator:", collabError);
+        return res.status(500).json({ error: "Error verifying project access" });
+      }
+
+      if (!projectCollab) {
+        return res.status(403).json({ error: "You are not a collaborator of this project" });
+      }
+    }
+
+    // --- 🔹 Deadline validation ---
     let deadlineValue = null;
     if (deadline) {
       const d = new Date(deadline);
@@ -107,10 +128,11 @@ router.post('/', async (req, res) => {
       }
       deadlineValue = d.toISOString();
     }
-    
-    // FINAL OWNER LOGIC: fallback to createdBy if owner blank/undefined
+
+    // --- 🔹 Final owner fallback ---
     const finalOwner = !owner ? createdBy : owner;
-    
+
+    // --- 🔹 Insert task ---
     const { data, error } = await supabaseClient
       .from('task')
       .insert([{
@@ -127,8 +149,9 @@ router.post('/', async (req, res) => {
       }])
       .select()
       .single();
- 
+
     if (error) throw error;
+
     res.status(201).json({ task: data });
 
   } catch (err) {
@@ -136,7 +159,6 @@ router.post('/', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
 
 
 // PATCH /api/tasks/:id

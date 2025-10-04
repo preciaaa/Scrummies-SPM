@@ -215,6 +215,36 @@ router.get('/:id/collaborators', async (req, res) => {
   }
 });
 
+
+// GET /api/projects/collaborator/:userId - projects where user is a collaborator
+router.get('/collaborator/:userId', async (req, res) => {
+  const { userId } = req.params;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('project_collaborator')
+      .select(`
+        project_id,
+        project:project_id (
+          id,
+          title,
+          description
+        )
+      `)
+      .eq('collaborator_id', userId);
+
+    if (error) throw error;
+
+    // Map to return clean project list
+    const projects = data.map(p => p.project);
+
+    res.json({ projects });
+  } catch (err) {
+    console.error("Error fetching collaborator projects:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/projects/:id/collaborators - Enhanced to include role_id
 // router.get('/:id/collaborators', async (req, res) => {
 //   const { title, description } = req.body;

@@ -19,6 +19,16 @@
         <textarea v-model="form.description" class="form-control" rows="3" placeholder="Enter task description..."></textarea>
       </div>
 
+      <!-- Project -->
+      <div class="mb-3">
+        <label class="form-label">Project</label>
+        <select v-model="form.projectId" class="form-select">
+          <option value="">NA</option>
+          <option v-for="p in projectsList" :key="p.id" :value="p.id">
+            {{ p.title }}
+          </option>
+        </select>
+      </div>
       <!-- Priority -->
       <div class="mb-3">
         <label class="form-label">Priority</label>
@@ -35,7 +45,7 @@
         <select v-model="form.status" class="form-select">
           <option v-if="!isAssignmentDisabled" value="unassigned">Unassigned</option>
           <option value="ongoing">Ongoing</option>
-          <option value="underReview">Under Review</option>
+          <option value="under review">Under Review</option>
         </select>
       </div>
       
@@ -73,16 +83,7 @@
         <div v-if="errors.dueDate" class="text-danger small">{{ errors.dueDate }}</div>
       </div>
 
-      <!-- Project -->
-      <div class="mb-3">
-        <label class="form-label">Project</label>
-        <select v-model="form.projectId" class="form-select">
-          <option value="">NA</option>
-          <option v-for="p in projects" :key="p.id" :value="p.id">
-            {{ p.name }}
-          </option>
-        </select>
-      </div>
+
 
       <div class="alert alert-info py-2 mb-3">
         <small><i class="bi bi-info-circle"></i> You'll automatically be added as a collaborator.</small>
@@ -206,6 +207,21 @@ function validate(): boolean {
 
   return !errors.title && !errors.dueDate
 }
+const projectsList = ref<Array<{ id: string, title: string }>>([])
+
+async function loadProjects() {
+  try {
+    const res = await fetch(`/api/projects/collaborator/${props.user.id}`)
+    const { projects } = await res.json()
+    projectsList.value = projects
+  } catch (err) {
+    console.error("Failed to load projects:", err)
+  }
+}
+
+onMounted(() => {
+  loadProjects()
+})
 
 function submit() {
   if (!validate()) return
