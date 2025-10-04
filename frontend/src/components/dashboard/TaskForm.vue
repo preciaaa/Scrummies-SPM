@@ -75,10 +75,14 @@
           <i class="bi bi-info-circle"></i> Managers can only assign tasks to employees ({{ filteredCollaborators.length }} available)
         </div>
       </div>
+      
       <!-- Invite Collaborators -->
       <div class="mb-3">
         <label class="form-label">Invite Collaborators</label>
-        <div v-if="projectCollaborators.length > 0">
+        <div v-if="!form.projectId" class="text-muted small">
+          <i class="bi bi-info-circle"></i> Select a project to invite collaborators
+        </div>
+        <div v-else-if="projectCollaborators.length > 0">
           <div 
             v-for="c in projectCollaborators" 
             :key="c.id" 
@@ -96,7 +100,9 @@
             </label>
           </div>
         </div>
-        <div v-else class="text-muted small">No collaborators available for this project</div>
+        <div v-else-if="form.projectId" class="text-muted small">
+          No collaborators available for this project
+        </div>
       </div>
 
       <!-- Deadline -->
@@ -105,8 +111,6 @@
         <input v-model="form.dueDate" type="date" class="form-control" />
         <div v-if="errors.dueDate" class="text-danger small">{{ errors.dueDate }}</div>
       </div>
-
-
 
       <div class="alert alert-info py-2 mb-3">
         <small><i class="bi bi-info-circle"></i> You'll automatically be added as a collaborator.</small>
@@ -155,8 +159,8 @@ const filteredCollaborators = computed(() => {
 const form = reactive({
   title: "",
   description: "",
-  priority: "",
-  status: "", 
+  priority: "medium",
+  status: "ongoing", 
   dueDate: "",
   assignedTo: "",
   projectId: props.projectId?.toString() || "",
@@ -238,11 +242,13 @@ async function loadProjectCollaborators(projectId: string) {
   try {
     if (!projectId) {
       projectCollaborators.value = []
+      form.invitedCollaborators = [] // Clear selected collaborators
       return
     }
     const res = await fetch(`/api/projects/${projectId}/collaborators`)
     const { collaborators } = await res.json()
     projectCollaborators.value = collaborators
+    form.invitedCollaborators = [] // Clear selected collaborators when project changes
   } catch (err) {
     console.error("Failed to load project collaborators:", err)
   }
@@ -268,10 +274,16 @@ async function loadProjects() {
 
 onMounted(() => {
   loadProjects()
+  // Load initial project collaborators if projectId is set
+  if (form.projectId) {
+    loadProjectCollaborators(form.projectId)
+  }
 })
 
 function submit() {
   if (!validate()) return
+
+  console.log('🚀 Submitting task with collaborators:', form.invitedCollaborators)
 
   emit('add-task', {
     title: form.title.trim(),
@@ -295,6 +307,7 @@ function submit() {
   form.assignedTo = ""
   form.projectId = props.projectId?.toString() || ""
   form.invitedCollaborators = []
+  projectCollaborators.value = []
 }
 </script>
 
