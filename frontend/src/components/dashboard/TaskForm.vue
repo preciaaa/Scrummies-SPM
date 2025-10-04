@@ -75,6 +75,29 @@
           <i class="bi bi-info-circle"></i> Managers can only assign tasks to employees ({{ filteredCollaborators.length }} available)
         </div>
       </div>
+      <!-- Invite Collaborators -->
+      <div class="mb-3">
+        <label class="form-label">Invite Collaborators</label>
+        <div v-if="projectCollaborators.length > 0">
+          <div 
+            v-for="c in projectCollaborators" 
+            :key="c.id" 
+            class="form-check"
+          >
+            <input 
+              class="form-check-input"
+              type="checkbox"
+              :id="'collab-' + c.id"
+              :value="c.id"
+              v-model="form.invitedCollaborators"
+            />
+            <label class="form-check-label" :for="'collab-' + c.id">
+              {{ c.fullname }} ({{ getRoleName(c.role_id) }})
+            </label>
+          </div>
+        </div>
+        <div v-else class="text-muted small">No collaborators available for this project</div>
+      </div>
 
       <!-- Deadline -->
       <div class="mb-3">
@@ -132,11 +155,12 @@ const filteredCollaborators = computed(() => {
 const form = reactive({
   title: "",
   description: "",
-  priority: "medium",
-  status: "ongoing", 
+  priority: "",
+  status: "", 
   dueDate: "",
   assignedTo: "",
-  projectId: props.projectId?.toString() || ""
+  projectId: props.projectId?.toString() || "",
+  invitedCollaborators: [] as string[]
 })
 
 // Update projectId when props change
@@ -207,6 +231,29 @@ function validate(): boolean {
 
   return !errors.title && !errors.dueDate
 }
+
+const projectCollaborators = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
+
+async function loadProjectCollaborators(projectId: string) {
+  try {
+    if (!projectId) {
+      projectCollaborators.value = []
+      return
+    }
+    const res = await fetch(`/api/projects/${projectId}/collaborators`)
+    const { collaborators } = await res.json()
+    projectCollaborators.value = collaborators
+  } catch (err) {
+    console.error("Failed to load project collaborators:", err)
+  }
+}
+
+// Refresh collaborators when project changes
+watch(() => form.projectId, (newId) => {
+  loadProjectCollaborators(newId)
+})
+
+
 const projectsList = ref<Array<{ id: string, title: string }>>([])
 
 async function loadProjects() {
@@ -234,18 +281,20 @@ function submit() {
     deadline: form.dueDate || null,
     createdBy: props.user.id,
     role_id: props.user.role_id,
-    owner: form.assignedTo,  // Will be empty string if role_id is 3
-    project_id: form.projectId || null
+    owner: form.assignedTo,
+    project_id: form.projectId || null,
+    collaborators: form.invitedCollaborators   // <-- send to backend
   })
 
   // Reset form
-  form.title = "";
-  form.description = "";
-  form.priority = "medium";
-  form.status = "ongoing";
-  form.dueDate = "";
-  form.assignedTo = "";
-  form.projectId = props.projectId?.toString() || "";
+  form.title = ""
+  form.description = ""
+  form.priority = "medium"
+  form.status = "ongoing"
+  form.dueDate = ""
+  form.assignedTo = ""
+  form.projectId = props.projectId?.toString() || ""
+  form.invitedCollaborators = []
 }
 </script>
 

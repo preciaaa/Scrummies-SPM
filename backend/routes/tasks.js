@@ -90,15 +90,22 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-
 // Create task
 router.post('/', async (req, res) => {
-  const { title, description, priority, status, deadline, createdBy, project_id, owner, role_id } = req.body;
+  const { title, description, priority, status, deadline, createdBy, project_id, owner, role_id, collaborators } = req.body;
 
   try {
     if (!title || !title.trim()) {
       return res.status(400).json({ error: "Task title is required" });
     }
+
+    console.log('📝 Creating task with data:', {
+      title,
+      createdBy,
+      project_id,
+      owner,
+      collaborators
+    });
 
     // --- 🔹 Project validation ---
     if (project_id) {
@@ -152,6 +159,53 @@ router.post('/', async (req, res) => {
 
     if (error) throw error;
 
+    console.log('✅ Task created with ID:', data.id);
+
+    // --- 🔹 Collect all unique collaborators (invited + creator) ---
+    const allCollaboratorIds = new Set();
+    
+    // Add creator first (ensure it's a string/UUID)
+    allCollaboratorIds.add(String(createdBy));
+    
+    // Add invited collaborators
+    if (collaborators && Array.isArray(collaborators)) {
+      collaborators.forEach(id => {
+        if (id) {
+          allCollaboratorIds.add(String(id));
+        }
+      });
+    }
+
+    console.log('👥 All unique collaborators to add:', Array.from(allCollaboratorIds));
+
+    // --- 🔹 Insert all collaborators in one operation ---
+    if (allCollaboratorIds.size > 0) {
+      const collaboratorRecords = Array.from(allCollaboratorIds).map(collaboratorId => ({
+        task_id: parseInt(data.id), // Ensure task_id is integer
+        collaborator_id: collaboratorId // Keep as string/UUID
+      }));
+
+      console.log('📤 Inserting collaborator records:', collaboratorRecords);
+
+      const { data: insertedCollabs, error: collabError } = await supabaseClient
+        .from('task_collaborator')
+        .insert(collaboratorRecords)
+        .select();
+
+      if (collabError) {
+        console.error('❌ Error adding task collaborators:', collabError);
+        console.error('Error details:', JSON.stringify(collabError, null, 2));
+        // Return error to help debug
+        return res.status(500).json({ 
+          error: "Task created but failed to add collaborators",
+          details: collabError.message,
+          task: data
+        });
+      }
+
+      console.log('✅ Successfully inserted collaborators:', insertedCollabs);
+    }
+
     res.status(201).json({ task: data });
 
   } catch (err) {
@@ -159,7 +213,6 @@ router.post('/', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
 
 // PATCH /api/tasks/:id
 // Update by (status, title, priority, deadline, owner)
