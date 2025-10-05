@@ -88,16 +88,32 @@ router.get('/userTaskByProject', async (req, res) => {
 });
 
 // GET /api/tasks/:id - get task by task id
+// GET /api/tasks/:id
 router.get('/:id', async (req, res) => {
   try {
     const { data, error } = await supabaseClient
       .from('task')
-      .select('*')
+      .select(`
+        *,
+        project:project_id (id, title),
+        owner_profile:owner (id, fullname),
+        collaborators:task_collaborator (
+          profiles:collaborator_id (id, fullname)
+        )
+      `)
       .eq('id', req.params.id)
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
-    res.json({ task: data });
+
+    res.json({
+      task: {
+        ...data,
+        project: data.project,
+        assignTo: data.owner_profile,
+        collaborators: data.collaborators?.map(c => c.profiles) || [],
+      }
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
