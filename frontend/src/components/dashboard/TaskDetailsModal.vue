@@ -15,14 +15,17 @@
           <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
           <p>
             <strong>Collaborators:</strong>
-            <span v-if="task.collaborators && task.collaborators.length">
-              <span v-for="collab in task.collaborators" :key="collab.id" class="badge bg-primary me-1">
-                {{ collab.fullname || collab.name }}
+            <span v-for="collab in task.collaborators" :key="collab.id" class="badge bg-primary me-1">
+              {{ collab.fullname || collab.name }}
+              <span
+                v-if="task.assignTo.fullname === currentUser.fullname && collab.fullname !== currentUser.fullname"
+                style="margin-left:4px; cursor:pointer;"
+                @click="openRemoveCollaboratorModal(collab)"
+              >
+                ×
               </span>
             </span>
-            <span v-else class="text-muted">No collaborators</span>
           </p>
-          <!-- End of new fields -->
         
           <p><strong>Due Date:</strong> {{ formatDate(task.deadline || task.dueDate) }}</p>
           <p><strong>Priority:</strong> 
@@ -60,16 +63,41 @@
       </div>
     </div>
   </div>
+
+  <div v-if="showRemoveModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Remove Collaborator</h5>
+        <button type="button" class="btn-close" @click="closeRemoveCollaboratorModal"></button>
+      </div>
+      <div class="modal-body">
+        Are you sure you want to remove <strong>{{ selectedCollaborator?.fullname }}</strong> from this task?<br>
+        <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" @click="closeRemoveCollaboratorModal">Cancel</button>
+        <button class="btn btn-danger" @click="removeCollaborator">Remove Collaborator</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
 
-const props = defineProps<{ taskId: number | null }>()
-const emit = defineEmits(['close'])
+const props = defineProps<{ 
+  taskId: number | null,
+  currentUserFullname: string
+}>()
+const emit = defineEmits(['close', 'collaboratorRemoved'])
 
 const task = ref<any | null>(null)
+const showRemoveModal = ref(false)
+const selectedCollaborator = ref<any | null>(null)
 
 onMounted(async () => {
   console.log('TaskDetailsModal mounted with taskId:', props.taskId)
@@ -84,13 +112,32 @@ onMounted(async () => {
   }
 })
 
+function openRemoveCollaboratorModal(collab: any) {
+  selectedCollaborator.value = collab
+  showRemoveModal.value = true
+}
+
+function closeRemoveCollaboratorModal() {
+  selectedCollaborator.value = null
+  showRemoveModal.value = false
+}
+
+async function removeCollaborator() {
+  try {
+    await axios.delete(`http://localhost:5000/api/tasks/${task.value.id}/collaborators/${selectedCollaborator.value.id}`)
+    task.value.collaborators = task.value.collaborators.filter(
+      (c: any) => c.id !== selectedCollaborator.value.id
+    )
+    emit('collaboratorRemoved', selectedCollaborator.value.id)
+    closeRemoveCollaboratorModal()
+  } catch (err) {
+    console.error('Error removing collaborator:', err)
+  }
+}
+
 function getPriorityLevel(priority: string | number | undefined): string {
   if (!priority) return 'low'
-  
-  // If it's already a string, return it
   if (typeof priority === 'string') return priority
-  
-  // If it's a number, convert it
   const num = parseInt(priority.toString())
   if (num > 7) return 'high'
   if (num > 4) return 'medium'
