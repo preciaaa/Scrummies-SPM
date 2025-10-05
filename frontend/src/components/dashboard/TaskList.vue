@@ -134,7 +134,9 @@
             <li v-for="t in visibleUnderReviewTasks" :key="t.id"
                 class="list-group-item d-flex justify-content-between align-items-start">
             <div>
-                <strong>{{ t.title }}</strong>
+                <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
+                  <strong>{{ t.title }}</strong>
+                </a>
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
@@ -172,7 +174,9 @@
             class="list-group-item d-flex justify-content-between align-items-start"
           >
             <div>
-              <strong>{{ t.title }}</strong>
+              <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
+                <strong>{{ t.title }}</strong>
+              </a>
               <span
                     class="badge ms-2"
                     :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'"
