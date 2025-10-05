@@ -57,10 +57,10 @@
     </main>
 
     <!-- Modals -->
-    <TaskDetailsModal
-      v-if="showDetailsModal"
-      :task-id="selectedTaskId"
-      @close="closeDetails"
+    <TaskSidebar
+      v-if="selectedTask"
+      :task="selectedTask"
+      @close="closeTaskDetails"
     />
 
     <DeleteTaskModal
