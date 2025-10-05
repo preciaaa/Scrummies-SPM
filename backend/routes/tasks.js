@@ -29,19 +29,23 @@ router.get('/userTasksIncludingCollaborator', async (req, res) => {
           profiles:collaborator_id (id, fullname)
         )
       `)
-      .eq('id', req.params.id)
-      .maybeSingle();
-    
+      .or(`owner.eq.${userId},id.in.(${collaboratorTaskIds.join(',')})`);
+
+    if (error) throw error;
+
     res.json({
-      task: {
-        ...data,
-        project: data.project,
-        assignTo: data.owner_profile,
-        collaborators: data.collaborators?.map(c => c.profiles) || [],
-      }
+      tasks: data.map(task => ({
+        ...task,
+        project: task.project,
+        assignTo: task.owner_profile,
+        collaborators: task.collaborators?.map(c => c.profiles) || [],
+      })),
     });
-
-
+  } catch (err) {
+    console.error('Error fetching tasks including collaborator:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
 // GET /api/tasks/userTask?owner=<uuid>
 router.get('/userTask', async (req, res) => {
   const owner = req.query.owner || req.query.userId;
