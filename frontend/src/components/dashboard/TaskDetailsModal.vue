@@ -9,6 +9,21 @@
         <div class="modal-body" v-if="task">
           <h6 class="mb-2">{{ task.title }}</h6>
           <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
+        
+          <!-- Insert new fields below here -->
+          <p><strong>Project:</strong> {{ task.project?.title || task.project?.name || "—" }}</p>
+          <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
+          <p>
+            <strong>Collaborators:</strong>
+            <span v-if="task.collaborators && task.collaborators.length">
+              <span v-for="collab in task.collaborators" :key="collab.id" class="badge bg-primary me-1">
+                {{ collab.fullname || collab.name }}
+              </span>
+            </span>
+            <span v-else class="text-muted">No collaborators</span>
+          </p>
+          <!-- End of new fields -->
+        
           <p><strong>Due Date:</strong> {{ formatDate(task.deadline || task.dueDate) }}</p>
           <p><strong>Priority:</strong> 
             <span class="badge" :class="{
