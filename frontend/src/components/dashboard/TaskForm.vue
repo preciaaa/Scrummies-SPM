@@ -59,6 +59,7 @@
         <select 
           v-model="form.assignedTo" 
           class="form-select" 
+          data-test="assign-dropdown"
           :disabled="isAssignmentDisabled || (props.user.role_id === 2 && filteredCollaborators.length === 0)"
           :class="{ 'bg-light': isAssignmentDisabled }"
         >

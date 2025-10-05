@@ -42,6 +42,7 @@
               :completed-tasks="completedTasks"
               :user-id="props.user.id"
               :role-id="props.user.role_id"
+              :all-profiles="allProfiles"
               @view="viewTaskDetails"
               @toggle="toggleComplete"
               @delete="confirmDeleteTask"
@@ -98,6 +99,7 @@ const projects = ref<any[]>([])
 const currentProjectId = ref<number | null>(props.projectId || null)
 const collaborators = ref<Array<{ id: string, fullname: string }>>([])
 const teamTasks = ref<any[]>([])
+const allProfiles = ref<any[]>([])
 
 const activeTab = ref<"tasks" | "activity">("tasks")
 const searchQuery = ref("")
@@ -123,6 +125,7 @@ onMounted(async () => {
   await fetchTasks()
   await fetchProjects()
   await fetchCollaborators()
+  await fetchAllProfiles()
   updateTeamTasks()
   await loadUserProfile()
 })
@@ -183,6 +186,16 @@ async function fetchCollaborators() {
   } catch (err: any) {
     console.error("Error fetching collaborators:", err.response?.data || err);
     collaborators.value = [];
+  }
+}
+
+async function fetchAllProfiles() {
+  try {
+    const res = await axios.get(`http://localhost:5000/api/profiles`) // returns all staff
+    allProfiles.value = res.data.profiles || []
+    console.log("All profiles loaded:", allProfiles.value)
+  } catch (err) {
+    console.error("Error fetching profiles:", err)
   }
 }
 
