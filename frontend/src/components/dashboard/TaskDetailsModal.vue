@@ -15,16 +15,16 @@
           <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
           <p>
             <strong>Collaborators:</strong>
-            <span v-for="collab in task.collaborators" :key="collab.id" class="badge bg-primary me-1">
-              {{ collab.fullname || collab.name }}
-              <span
-                v-if="task.assignTo.fullname === currentUser.fullname && collab.fullname !== currentUser.fullname"
-                style="margin-left:4px; cursor:pointer;"
-                @click="openRemoveCollaboratorModal(collab)"
-              >
-                ×
-              </span>
+          <span v-for="collab in task.collaborators" :key="collab.id" class="badge bg-primary me-1">
+            {{ collab.fullname || collab.name || "Unknown" }}
+            <span
+              v-if="task.assignTo && task.assignTo.fullname === currentUserFullname && collab && collab.fullname !== currentUserFullname"
+              style="margin-left:4px; cursor:pointer;"
+              @click="openRemoveCollaboratorModal(collab)"
+            >
+              ×
             </span>
+          </span>
           </p>
         
           <p><strong>Due Date:</strong> {{ formatDate(task.deadline || task.dueDate) }}</p>
