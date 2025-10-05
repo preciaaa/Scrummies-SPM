@@ -76,7 +76,7 @@
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
             </li>
         </ul>
@@ -110,7 +110,7 @@
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button  v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
             </li>
         </ul>
@@ -200,6 +200,7 @@
       <TaskEditModal
         :visible="showModal"
         :task="selectedTask"
+        :all-profiles="allProfiles"
         @close="showModal = false"
         @save="handleSave"
         @statusChanged="handleStatusChange"
@@ -216,6 +217,7 @@ const props = defineProps({
   unassignedTasks: { type: Array as () => Task[], default: () => [] },
   ongoingTasks: { type: Array as () => Task[], default: () => [] },
   underReviewTasks: { type: Array as () => Task[], default: () => [] },
+  allProfiles: { type: Array as () => UserProfile[], default: () => [] },
   completedTasks: { type: Array as () => Task[], default: () => [] },
   userId: { type: [String, Number], required: true },
   roleId: { type: [Number], required: true },
@@ -234,6 +236,12 @@ interface Task {
   completed_datetime?: string
   priority?: string
   [key: string]: any 
+}
+
+interface UserProfile {
+  id: string | number
+  fullname: string
+  role_id: number
 }
 
 const emit = defineEmits<{
@@ -257,6 +265,8 @@ const visibleUnassignedTasks = computed(() => {
     : props.unassignedTasks.slice(0, sliceLimit)
   return sortTasks(tasks)
 })
+
+const allProfiles = computed(() => props.allProfiles)
 
 const visibleOngoingTasks = computed(() => {
   const tasks = showAllOngoing.value
@@ -295,7 +305,7 @@ function sortTasks(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) => {
     const aPriority = a.priority ? parseInt(a.priority) : 10
     const bPriority = b.priority ? parseInt(b.priority) : 10
-    if (aPriority !== bPriority) return aPriority - bPriority
+    if (aPriority !== bPriority) return bPriority - aPriority
 
     const aOverdue = isOverdue(a)
     const bOverdue = isOverdue(b)
