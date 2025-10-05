@@ -60,6 +60,7 @@
     <TaskDetailsModal
       v-if="showDetailsModal && selectedTaskId"
       :taskId="selectedTaskId"
+      :currentUser="props.user"
       @close="closeDetails"
     />
 
