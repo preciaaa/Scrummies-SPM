@@ -7,9 +7,9 @@
           <button class="btn-close" @click="close"></button>
         </header>
 
-        <section class="sidebar-content">
+        <section class="sidebar-content" v-if="task">
           <h6 class="mb-2">{{ task.title }}</h6>
-          <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
+          <p><strong>Description:</strong> {{ task.description || "No description." }}</p>
           <p><strong>Due Date:</strong> {{ formatDate(task.deadline) }}</p>
 
           <p>
@@ -23,7 +23,9 @@
 
           <hr />
           <h6>Activity History</h6>
-          <p class="text-muted small">No activity history available.</p>
+          <p class="text-muted small">
+            {{ task.auditLog?.length ? '' : 'No activity history available.' }}
+          </p>
         </section>
 
         <footer class="sidebar-footer">
@@ -36,14 +38,11 @@
 
 <script setup>
 const props = defineProps({
-  task: Object
+  task: { type: Object, required: true }
 });
-
 const emit = defineEmits(["close"]);
 
-const close = () => {
-  emit("close");
-};
+const close = () => emit("close");
 
 const formatDate = (d) => {
   if (!d) return "No due date";
@@ -52,29 +51,23 @@ const formatDate = (d) => {
 </script>
 
 <style scoped>
-/* Overlay background */
 .sidebar-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(0,0,0,0.35);
+  background: rgba(0, 0, 0, 0.35);
   display: flex;
   justify-content: flex-end;
   z-index: 2000;
 }
-
-/* Sidebar panel */
 .sidebar {
-  width: 380px;
-  max-width: 90vw;
+  width: 420px;
+  max-width: 95vw;
   background: #fff;
   height: 100vh;
   display: flex;
   flex-direction: column;
-  box-shadow: -2px 0 8px rgba(0,0,0,0.2);
-  animation: slideIn 0.3s ease;
+  box-shadow: -3px 0 8px rgba(0, 0, 0, 0.2);
 }
-
-/* Header */
 .sidebar-header {
   display: flex;
   justify-content: space-between;
@@ -82,28 +75,16 @@ const formatDate = (d) => {
   padding: 1rem;
   border-bottom: 1px solid #ddd;
 }
-
-/* Scrollable content */
 .sidebar-content {
   flex: 1;
   overflow-y: auto;
   padding: 1rem;
 }
-
-/* Footer */
 .sidebar-footer {
   padding: 1rem;
   border-top: 1px solid #ddd;
-  background-color: #f8f9fa;
+  background: #f8f9fa;
 }
-
-/* Slide animation */
-@keyframes slideIn {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
-
-/* Transition for smooth closing */
 .slide-fade-enter-active,
 .slide-fade-leave-active {
   transition: all 0.3s ease;
