@@ -76,7 +76,7 @@
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
             </li>
         </ul>
@@ -110,7 +110,7 @@
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button  v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
             </li>
         </ul>
@@ -295,7 +295,7 @@ function sortTasks(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) => {
     const aPriority = a.priority ? parseInt(a.priority) : 10
     const bPriority = b.priority ? parseInt(b.priority) : 10
-    if (aPriority !== bPriority) return aPriority - bPriority
+    if (aPriority !== bPriority) return bPriority - aPriority
 
     const aOverdue = isOverdue(a)
     const bOverdue = isOverdue(b)

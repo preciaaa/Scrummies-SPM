@@ -38,7 +38,7 @@
             <TaskList
               :unassigned-tasks="unassignedTasks"
               :ongoing-tasks="ongoingTasks"
-              :under-review="underReviewTasks"
+              :under-review-tasks="underReviewTasks"
               :completed-tasks="completedTasks"
               :user-id="props.user.id"
               :role-id="props.user.role_id"
@@ -63,7 +63,7 @@
     />
 
     <DeleteTaskModal
-      v-if="showDeleteModal"
+      v-if="showDeleteModal" 
       :task="taskToDelete"
       :loading="isDeleting"
       @cancel="cancelDelete"
