@@ -57,7 +57,7 @@
     </main>
 
     <!-- Modals -->
-    <TaskSidebar
+    <TaskDetailsModal
       v-if="selectedTask"
       :task="selectedTask"
       @close="closeTaskDetails"
