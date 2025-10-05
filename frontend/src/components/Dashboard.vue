@@ -147,7 +147,7 @@ async function loadUserProfile() {
 async function fetchTasks() {
   try {
     const res = await axios.get(`http://localhost:5000/api/tasks/userTasksIncludingCollaborator?userId=${props.user.id}`)
-    const rawTasks = res.data.task
+    const rawTasks = res.data.tasks
     tasks.value = rawTasks
     console.log("Tasks loaded:", tasks.value)
   } catch (err) {
@@ -221,7 +221,7 @@ async function addTask(task: any) {
     console.log('Sending payload:', payload);
     
     const res = await axios.post("http://localhost:5000/api/tasks", payload)
-    tasks.value.push(res.data.task)
+    tasks.value.push(res.data.tasks)
   } catch (err) {
     console.error("Error creating task:", err)
   }
@@ -234,7 +234,7 @@ async function toggleComplete(task: any) {
       newStatus,
       userName: props.user.fullname,
     })
-    Object.assign(task, res.data.task)
+    Object.assign(task, res.data.tasks)
   } catch (err) {
     console.error("Error updating task status:", err)
   }
