@@ -18,7 +18,8 @@
           <span v-for="collab in task.collaborators" :key="collab.id" class="badge bg-primary me-1">
             {{ collab.fullname || collab.name || "Unknown" }}
             <span
-              v-if="task.assignTo && task.assignTo.fullname === currentUserFullname && collab && collab.fullname !== currentUserFullname"
+              v-if="task.assignTo && task.assignTo.fullname === currentUser.fullname && 
+              collab && collab.fullname !== currentUser.fullname"
               style="margin-left:4px; cursor:pointer;"
               @click="openRemoveCollaboratorModal(collab)"
             >
@@ -91,7 +92,7 @@ import axios from 'axios'
 
 const props = defineProps<{ 
   taskId: number | null,
-  currentUserFullname: string
+  currentUser: { fullname: string }
 }>()
 const emit = defineEmits(['close', 'collaboratorRemoved'])
 
