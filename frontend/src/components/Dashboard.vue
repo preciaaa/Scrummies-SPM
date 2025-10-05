@@ -58,9 +58,9 @@
 
     <!-- Modals -->
     <TaskDetailsModal
-      v-if="selectedTask"
-      :task="selectedTask"
-      @close="closeTaskDetails"
+      v-if="showDetailsModal && selectedTaskId"
+      :taskId="selectedTaskId"
+      @close="closeDetails"
     />
 
     <DeleteTaskModal
