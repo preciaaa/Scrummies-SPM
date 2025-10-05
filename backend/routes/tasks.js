@@ -174,7 +174,7 @@ router.post('/', async (req, res) => {
       .insert([{
         title: title.trim(),
         description: description || null,
-        priority: priority || 'medium',
+        priority: priority || '5',
         deadline: deadlineValue,
         project_id,
         createdBy,

@@ -31,11 +31,11 @@
       </div>
       <!-- Priority -->
       <div class="mb-3">
-        <label class="form-label">Priority</label>
+        <label class="form-label">Priority (1 = Lowest, 10 = Highest)</label>
         <select v-model="form.priority" class="form-select">
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
+          <option v-for="n in 10" :key="n" :value="String(n)">
+            {{ n }}
+          </option>
         </select>
       </div>
 
@@ -163,7 +163,7 @@ const filteredCollaborators = computed(() => {
 const form = reactive({
   title: "",
   description: "",
-  priority: "medium",
+  priority: "5",
   status: "ongoing", 
   dueDate: "",
   assignedTo: "",
@@ -408,7 +408,7 @@ function submit() {
   // Reset form
   form.title = ""
   form.description = ""
-  form.priority = "medium"
+  form.priority = "5"
   form.status = "ongoing"
   form.dueDate = ""
   form.assignedTo = ""
