@@ -124,6 +124,33 @@
           </div>
         </div>
 
+        <!-- Task Type Filter Section -->
+        <div class="sidebar-section">
+          <h6 class="sidebar-title mb-2">Task Type</h6>
+          <div class="filter-list">
+            <label class="filter-item">
+              <input
+                type="checkbox"
+                v-model="ownershipFilters.owned"
+                @change="applyFilters"
+                class="filter-checkbox"
+              />
+              <span class="checkmark"></span>
+              <span class="filter-label">Owned</span>
+            </label>
+            <label class="filter-item">
+              <input
+                type="checkbox"
+                v-model="ownershipFilters.collaborated"
+                @change="applyFilters"
+                class="filter-checkbox"
+              />
+              <span class="checkmark"></span>
+              <span class="filter-label">Collaborated</span>
+            </label>
+          </div>
+        </div>
+
         <!-- Team Members Filter Section -->
         <div class="sidebar-section">
           <div class="section-header">
@@ -298,6 +325,11 @@ const statusFilters = ref({
   completed: true
 })
 
+const ownershipFilters = ref({
+  owned: true,
+  collaborated: true
+})
+
 // Team members with color coding
 const teamMembers = ref([])
 
@@ -377,8 +409,8 @@ const calendarOptions = computed(() => ({
   eventDidMount: handleEventMount,
   datesSet: handleDatesSet,
   eventClassNames: (arg) => {
-    const assigneeId = arg.event.extendedProps.assigneeId
-    const member = teamMembers.value.find(m => m.id === assigneeId)
+    const displayMemberId = arg.event.extendedProps.displayMemberId || arg.event.extendedProps.assigneeId
+    const member = teamMembers.value.find(m => m.id === displayMemberId)
     return member ? [`event-${member.color}`] : ['event-gray']
   },
   eventTimeFormat: {
@@ -569,6 +601,24 @@ function removeOverdueIndicator(targetEl) {
   targetEl.classList.remove('event-title-with-indicator')
 }
 
+function toggleCollaboratorBadge(element, shouldShow) {
+  if (!element) return
+
+  const existingBadge = element.querySelector('.collaborator-badge')
+  if (shouldShow) {
+    if (!existingBadge) {
+      const badge = document.createElement('span')
+      badge.className = 'collaborator-badge'
+      badge.textContent = 'C'
+      badge.setAttribute('aria-label', 'Collaborated task')
+      badge.setAttribute('title', 'Collaborated task')
+      element.appendChild(badge)
+    }
+  } else if (existingBadge) {
+    existingBadge.remove()
+  }
+}
+
 function handleEventMount(info) {
   const element = info.el
   const event = info.event
@@ -579,6 +629,13 @@ function handleEventMount(info) {
   } else {
     element.classList.remove('task-overdue')
   }
+
+  const hasCollaboratorMatch = !!event.extendedProps?.hasCollaboratorMatch
+  const highlightAsCollaborator = !!event.extendedProps?.isCollaboratorView
+
+  element.classList.toggle('event-collaboration', hasCollaboratorMatch)
+  element.classList.toggle('event-collaboration-primary', highlightAsCollaborator)
+  toggleCollaboratorBadge(element, hasCollaboratorMatch)
 
   // Tooltip summarises key metadata for quick hover peek
   element.title = event.title + '\nAssignee: ' + (event.extendedProps.assigneeName || 'Unassigned') + '\nStatus: ' + (event.extendedProps.status || 'Unknown')
@@ -665,6 +722,11 @@ function handleEventMount(info) {
   }
 
   // Add task count badge if there are multiple tasks
+  const existingTaskCountBadge = element.querySelector('.task-count-badge')
+  if (existingTaskCountBadge) {
+    existingTaskCountBadge.remove()
+  }
+
   if (event.extendedProps.taskCount && event.extendedProps.taskCount > 1) {
     const badge = document.createElement('span')
     badge.className = 'task-count-badge'
@@ -673,6 +735,7 @@ function handleEventMount(info) {
   }
 }
 
+
 function handleDatesSet(dateInfo) {
   // Update the current date title when the view changes
   currentDateTitle.value = dateInfo.view.title
@@ -680,19 +743,31 @@ function handleDatesSet(dateInfo) {
 
 // Filter methods
 function filterTasks() {
-  if (!searchQuery.value.trim()) {
-    calendarEvents.value = allEvents.value.filter(event => passesStatusFilter(event) && passesMemberFilter(event))
-  } else {
-    const query = searchQuery.value.toLowerCase().trim()
-    calendarEvents.value = allEvents.value.filter(event => {
-      const matchesSearch = 
-        event.title.toLowerCase().includes(query) ||
-        (event.extendedProps.assigneeName || '').toLowerCase().includes(query) ||
-        (event.extendedProps.description || '').toLowerCase().includes(query)
-      
-      return matchesSearch && passesStatusFilter(event) && passesMemberFilter(event)
+  const query = searchQuery.value.trim().toLowerCase()
+  const hasQuery = query.length > 0
+
+  const filteredEvents = []
+
+  allEvents.value.forEach(originalEvent => {
+    if (!passesStatusFilter(originalEvent)) {
+      return
+    }
+
+    if (hasQuery && !matchesSearchQuery(originalEvent, query)) {
+      return
+    }
+
+    const contexts = evaluateMemberContexts(originalEvent)
+    if (!Array.isArray(contexts) || contexts.length === 0) {
+      return
+    }
+
+    contexts.forEach(context => {
+      filteredEvents.push(buildEventWithMemberContext(originalEvent, context))
     })
-  }
+  })
+
+  calendarEvents.value = filteredEvents
 }
 
 function applyFilters() {
@@ -707,12 +782,109 @@ function passesStatusFilter(event) {
   return true // Unknown status passes through
 }
 
-function passesMemberFilter(event) {
-  const assigneeId = event.extendedProps.assigneeId
-  if (!assigneeId) return true // Unassigned tasks always show
-  
-  const member = teamMembers.value.find(m => m.id === assigneeId)
-  return member ? member.selected : true
+function matchesSearchQuery(event, query) {
+  if (!query) return true
+  const title = (event.title || '').toLowerCase()
+  const assignee = (event.extendedProps.assigneeName || '').toLowerCase()
+  const description = (event.extendedProps.description || '').toLowerCase()
+  return title.includes(query) || assignee.includes(query) || description.includes(query)
+}
+
+function evaluateMemberContexts(event) {
+  const ownerId = event.extendedProps.assigneeId
+  const collaborators = Array.isArray(event.extendedProps.collaborators)
+    ? event.extendedProps.collaborators.filter(Boolean)
+    : []
+
+  const selectedMembers = teamMembers.value.filter(member => member.selected)
+  const selectedIds = new Set(selectedMembers.map(member => member.id))
+
+  const contexts = []
+  const seenKeys = new Set()
+
+  const ownedEnabled = !!ownershipFilters.value.owned
+  const collaboratedEnabled = !!ownershipFilters.value.collaborated
+
+  if (!ownedEnabled && !collaboratedEnabled) {
+    return []
+  }
+
+  const ownerMember = ownerId
+    ? teamMembers.value.find(member => member.id === ownerId)
+    : null
+
+  const pushContext = (type, member, extra = {}) => {
+    const key = `${type}-${member?.id || extra.keySuffix || 'fallback'}`
+    if (seenKeys.has(key)) return
+    seenKeys.add(key)
+    contexts.push({
+      type,
+      member,
+      ...extra
+    })
+  }
+
+  if (ownedEnabled && ownerMember && selectedIds.has(ownerMember.id)) {
+    pushContext('owned', ownerMember, { relation: 'owner' })
+  }
+
+  if (collaboratedEnabled && collaborators.length > 0) {
+    const collaboratorIds = new Set()
+    collaborators.forEach(collaborator => {
+      const collaboratorId = collaborator?.id
+      if (!collaboratorId || collaboratorIds.has(collaboratorId)) return
+      collaboratorIds.add(collaboratorId)
+      if (!selectedIds.has(collaboratorId)) return
+      const member = teamMembers.value.find(m => m.id === collaboratorId)
+      if (!member) return
+      pushContext('collaborated', member, {
+        relation: 'collaborator',
+        collaborator
+      })
+    })
+  }
+
+  if (contexts.length === 0 && ownedEnabled) {
+    if (!ownerId || !ownerMember) {
+      pushContext('owned', ownerMember, {
+        relation: 'owner',
+        fallback: true,
+        keySuffix: ownerId || 'unassigned'
+      })
+    }
+  }
+
+  return contexts
+}
+
+function buildEventWithMemberContext(event, context) {
+  const member = context.member || null
+  const colorInfo = member ? getMemberColorInfo(member.id) : null
+  const baseExtendedProps = event.extendedProps || {}
+
+  const contextIdSuffix = member?.id || context.keySuffix || 'fallback'
+  const clonedEvent = {
+    ...event,
+    id: String(`${event.id}-${context.type}-${contextIdSuffix}`),
+    backgroundColor: colorInfo ? colorInfo.colorCode : event.backgroundColor,
+    borderColor: colorInfo ? colorInfo.colorCode : event.borderColor,
+    textColor: colorInfo ? colorInfo.textColor : event.textColor,
+    extendedProps: {
+      ...baseExtendedProps,
+      matchType: context.type,
+      relation: context.relation,
+      displayMemberId: member?.id || baseExtendedProps.assigneeId,
+      displayMemberName: member?.name || member?.originalName || null,
+      hasCollaboratorMatch: context.type === 'collaborated',
+      isCollaboratorView: context.type === 'collaborated',
+      contextMemberId: member?.id || null,
+      contextMemberName: member?.name || member?.originalName || null,
+      baseEventId: baseExtendedProps.baseEventId || event.id,
+      collaboratorContext: context.type === 'collaborated' ? (context.collaborator || null) : null
+    }
+  }
+
+  return clonedEvent
 }
 
 // Data loading
@@ -1840,6 +2012,45 @@ background-color: #d93025;
 :deep(.fc-day-other) {
   background-color: #ffffff !important;
   opacity: 1 !important;
+}
+
+:deep(.fc-event) {
+  position: relative;
+}
+
+:deep(.event-collaboration) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+
+:deep(.event-collaboration-primary) {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.8);
+}
+
+:deep(.collaborator-badge) {
+  position: absolute;
+  top: -5px;
+  right: -5px; /* moved from left → right */
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #34a853, #4285f4);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  text-transform: uppercase;
+  pointer-events: none;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  z-index: 2;
+}
+
+:deep(.collaborator-badge:hover) {
+  transform: scale(1.1);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
 :deep(.fc-daygrid .fc-event) {
