@@ -19,19 +19,28 @@ router.get('/userTasksIncludingCollaborator', async (req, res) => {
     const collaboratorTaskIds = collaboratorTasks.map(t => t.task_id);
 
     // 2. Fetch tasks where user is either owner OR collaborator
-    const { data: tasks, error: tasksError } = await supabaseClient
+    const { data, error } = await supabaseClient
       .from('task')
-      .select('*')
-      .or(`owner.eq.${userId},id.in.(${collaboratorTaskIds.join(',')})`);
+      .select(`
+        *,
+        project:project_id (id, title),
+        owner_profile:owner (id, fullname),
+        collaborators:task_collaborator (
+          profiles:collaborator_id (id, fullname)
+        )
+      `)
+      .eq('id', req.params.id)
+      .maybeSingle();
+    
+    res.json({
+      task: {
+        ...data,
+        project: data.project,
+        assignTo: data.owner_profile,
+        collaborators: data.collaborators?.map(c => c.profiles) || [],
+      }
+    });
 
-    if (tasksError) throw tasksError;
-
-    res.json({ task: tasks });
-  } catch (err) {
-    console.error('Error fetching tasks including collaborator:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
 
 // GET /api/tasks/userTask?owner=<uuid>
 router.get('/userTask', async (req, res) => {
