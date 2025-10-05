@@ -9,19 +9,21 @@
         <div class="modal-body" v-if="task">
           <h6 class="mb-2">{{ task.title }}</h6>
           <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
-          <p><strong>Due Date:</strong> {{ formatDate(task.dueDate) }}</p>
+          <p><strong>Due Date:</strong> {{ formatDate(task.deadline || task.dueDate) }}</p>
           <p><strong>Priority:</strong> 
             <span class="badge" :class="{
-              'bg-danger': task.priority === 'high',
-              'bg-warning text-dark': task.priority === 'medium',
-              'bg-secondary': task.priority === 'low'
-            }">{{ task.priority }}</span>
+              'bg-danger': getPriorityLevel(task.priority) === 'high',
+              'bg-warning text-dark': getPriorityLevel(task.priority) === 'medium',
+              'bg-secondary': getPriorityLevel(task.priority) === 'low'
+            }">{{ getPriorityLevel(task.priority) }}</span>
           </p>
           <p>
             <strong>Status:</strong>
             <span class="badge" :class="{
               'bg-success': task.status === 'completed',
-              'bg-primary': task.status === 'active'
+              'bg-info': task.status === 'under review',
+              'bg-warning text-dark': task.status === 'ongoing',
+              'bg-secondary': task.status === 'unassigned'
             }">{{ task.status }}</span>
           </p>
           <hr>
@@ -33,6 +35,9 @@
             </div>
           </div>
           <div v-else class="text-muted">No activity history available.</div>
+        </div>
+        <div class="modal-body" v-else>
+          <p class="text-center">Loading task details...</p>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" @click="$emit('close')">Close</button>
@@ -52,16 +57,32 @@ const emit = defineEmits(['close'])
 const task = ref<any | null>(null)
 
 onMounted(async () => {
+  console.log('TaskDetailsModal mounted with taskId:', props.taskId)
   if (!props.taskId) return
+  
   try {
     const res = await axios.get(`http://localhost:5000/api/tasks/${props.taskId}`)
+    console.log('Task data received:', res.data.task)
     task.value = res.data.task
   } catch (err) {
     console.error('Error fetching task details:', err)
   }
 })
 
-function formatDate(d: string) {
+function getPriorityLevel(priority: string | number | undefined): string {
+  if (!priority) return 'low'
+  
+  // If it's already a string, return it
+  if (typeof priority === 'string') return priority
+  
+  // If it's a number, convert it
+  const num = parseInt(priority.toString())
+  if (num > 7) return 'high'
+  if (num > 4) return 'medium'
+  return 'low'
+}
+
+function formatDate(d: string | null | undefined) {
   if (!d) return '—'
   const date = new Date(d)
   return isNaN(date.getTime()) ? '—' : date.toLocaleDateString()
