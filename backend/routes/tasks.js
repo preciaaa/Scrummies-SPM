@@ -285,6 +285,21 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
+router.delete('/:taskId/collaborators/:collaboratorId', async (req, res) => {
+  const { taskId, collaboratorId } = req.params;
+  try {
+    const { error } = await supabaseClient
+      .from('task_collaborator')
+      .delete()
+      .eq('task_id', taskId)
+      .eq('collaborator_id', collaboratorId);
+    if (error) throw error;
+    res.json({ message: 'Collaborator removed' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/tasks/assign - assign task by id
 router.post('/assign', async (req, res) => {
   const { taskId, newOwnerId, assignerId } = req.body;
