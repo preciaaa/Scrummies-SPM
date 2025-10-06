@@ -151,7 +151,11 @@ router.get('/:id', async (req, res) => {
 
 // Create task
 router.post('/', async (req, res) => {
-  const { title, description, priority, status, deadline, createdBy, project_id, owner, role_id, collaborators } = req.body;
+  const { 
+    title, description, priority, status, deadline, createdBy, 
+    project_id, owner, role_id, collaborators, 
+    isRecurringTask, setInterval 
+  } = req.body;
 
   try {
     if (!title || !title.trim()) {
@@ -185,6 +189,20 @@ router.post('/', async (req, res) => {
       }
     }
 
+    // --- 🔹 Recurrence validation ---
+    let recurrenceFlag = false;
+    let recurrenceInterval = null;
+
+    if (isRecurringTask === true || isRecurringTask === "true") {
+      recurrenceFlag = true;
+
+      const intervalNum = parseFloat(setInterval);
+      if (isNaN(intervalNum) || intervalNum <= 0 || intervalNum > 30) {
+        return res.status(400).json({ error: "Invalid recurrence interval. Must be between 0.001 and 30 days." });
+      }
+      recurrenceInterval = intervalNum;
+    }
+
     // --- 🔹 Deadline validation ---
     let deadlineValue = null;
     if (deadline) {
@@ -199,7 +217,7 @@ router.post('/', async (req, res) => {
     const finalOwner = !owner ? createdBy : owner;
 
     // --- 🔹 Insert task ---
-    const { data, error } = await supabaseClient
+    const { data: newTask, error: insertError } = await supabaseClient
       .from('task')
       .insert([{
         title: title.trim(),
@@ -210,62 +228,64 @@ router.post('/', async (req, res) => {
         createdBy,
         owner: finalOwner,
         status: status || 'ongoing',
+        isRecurringTask: recurrenceFlag,
+        setInterval: recurrenceInterval,
+        last_recurred_at: recurrenceFlag ? new Date().toISOString() : null, // ⬅ track recurrence start
         created_at: new Date().toISOString(),
         last_updated: new Date().toISOString()
       }])
       .select()
       .single();
 
-    if (error) throw error;
+    if (insertError) throw insertError;
 
-    console.log('✅ Task created with ID:', data.id);
+    console.log('✅ Task created with ID:', newTask.id);
 
     // --- 🔹 Collect all unique collaborators (invited + creator) ---
     const allCollaboratorIds = new Set();
-    
-    // Add creator first (ensure it's a string/UUID)
+
+    // Add creator first
     allCollaboratorIds.add(String(createdBy));
-    
+
     // Add invited collaborators
     if (collaborators && Array.isArray(collaborators)) {
       collaborators.forEach(id => {
-        if (id) {
-          allCollaboratorIds.add(String(id));
-        }
+        if (id) allCollaboratorIds.add(String(id));
       });
     }
 
     console.log('👥 All unique collaborators to add:', Array.from(allCollaboratorIds));
 
-    // --- 🔹 Insert all collaborators in one operation ---
+    // --- 🔹 Insert collaborators for this task ---
     if (allCollaboratorIds.size > 0) {
       const collaboratorRecords = Array.from(allCollaboratorIds).map(collaboratorId => ({
-        task_id: parseInt(data.id), // Ensure task_id is integer
-        collaborator_id: collaboratorId // Keep as string/UUID
+        task_id: parseInt(newTask.id),
+        collaborator_id: collaboratorId
       }));
 
-      console.log('📤 Inserting collaborator records:', collaboratorRecords);
-
-      const { data: insertedCollabs, error: collabError } = await supabaseClient
+      const { error: collabInsertError } = await supabaseClient
         .from('task_collaborator')
-        .insert(collaboratorRecords)
-        .select();
+        .insert(collaboratorRecords);
 
-      if (collabError) {
-        console.error('❌ Error adding task collaborators:', collabError);
-        console.error('Error details:', JSON.stringify(collabError, null, 2));
-        // Return error to help debug
-        return res.status(500).json({ 
+      if (collabInsertError) {
+        console.error('❌ Error adding task collaborators:', collabInsertError);
+        return res.status(500).json({
           error: "Task created but failed to add collaborators",
-          details: collabError.message,
-          task: data
+          details: collabInsertError.message,
+          task: newTask
         });
       }
-
-      console.log('✅ Successfully inserted collaborators:', insertedCollabs);
     }
 
-    res.status(201).json({ task: data });
+    // --- 🔹 If recurring, schedule duplication ---
+    if (recurrenceFlag && recurrenceInterval) {
+      console.log(`⏰ Task ${newTask.id} set to recur every ${recurrenceInterval} days`);
+      // You could later add a cron job to check tasks where:
+      //   NOW() >= last_recurred_at + setInterval days
+      // and clone them (with collaborators)
+    }
+
+    res.status(201).json({ task: newTask });
 
   } catch (err) {
     console.error("Error creating task:", err);

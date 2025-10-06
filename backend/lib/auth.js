@@ -1,7 +1,58 @@
 // import { supabaseClient as supabase } from "./supabaseClient"
 // const supabase = require('./supabaseClient');
+import cron from "node-cron";
 import { supabaseClient as supabase } from './supabaseClient.js'
 
+// Runs every day at midnight
+cron.schedule("*/30 * * * *", async () => { // run every 30 min
+  console.log("🔁 Checking recurring tasks...");
+
+  const { data: tasks, error } = await supabase
+    .from("task")
+    .select("*")
+    .eq("isRecurringTask", true);
+
+  if (error) throw error;
+
+  const now = new Date();
+
+  for (const t of tasks) {
+    const lastRecurred = new Date(t.last_recurred_at || t.created_at);
+    const nextDue = new Date(lastRecurred.getTime() + t.setInterval * 24 * 60 * 60 * 1000);
+
+    if (now >= nextDue) {
+      console.log(`📅 Recurring new task for ID ${t.id}: ${t.title}`);
+
+      const { error: insertError } = await supabase
+        .from("task")
+        .insert([{
+          title: t.title,
+          description: t.description,
+          priority: t.priority,
+          status: "ongoing", // optionally reset status
+          deadline: t.deadline,
+          project_id: t.project_id,
+          createdBy: t.createdBy,
+          owner: t.owner,
+          isRecurringTask: true,
+          setInterval: t.setInterval,
+          created_at: now.toISOString(),
+          last_updated: now.toISOString(),
+          last_recurred_at: now.toISOString()
+        }]);
+
+      if (!insertError) {
+        // Update the old one
+        await supabase
+          .from("task")
+          .update({ last_recurred_at: now.toISOString() })
+          .eq("id", t.id);
+      }
+    }
+  }
+
+  console.log("✅ Recurrence check finished.");
+});
 
 // Sign up a new employee
 const signUpEmployee = async({ fullname, email, password, role_id, department_id }) => {
