@@ -86,7 +86,37 @@ router.get('/userTaskByProject', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+// GET /api/tasks/:taskId/collaborators - Get all collaborators for a specific task
+router.get('/:taskId/collaborators', async (req, res) => {
+  const { taskId } = req.params;
+  
+  try {
+    const { data, error } = await supabaseClient
+      .from('task_collaborator')
+      .select(`
+        collaborator_id,
+        profiles:collaborator_id (
+          id,
+          fullname,
+          role_id
+        )
+      `)
+      .eq('task_id', taskId);
 
+    if (error) throw error;
+
+    const collaborators = data.map(item => ({
+      id: item.profiles.id,
+      fullname: item.profiles.fullname,
+      role_id: item.profiles.role_id
+    }));
+
+    res.json({ collaborators });
+  } catch (err) {
+    console.error('Error fetching task collaborators:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
 // GET /api/tasks/:id - get task by task id
 // GET /api/tasks/:id
 router.get('/:id', async (req, res) => {
@@ -242,7 +272,39 @@ router.post('/', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+// POST /api/tasks/:taskId/collaborators - Add collaborators to a task
+router.post('/:taskId/collaborators', async (req, res) => {
+  const { taskId } = req.params;
+  const { collaborators } = req.body;
 
+  if (!collaborators || !Array.isArray(collaborators)) {
+    return res.status(400).json({ error: 'collaborators must be an array of user IDs' });
+  }
+
+  try {
+    const collaboratorRecords = collaborators.map(collaboratorId => ({
+      task_id: parseInt(taskId),
+      collaborator_id: String(collaboratorId)
+    }));
+
+    console.log('Adding collaborators to task:', taskId, collaboratorRecords);
+
+    const { data, error } = await supabaseClient
+      .from('task_collaborator')
+      .insert(collaboratorRecords)
+      .select();
+
+    if (error) throw error;
+
+    res.status(201).json({ 
+      message: 'Collaborators added successfully',
+      collaborators: data 
+    });
+  } catch (err) {
+    console.error('Error adding task collaborators:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
 // PATCH /api/tasks/:id
 // Update by (status, title, priority, deadline, owner)
 router.patch('/:id', async (req, res) => {

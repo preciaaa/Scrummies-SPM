@@ -110,7 +110,7 @@
                 <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
+                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
                 <button  v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
@@ -207,6 +207,7 @@
         :visible="showModal"
         :task="selectedTask"
         :all-profiles="allProfiles"
+        :current-user-id="userId"
         @close="showModal = false"
         @save="handleSave"
         @statusChanged="handleStatusChange"

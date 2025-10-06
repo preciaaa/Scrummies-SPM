@@ -1,5 +1,11 @@
 <template>
-  <div class="modal fade" tabindex="-1" :class="{ show: visible }" style="display: block" v-show="visible">
+  <div
+    class="modal fade"
+    tabindex="-1"
+    :class="{ show: visible }"
+    style="display: block"
+    v-if="visible"
+  >
     <div class="modal-dialog">
       <div class="modal-content">
         <!-- Header -->
@@ -11,30 +17,64 @@
         <!-- Body -->
         <div class="modal-body">
           <form @submit.prevent="save">
+            <!-- Title -->
             <div class="mb-3">
               <label class="form-label">Title</label>
-              <input v-model="form.title" type="text" class="form-control" required />
+              <input
+                v-model="form.title"
+                type="text"
+                class="form-control"
+                required
+              />
             </div>
 
+            <!-- Description -->
             <div class="mb-3">
               <label class="form-label">Description</label>
-              <textarea v-model="form.description" class="form-control" rows="3" placeholder="Enter task details"></textarea>
+              <textarea
+                v-model="form.description"
+                class="form-control"
+                rows="3"
+                placeholder="Enter task details"
+              ></textarea>
             </div>
 
+            <!-- Priority -->
             <div class="mb-3">
-              <label class="form-label">Priority</label>
+              <label class="form-label">Priority (1-10)</label>
               <select v-model="form.priority" class="form-select">
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
+                <option value="1">1 - Lowest</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5 - Medium</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10 - Highest</option>
               </select>
             </div>
 
+            <!-- Deadline - Only editable by owner -->
             <div class="mb-3">
-              <label class="form-label">Deadline</label>
-              <input v-model="form.deadline" type="date" class="form-control" />
+              <label class="form-label">
+                Deadline
+                <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
+              </label>
+              <input
+                v-model="form.deadline"
+                type="date"
+                class="form-control"
+                :disabled="!isOwner"
+                :class="{ 'bg-light': !isOwner }"
+              />
+              <div v-if="!isOwner" class="text-muted small mt-1">
+                <i class="bi bi-info-circle"></i> Only the task owner can change the deadline
+              </div>
             </div>
 
+            <!-- Status -->
             <div class="mb-3">
               <label class="form-label">Status</label>
               <select v-model="form.status" class="form-select">
@@ -44,18 +84,50 @@
                 <option value="completed">Completed</option>
               </select>
             </div>
-
-            <div class="mb-3">
-              <label class="form-label">Assign To</label>
-              <select v-model="form.owner" class="form-select">
-                <option v-for="profile in assignableOwners" :key="profile.id" :value="profile.id">
-                  {{ profile.fullname }} ({{ getRoleName(profile.role_id) }})
-                </option>
-              </select>
-              <div class="text-muted small mt-1">
-                Changing task owner retains project and metadata.
+            
+            <!-- Collaborators - Only editable by owner -->
+            <div v-if="task?.project_id" class="mb-3">
+              <label class="form-label">
+                Collaborators
+                <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
+              </label>
+              
+              <div v-if="projectCollaborators.length > 0" class="border rounded p-3" style="max-height: 200px; overflow-y: auto;">
+                <div 
+                  v-for="collab in projectCollaborators" 
+                  :key="collab.id"
+                  class="form-check"
+                >
+                  <input
+                    class="form-check-input"
+                    type="checkbox"
+                    :id="`collab-${collab.id}`"
+                    :value="collab.id"
+                    :checked="isCollaboratorSelected(collab.id)"
+                    @change="toggleCollaborator(collab.id)"
+                    :disabled="!isOwner || collab.id === currentUserId"
+                  />
+                  <label 
+                    class="form-check-label user-select-none" 
+                    :for="`collab-${collab.id}`"
+                    style="cursor: pointer;"
+                    @click.prevent="isOwner && collab.id !== currentUserId && toggleCollaborator(collab.id)"
+                  >
+                    {{ collab.fullname }} 
+                    <span class="text-muted small">({{ getRoleName(collab.role_id) }})</span>
+                    <span v-if="collab.id === currentUserId" class="badge bg-info ms-2">You</span>
+                  </label>
+                </div>
+              </div>
+              <div v-else class="text-muted small">
+                No project collaborators available
+              </div>
+              
+              <div v-if="!isOwner" class="text-muted small mt-2">
+                <i class="bi bi-info-circle"></i> Only the task owner can add or remove collaborators
               </div>
             </div>
+
           </form>
         </div>
 
@@ -72,24 +144,30 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, watch, computed } from "vue"
+import { reactive, watch, ref, computed } from "vue"
 
 interface Task {
   id: number | string
   title: string
   description?: string
   priority?: string
-  deadline?: string
-  completed_datetime?: string | null
-  owner: string
+  deadline: string
+  completed_datetime?: string
+  owner: string | { id: string }
   status?: string
-  project_id?: number
+  project_id?: string | number
+}
+
+interface Collaborator {
+  id: string
+  fullname: string
+  role_id: number
 }
 
 const props = defineProps<{
   visible: boolean
   task: Task | null
-  allProfiles: Array<{ id: string | number; fullname: string; role_id: number }>
+  currentUserId: string
 }>()
 
 const emit = defineEmits<{
@@ -98,33 +176,188 @@ const emit = defineEmits<{
   (e: "statusChanged", task: Task): void
 }>()
 
-const defaultForm = {
+const form = reactive({
   title: "",
   description: "",
-  priority: "medium",
+  priority: "5",
   deadline: "",
-  status: "unassigned",
-  owner: ""
+  status: "ongoing",
+})
+
+const originalStatus = ref("")
+const currentCollaborators = ref<Collaborator[]>([])
+const projectCollaborators = ref<Collaborator[]>([])
+const selectedCollaboratorIds = ref<Set<string>>(new Set())
+const collaboratorsToAdd = ref<string[]>([])
+const collaboratorsToRemove = ref<string[]>([])
+
+const isOwner = computed(() => {
+  if (!props.task || !props.currentUserId) return false
+  
+  // if backend returns owner as object, compare by ID
+  if (typeof props.task.owner === "object") {
+    return props.task.owner.id === props.currentUserId
+  }
+
+  // otherwise it's a plain string or number - convert both to strings for comparison
+  return String(props.task.owner) === String(props.currentUserId)
+})
+
+// Helper function to get role name
+function getRoleName(roleId: number | undefined): string {
+  const roles: { [key: number]: string } = {
+    1: 'Director',
+    2: 'Manager',
+    3: 'Employee',
+    4: 'Intern'
+  }
+  return roleId ? roles[roleId] || 'Unknown' : 'Unknown'
 }
 
-const form = reactive({ ...defaultForm })
-const originalStatus = reactive({ status: "" })
+// Load task collaborators
+async function loadTaskCollaborators(taskId: string | number) {
+  try {
+    const res = await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`)
+    
+    if (!res.ok) {
+      if (res.status === 404) {
+        console.warn('Task collaborators endpoint not found (404). Skipping collaborator load.')
+        currentCollaborators.value = []
+        selectedCollaboratorIds.value.clear()
+        return
+      }
+      throw new Error(`HTTP error! status: ${res.status}`)
+    }
+    
+    const data = await res.json()
+    const collaborators = data.collaborators || []
+    currentCollaborators.value = collaborators
+    
+    // Initialize selected collaborator IDs
+    selectedCollaboratorIds.value.clear()
+    collaborators.forEach(c => {
+      selectedCollaboratorIds.value.add(c.id)
+    })
+    
+    console.log('Loaded task collaborators:', collaborators)
+  } catch (err) {
+    console.error('Failed to load task collaborators:', err)
+    currentCollaborators.value = []
+    selectedCollaboratorIds.value.clear()
+  }
+}
 
-// Sync task -> form
+// Load project collaborators
+async function loadProjectCollaborators(projectId: string | number) {
+  try {
+    const res = await fetch(`http://localhost:5000/api/projects/${projectId}/collaborators`)
+    
+    if (!res.ok) {
+      if (res.status === 404) {
+        console.warn('Project collaborators endpoint not found (404). Skipping collaborator load.')
+        projectCollaborators.value = []
+        return
+      }
+      throw new Error(`HTTP error! status: ${res.status}`)
+    }
+    
+    const data = await res.json()
+    projectCollaborators.value = data.collaborators || []
+    console.log('Loaded project collaborators:', projectCollaborators.value)
+  } catch (err) {
+    console.error('Failed to load project collaborators:', err)
+    projectCollaborators.value = []
+  }
+}
+
+// Check if a collaborator is selected
+function isCollaboratorSelected(collaboratorId: string): boolean {
+  return selectedCollaboratorIds.value.has(collaboratorId)
+}
+
+// Toggle collaborator selection
+function toggleCollaborator(collaboratorId: string) {
+  if (!isOwner.value || collaboratorId === props.currentUserId) return
+  
+  if (selectedCollaboratorIds.value.has(collaboratorId)) {
+    // Remove from selection
+    selectedCollaboratorIds.value.delete(collaboratorId)
+    
+    // Check if this was an original collaborator
+    const wasOriginal = currentCollaborators.value.some(c => c.id === collaboratorId)
+    if (wasOriginal && !collaboratorsToRemove.value.includes(collaboratorId)) {
+      collaboratorsToRemove.value.push(collaboratorId)
+    }
+    
+    // Remove from add list if it was there
+    const addIndex = collaboratorsToAdd.value.indexOf(collaboratorId)
+    if (addIndex > -1) {
+      collaboratorsToAdd.value.splice(addIndex, 1)
+    }
+  } else {
+    // Add to selection
+    selectedCollaboratorIds.value.add(collaboratorId)
+    
+    // Check if this was an original collaborator
+    const wasOriginal = currentCollaborators.value.some(c => c.id === collaboratorId)
+    if (!wasOriginal && !collaboratorsToAdd.value.includes(collaboratorId)) {
+      collaboratorsToAdd.value.push(collaboratorId)
+    }
+    
+    // Remove from remove list if it was there
+    const removeIndex = collaboratorsToRemove.value.indexOf(collaboratorId)
+    if (removeIndex > -1) {
+      collaboratorsToRemove.value.splice(removeIndex, 1)
+    }
+  }
+}
+
+// Sync props → form when editing existing task
 watch(
   () => props.task,
-  (task) => {
-    if (task) {
-      form.title = task.title
-      form.description = task.description || ""
-      form.priority = task.priority || "medium"
-      form.deadline = task.deadline?.split("T")[0] || ""
-      form.status = task.status || (task.completed_datetime ? "completed" : "unassigned")
-      form.owner = task.owner
-      originalStatus.status = form.status
+  (t) => {
+    console.log("TaskEditModal received task:", t)
+    if (t) {
+      form.title = t.title
+      form.description = t.description || ""
+      form.priority = t.priority || "5"
+      form.deadline = t.deadline ? t.deadline.split("T")[0] : ""
+      
+      // Handle status
+      let taskStatus = "ongoing"
+      if (t.status) {
+        taskStatus = t.status
+      } else if (t.completed_datetime) {
+        taskStatus = "completed"
+      }
+      
+      form.status = taskStatus
+      originalStatus.value = taskStatus
+      
+      // Load collaborators if task has a project
+      if (t.id) {
+        loadTaskCollaborators(t.id)
+      }
+      
+      if (t.project_id) {
+        loadProjectCollaborators(t.project_id)
+      }
+      
+      // Reset tracking arrays
+      collaboratorsToAdd.value = []
+      collaboratorsToRemove.value = []
     } else {
-      Object.assign(form, defaultForm)
-      originalStatus.status = defaultForm.status
+      form.title = ""
+      form.description = ""
+      form.priority = "5"
+      form.deadline = ""
+      form.status = "ongoing"
+      originalStatus.value = "ongoing"
+      currentCollaborators.value = []
+      projectCollaborators.value = []
+      selectedCollaboratorIds.value.clear()
+      collaboratorsToAdd.value = []
+      collaboratorsToRemove.value = []
     }
   },
   { immediate: true }
@@ -134,55 +367,105 @@ function close() {
   emit("close")
 }
 
-// Computed for assignable owners: all users excluding self
-const assignableOwners = computed(() =>
-  props.allProfiles.filter(p => p.id !== form.owner)
-)
-
-function getRoleName(roleId?: number) {
-  const roles: Record<number, string> = { 1: "Director", 2: "Manager", 3: "Employee", 4: "Intern" }
-  return roleId ? roles[roleId] || "Unknown" : "Unknown"
-}
-
 async function save() {
-  if (!form.title.trim()) return alert("⚠️ Title is required")
-  if (!form.description.trim()) return alert("⚠️ Description is required")
-  if (!form.deadline) return alert("⚠️ Deadline is required")
+  // Validation: ensure required fields are filled
+  if (!form.title.trim()) {
+    alert("⚠️ Please enter a task title.")
+    return
+  }
 
-  if (!props.task?.id) return alert("❌ Error: Task ID missing")
-
-  const updatedTask: Task = {
-    ...props.task,
-    title: form.title,
-    description: form.description,
-    priority: form.priority,
-    deadline: form.deadline,
-    status: form.status,
-    owner: form.owner,
-    project_id: props.task.project_id,
-    completed_datetime:
-      form.status === "completed" && originalStatus.status !== "completed"
-        ? new Date().toISOString()
-        : form.status !== "completed" && originalStatus.status === "completed"
-        ? null
-        : props.task.completed_datetime || null
+  if (!props.task?.id) {
+    console.error("No task ID provided")
+    alert("❌ Error: No task ID provided")
+    return
   }
 
   try {
+    console.log("Saving task with ID:", props.task.id)
+    console.log("Form data:", form)
+
+    const updatedTask: Task = {
+      ...props.task,
+      title: form.title,
+      description: form.description,
+      priority: form.priority,
+      deadline: form.deadline,
+      status: form.status,
+    }
+
+    let statusChanged = false
+    if (form.status === "completed" && originalStatus.value !== "completed") {
+      updatedTask.completed_datetime = new Date().toISOString()
+      statusChanged = true
+    } else if (form.status !== "completed" && originalStatus.value === "completed") {
+      updatedTask.completed_datetime = undefined
+      statusChanged = true
+    } else if (form.status === "completed" && originalStatus.value === "completed") {
+      updatedTask.completed_datetime = props.task.completed_datetime
+    }
+
+    const apiPayload = {
+      title: form.title,
+      description: form.description,
+      priority: form.priority,
+      deadline: isOwner.value && form.deadline ? new Date(form.deadline).toISOString() : (props.task.deadline || null),
+      status: form.status,
+      completed_datetime: updatedTask.completed_datetime,
+      owner: props.task.owner,
+    }
+
     const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(updatedTask)
+      body: JSON.stringify(apiPayload),
     })
-    if (!res.ok) throw new Error(`Failed to update task: ${res.status}`)
-    const result = await res.json()
-    const savedTask = result.task || updatedTask
+
+    if (!res.ok) {
+      const errorText = await res.text()
+      throw new Error(`Failed to update task: ${res.status} - ${errorText}`)
+    }
+
+    const response = await res.json()
+    const savedTask = response.task || updatedTask
+
+    // Update collaborators if owner and there are changes
+    if (isOwner.value && (collaboratorsToAdd.value.length > 0 || collaboratorsToRemove.value.length > 0)) {
+      await updateCollaborators(props.task.id)
+    }
+
     emit("save", savedTask)
-    if (savedTask.status !== originalStatus.status) emit("statusChanged", savedTask)
+    if (statusChanged) emit("statusChanged", savedTask)
+
+    alert("✅ Task updated successfully")
     close()
-  } catch (err: any) {
-    console.error(err)
-    alert(`❌ Failed to save task: ${err.message}`)
+  } catch (err) {
+    console.error("Save error:", err)
+    alert(`❌ Failed to update task: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function updateCollaborators(taskId: string | number) {
+  try {
+    // Remove collaborators
+    for (const collaboratorId of collaboratorsToRemove.value) {
+      await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators/${collaboratorId}`, {
+        method: 'DELETE'
+      })
+    }
+
+    // Add collaborators
+    if (collaboratorsToAdd.value.length > 0) {
+      await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collaborators: collaboratorsToAdd.value })
+      })
+    }
+
+    console.log('✅ Collaborators updated successfully')
+  } catch (err) {
+    console.error('Failed to update collaborators:', err)
+    throw err
   }
 }
 </script>
