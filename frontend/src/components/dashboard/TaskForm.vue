@@ -1,7 +1,7 @@
 <template>
   <div class="card h-100">
     <div class="card-header">
-      <h6 class="mb-0">+ Add New Task</h6>
+      <h6 class="mb-0">Add New Task</h6>
     </div>
     <div class="card-body">
       <p class="text-muted mb-3">Create a new task for yourself</p>
@@ -31,11 +31,11 @@
       </div>
       <!-- Priority -->
       <div class="mb-3">
-        <label class="form-label">Priority</label>
+        <label class="form-label">Priority (1 = Lowest, 10 = Highest)</label>
         <select v-model="form.priority" class="form-select">
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
+          <option v-for="n in 10" :key="n" :value="String(n)">
+            {{ n }}
+          </option>
         </select>
       </div>
 
@@ -43,10 +43,13 @@
       <div class="mb-3">
         <label class="form-label">Status</label>
         <select v-model="form.status" class="form-select">
-          <option v-if="!isAssignmentDisabled" value="unassigned">Unassigned</option>
+          <option value="unassigned" :disabled="form.assignedTo !== ''">Unassigned</option>
           <option value="ongoing">Ongoing</option>
           <option value="under review">Under Review</option>
         </select>
+        <div v-if="form.assignedTo && form.status === 'unassigned'" class="text-danger small mt-1">
+          Status cannot be 'Unassigned' when a task is assigned.
+        </div>
       </div>
       
       <!-- Assign To - Conditionally disabled based on role_id -->
@@ -59,6 +62,7 @@
         <select 
           v-model="form.assignedTo" 
           class="form-select" 
+          data-test="assign-dropdown"
           :disabled="isAssignmentDisabled || (props.user.role_id === 2 && filteredCollaborators.length === 0)"
           :class="{ 'bg-light': isAssignmentDisabled }"
         >
@@ -116,7 +120,7 @@
         <small><i class="bi bi-info-circle"></i> You'll automatically be added as a collaborator.</small>
       </div>
 
-      <button class="btn btn-primary w-100" @click="submit" :disabled="!form.title.trim()">Add Task</button>
+      <button class="btn btn-primary w-100" @click="submit" :disabled="!form.title.trim()">+ Add Task</button>
     </div>
   </div>
 </template>
@@ -159,7 +163,7 @@ const filteredCollaborators = computed(() => {
 const form = reactive({
   title: "",
   description: "",
-  priority: "medium",
+  priority: "5",
   status: "ongoing", 
   dueDate: "",
   assignedTo: "",
@@ -180,7 +184,15 @@ watch(() => props.user.role_id, (newRoleId) => {
     form.assignedTo = ""
   }
 })
-
+// Automatically correct status if someone assigns a user while status is unassigned
+watch(
+  () => form.assignedTo,
+  (newAssignedTo) => {
+    if (newAssignedTo && form.status === 'unassigned') {
+      form.status = 'ongoing' // fix invalid state
+    }
+  }
+)
 // Debug props on mount
 onMounted(() => {
   console.log('TaskForm mounted with props:', {
@@ -218,10 +230,62 @@ function getRoleName(roleId: number | undefined): string {
   }
   return roleId ? roles[roleId] || 'Unknown' : 'Unknown'
 }
+const availableStatuses = computed(() => {
+  if (!selectedTask.value) return []
+  
+  const current = selectedTask.value.status
+  
+  if (current === 'unassigned') {
+    return ['unassigned', 'ongoing', 'under review']
+  } else if (['ongoing', 'under review'].includes(current)) {
+    return ['ongoing', 'under review', 'completed', 'unassigned']
+  } else if (current === 'completed') {
+    return ['completed', 'ongoing', 'under review']
+  }
+  
+  return []
+})
 
+function handleSave(task: Task) {
+  const validation = validateStatusTransition(selectedTask.value, task.status)
+  
+  if (!validation.valid) {
+    // Show error message in modal
+    errorMessage.value = validation.error
+    return
+  }
+  
+  emit("save", task)
+  showModal.value = false
+}
+
+function validateStatusTransition(task: Task, newStatus: string): { valid: boolean; error?: string } {
+  const currentStatus = task.status
+  
+  // Rule: If not unassigned, can only be ongoing or under review
+  if (currentStatus === 'unassigned') {
+    // From unassigned, can go to ongoing or under review only
+    if (!['ongoing', 'under review'].includes(newStatus)) {
+      return {
+        valid: false,
+        error: 'Tasks must be moved to Ongoing or Under Review before completion'
+      }
+    }
+  } else if (['ongoing', 'under review'].includes(currentStatus)) {
+    // From ongoing/under review, can go to completed or back to unassigned
+    if (!['completed', 'unassigned', 'ongoing', 'under review'].includes(newStatus)) {
+      return {
+        valid: false,
+        error: 'Invalid status transition'
+      }
+    }
+  }
+  
+  return { valid: true }
+}
 function validate(): boolean {
   errors.title = form.title.trim() ? "" : "Task title is required."
-  
+
   if (form.dueDate) {
     const chosen = new Date(form.dueDate)
     if (isNaN(chosen.getTime()) || chosen <= new Date()) {
@@ -233,9 +297,14 @@ function validate(): boolean {
     errors.dueDate = ""
   }
 
+  // Prevent invalid combination: assigned but unassigned status
+  if (form.assignedTo && form.status === "unassigned") {
+    errors.title = "Cannot mark as 'Unassigned' when a user is assigned."
+    return false
+  }
+
   return !errors.title && !errors.dueDate
 }
-
 const projectCollaborators = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
 
 async function loadProjectCollaborators(projectId: string) {
@@ -258,7 +327,25 @@ async function loadProjectCollaborators(projectId: string) {
 watch(() => form.projectId, (newId) => {
   loadProjectCollaborators(newId)
 })
-
+async function updateTaskStatus(taskId: number, newStatus: string) {
+  try {
+    const response = await fetch(`/api/tasks/${taskId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus })
+    })
+    
+    if (!response.ok) {
+      const error = await response.json()
+      throw new Error(error.message || 'Invalid status transition')
+    }
+    
+    return await response.json()
+  } catch (error) {
+    console.error('Status update failed:', error)
+    throw error
+  }
+}
 
 const projectsList = ref<Array<{ id: string, title: string }>>([])
 
@@ -279,7 +366,27 @@ onMounted(() => {
     loadProjectCollaborators(form.projectId)
   }
 })
-
+function onToggle(task: Task) {
+  // Determine next status based on current status
+  let nextStatus: string
+  
+  if (task.status === 'unassigned') {
+    nextStatus = 'ongoing' // Default transition from unassigned
+  } else if (task.status === 'ongoing' || task.status === 'under review') {
+    nextStatus = 'completed'
+  } else if (task.status === 'completed') {
+    nextStatus = 'ongoing' // Reopen task
+  }
+  
+  const validation = validateStatusTransition(task, nextStatus)
+  
+  if (!validation.valid) {
+    alert(validation.error) // Or use a better notification system
+    return
+  }
+  
+  emit("toggle", { ...task, status: nextStatus })
+}
 function submit() {
   if (!validate()) return
 
@@ -301,7 +408,7 @@ function submit() {
   // Reset form
   form.title = ""
   form.description = ""
-  form.priority = "medium"
+  form.priority = "5"
   form.status = "ongoing"
   form.dueDate = ""
   form.assignedTo = ""

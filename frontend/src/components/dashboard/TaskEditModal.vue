@@ -41,34 +41,93 @@
 
             <!-- Priority -->
             <div class="mb-3">
-              <label class="form-label">Priority</label>
+              <label class="form-label">Priority (1-10)</label>
               <select v-model="form.priority" class="form-select">
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
+                <option value="1">1 - Lowest</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5 - Medium</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10 - Highest</option>
               </select>
             </div>
 
-            <!-- Deadline -->
+            <!-- Deadline - Only editable by owner -->
             <div class="mb-3">
-              <label class="form-label">Deadline</label>
+              <label class="form-label">
+                Deadline
+                <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
+              </label>
               <input
                 v-model="form.deadline"
                 type="date"
                 class="form-control"
+                :disabled="!isOwner"
+                :class="{ 'bg-light': !isOwner }"
               />
+              <div v-if="!isOwner" class="text-muted small mt-1">
+                <i class="bi bi-info-circle"></i> Only the task owner can change the deadline
+              </div>
             </div>
 
             <!-- Status -->
             <div class="mb-3">
               <label class="form-label">Status</label>
               <select v-model="form.status" class="form-select">
-                <option value="pending">Pending</option>
-                <option value="in_progress">In Progress</option>
-                <option value="active">Active</option>
+                <option value="unassigned">Unassigned</option>
+                <option value="ongoing">Ongoing</option>
+                <option value="under review">Under Review</option>
                 <option value="completed">Completed</option>
               </select>
             </div>
+            
+            <!-- Collaborators - Only editable by owner -->
+            <div v-if="task?.project_id" class="mb-3">
+              <label class="form-label">
+                Collaborators
+                <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
+              </label>
+              
+              <div v-if="projectCollaborators.length > 0" class="border rounded p-3" style="max-height: 200px; overflow-y: auto;">
+                <div 
+                  v-for="collab in projectCollaborators" 
+                  :key="collab.id"
+                  class="form-check"
+                >
+                  <input
+                    class="form-check-input"
+                    type="checkbox"
+                    :id="`collab-${collab.id}`"
+                    :value="collab.id"
+                    :checked="isCollaboratorSelected(collab.id)"
+                    @change="toggleCollaborator(collab.id)"
+                    :disabled="!isOwner || collab.id === currentUserId"
+                  />
+                  <label 
+                    class="form-check-label user-select-none" 
+                    :for="`collab-${collab.id}`"
+                    style="cursor: pointer;"
+                    @click.prevent="isOwner && collab.id !== currentUserId && toggleCollaborator(collab.id)"
+                  >
+                    {{ collab.fullname }} 
+                    <span class="text-muted small">({{ getRoleName(collab.role_id) }})</span>
+                    <span v-if="collab.id === currentUserId" class="badge bg-info ms-2">You</span>
+                  </label>
+                </div>
+              </div>
+              <div v-else class="text-muted small">
+                No project collaborators available
+              </div>
+              
+              <div v-if="!isOwner" class="text-muted small mt-2">
+                <i class="bi bi-info-circle"></i> Only the task owner can add or remove collaborators
+              </div>
+            </div>
+
           </form>
         </div>
 
@@ -85,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, watch, ref } from "vue"
+import { reactive, watch, ref, computed } from "vue"
 
 interface Task {
   id: number | string
@@ -94,13 +153,21 @@ interface Task {
   priority?: string
   deadline: string
   completed_datetime?: string
-  owner: string
+  owner: string | { id: string }
   status?: string
+  project_id?: string | number
+}
+
+interface Collaborator {
+  id: string
+  fullname: string
+  role_id: number
 }
 
 const props = defineProps<{
   visible: boolean
   task: Task | null
+  currentUserId: string
 }>()
 
 const emit = defineEmits<{
@@ -112,12 +179,138 @@ const emit = defineEmits<{
 const form = reactive({
   title: "",
   description: "",
-  priority: "medium",
+  priority: "5",
   deadline: "",
-  status: "pending",
+  status: "ongoing",
 })
 
 const originalStatus = ref("")
+const currentCollaborators = ref<Collaborator[]>([])
+const projectCollaborators = ref<Collaborator[]>([])
+const selectedCollaboratorIds = ref<Set<string>>(new Set())
+const collaboratorsToAdd = ref<string[]>([])
+const collaboratorsToRemove = ref<string[]>([])
+
+const isOwner = computed(() => {
+  if (!props.task || !props.currentUserId) return false
+  
+  // if backend returns owner as object, compare by ID
+  if (typeof props.task.owner === "object") {
+    return props.task.owner.id === props.currentUserId
+  }
+
+  // otherwise it's a plain string or number - convert both to strings for comparison
+  return String(props.task.owner) === String(props.currentUserId)
+})
+
+// Helper function to get role name
+function getRoleName(roleId: number | undefined): string {
+  const roles: { [key: number]: string } = {
+    1: 'Director',
+    2: 'Manager',
+    3: 'Employee',
+    4: 'Intern'
+  }
+  return roleId ? roles[roleId] || 'Unknown' : 'Unknown'
+}
+
+// Load task collaborators
+async function loadTaskCollaborators(taskId: string | number) {
+  try {
+    const res = await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`)
+    
+    if (!res.ok) {
+      if (res.status === 404) {
+        console.warn('Task collaborators endpoint not found (404). Skipping collaborator load.')
+        currentCollaborators.value = []
+        selectedCollaboratorIds.value.clear()
+        return
+      }
+      throw new Error(`HTTP error! status: ${res.status}`)
+    }
+    
+    const data = await res.json()
+    const collaborators = data.collaborators || []
+    currentCollaborators.value = collaborators
+    
+    // Initialize selected collaborator IDs
+    selectedCollaboratorIds.value.clear()
+    collaborators.forEach(c => {
+      selectedCollaboratorIds.value.add(c.id)
+    })
+    
+    console.log('Loaded task collaborators:', collaborators)
+  } catch (err) {
+    console.error('Failed to load task collaborators:', err)
+    currentCollaborators.value = []
+    selectedCollaboratorIds.value.clear()
+  }
+}
+
+// Load project collaborators
+async function loadProjectCollaborators(projectId: string | number) {
+  try {
+    const res = await fetch(`http://localhost:5000/api/projects/${projectId}/collaborators`)
+    
+    if (!res.ok) {
+      if (res.status === 404) {
+        console.warn('Project collaborators endpoint not found (404). Skipping collaborator load.')
+        projectCollaborators.value = []
+        return
+      }
+      throw new Error(`HTTP error! status: ${res.status}`)
+    }
+    
+    const data = await res.json()
+    projectCollaborators.value = data.collaborators || []
+    console.log('Loaded project collaborators:', projectCollaborators.value)
+  } catch (err) {
+    console.error('Failed to load project collaborators:', err)
+    projectCollaborators.value = []
+  }
+}
+
+// Check if a collaborator is selected
+function isCollaboratorSelected(collaboratorId: string): boolean {
+  return selectedCollaboratorIds.value.has(collaboratorId)
+}
+
+// Toggle collaborator selection
+function toggleCollaborator(collaboratorId: string) {
+  if (!isOwner.value || collaboratorId === props.currentUserId) return
+  
+  if (selectedCollaboratorIds.value.has(collaboratorId)) {
+    // Remove from selection
+    selectedCollaboratorIds.value.delete(collaboratorId)
+    
+    // Check if this was an original collaborator
+    const wasOriginal = currentCollaborators.value.some(c => c.id === collaboratorId)
+    if (wasOriginal && !collaboratorsToRemove.value.includes(collaboratorId)) {
+      collaboratorsToRemove.value.push(collaboratorId)
+    }
+    
+    // Remove from add list if it was there
+    const addIndex = collaboratorsToAdd.value.indexOf(collaboratorId)
+    if (addIndex > -1) {
+      collaboratorsToAdd.value.splice(addIndex, 1)
+    }
+  } else {
+    // Add to selection
+    selectedCollaboratorIds.value.add(collaboratorId)
+    
+    // Check if this was an original collaborator
+    const wasOriginal = currentCollaborators.value.some(c => c.id === collaboratorId)
+    if (!wasOriginal && !collaboratorsToAdd.value.includes(collaboratorId)) {
+      collaboratorsToAdd.value.push(collaboratorId)
+    }
+    
+    // Remove from remove list if it was there
+    const removeIndex = collaboratorsToRemove.value.indexOf(collaboratorId)
+    if (removeIndex > -1) {
+      collaboratorsToRemove.value.splice(removeIndex, 1)
+    }
+  }
+}
 
 // Sync props → form when editing existing task
 watch(
@@ -127,32 +320,44 @@ watch(
     if (t) {
       form.title = t.title
       form.description = t.description || ""
-      form.priority = t.priority || "medium"
+      form.priority = t.priority || "5"
       form.deadline = t.deadline ? t.deadline.split("T")[0] : ""
       
-      // Handle status - check for different possible field names
-      let taskStatus = "pending"
+      // Handle status
+      let taskStatus = "ongoing"
       if (t.status) {
         taskStatus = t.status
       } else if (t.completed_datetime) {
         taskStatus = "completed"
-      } else {
-        // Fallback logic based on completed_datetime
-        taskStatus = "active"
       }
       
       form.status = taskStatus
       originalStatus.value = taskStatus
       
-      console.log("Set form status to:", taskStatus)
-      console.log("Original status:", taskStatus)
+      // Load collaborators if task has a project
+      if (t.id) {
+        loadTaskCollaborators(t.id)
+      }
+      
+      if (t.project_id) {
+        loadProjectCollaborators(t.project_id)
+      }
+      
+      // Reset tracking arrays
+      collaboratorsToAdd.value = []
+      collaboratorsToRemove.value = []
     } else {
       form.title = ""
       form.description = ""
-      form.priority = "medium"
+      form.priority = "5"
       form.deadline = ""
-      form.status = "pending"
-      originalStatus.value = "pending"
+      form.status = "ongoing"
+      originalStatus.value = "ongoing"
+      currentCollaborators.value = []
+      projectCollaborators.value = []
+      selectedCollaboratorIds.value.clear()
+      collaboratorsToAdd.value = []
+      collaboratorsToRemove.value = []
     }
   },
   { immediate: true }
@@ -163,15 +368,9 @@ function close() {
 }
 
 async function save() {
-  // Validation: ensure all fields are filled
-  if (
-    !form.title.trim() ||
-    !form.description.trim() ||
-    !form.priority.trim() ||
-    !form.deadline.trim() ||
-    !form.status.trim()
-  ) {
-    alert("⚠️ Please fill in all fields before saving the task.")
+  // Validation: ensure required fields are filled
+  if (!form.title.trim()) {
+    alert("⚠️ Please enter a task title.")
     return
   }
 
@@ -199,7 +398,7 @@ async function save() {
       updatedTask.completed_datetime = new Date().toISOString()
       statusChanged = true
     } else if (form.status !== "completed" && originalStatus.value === "completed") {
-      updatedTask.completed_datetime = null
+      updatedTask.completed_datetime = undefined
       statusChanged = true
     } else if (form.status === "completed" && originalStatus.value === "completed") {
       updatedTask.completed_datetime = props.task.completed_datetime
@@ -209,7 +408,7 @@ async function save() {
       title: form.title,
       description: form.description,
       priority: form.priority,
-      deadline: form.deadline ? new Date(form.deadline).toISOString() : null,
+      deadline: isOwner.value && form.deadline ? new Date(form.deadline).toISOString() : (props.task.deadline || null),
       status: form.status,
       completed_datetime: updatedTask.completed_datetime,
       owner: props.task.owner,
@@ -229,6 +428,11 @@ async function save() {
     const response = await res.json()
     const savedTask = response.task || updatedTask
 
+    // Update collaborators if owner and there are changes
+    if (isOwner.value && (collaboratorsToAdd.value.length > 0 || collaboratorsToRemove.value.length > 0)) {
+      await updateCollaborators(props.task.id)
+    }
+
     emit("save", savedTask)
     if (statusChanged) emit("statusChanged", savedTask)
 
@@ -236,7 +440,32 @@ async function save() {
     close()
   } catch (err) {
     console.error("Save error:", err)
-    alert(`❌ Failed to update task: ${err.message}`)
+    alert(`❌ Failed to update task: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function updateCollaborators(taskId: string | number) {
+  try {
+    // Remove collaborators
+    for (const collaboratorId of collaboratorsToRemove.value) {
+      await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators/${collaboratorId}`, {
+        method: 'DELETE'
+      })
+    }
+
+    // Add collaborators
+    if (collaboratorsToAdd.value.length > 0) {
+      await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collaborators: collaboratorsToAdd.value })
+      })
+    }
+
+    console.log('✅ Collaborators updated successfully')
+  } catch (err) {
+    console.error('Failed to update collaborators:', err)
+    throw err
   }
 }
 </script>

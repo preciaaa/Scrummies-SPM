@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 const TaskController = require('../controllers/TaskController');
 
 const router = express.Router();
@@ -8,6 +8,8 @@ router.get('/userTasksIncludingCollaborator', controller.getTasksIncludingCollab
 router.get('/userTask', controller.getUserTasks);
 router.get('/userTaskByProject', controller.getUserTasksByProject);
 router.post('/assign', controller.assignTask);
+router.get('/:taskId/collaborators', controller.getTaskCollaborators);
+router.delete('/:taskId/collaborators/:collaboratorId', controller.removeTaskCollaborator);
 router.get('/:id', controller.getTask);
 router.post('/', controller.createTask);
 router.patch('/:id', controller.updateTask);

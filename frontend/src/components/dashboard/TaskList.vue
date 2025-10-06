@@ -76,7 +76,7 @@
             <div class="btn-group btn-group-sm">
                 <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
             </li>
         </ul>
@@ -96,9 +96,11 @@
 
         <ul v-else class="list-group list-group-flush">
             <li v-for="t in visibleOngoingTasks" :key="t.id"
-                class="list-group-item d-flex justify-content-between align-items-start">
+            class="list-group-item d-flex justify-content-between align-items-start">
             <div>
-                <strong>{{ t.title }}</strong>
+                <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
+                  <strong>{{ t.title }}</strong>
+                </a>
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
@@ -108,9 +110,9 @@
                 <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button v-if="t.owner === userId" class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
+                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
                 <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button  v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
             </div>
             </li>
         </ul>
@@ -132,7 +134,9 @@
             <li v-for="t in visibleUnderReviewTasks" :key="t.id"
                 class="list-group-item d-flex justify-content-between align-items-start">
             <div>
-                <strong>{{ t.title }}</strong>
+                <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
+                  <strong>{{ t.title }}</strong>
+                </a>
                 <span class="badge ms-2" :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'">
                 {{ t.owner === userId ? 'Owner' : 'Collaborator' }}
                 </span>
@@ -170,7 +174,9 @@
             class="list-group-item d-flex justify-content-between align-items-start"
           >
             <div>
-              <strong>{{ t.title }}</strong>
+              <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
+                <strong>{{ t.title }}</strong>
+              </a>
               <span
                     class="badge ms-2"
                     :class="t.owner === userId ? 'bg-primary' : 'bg-secondary'"
@@ -200,6 +206,8 @@
       <TaskEditModal
         :visible="showModal"
         :task="selectedTask"
+        :all-profiles="allProfiles"
+        :current-user-id="userId"
         @close="showModal = false"
         @save="handleSave"
         @statusChanged="handleStatusChange"
@@ -216,6 +224,7 @@ const props = defineProps({
   unassignedTasks: { type: Array as () => Task[], default: () => [] },
   ongoingTasks: { type: Array as () => Task[], default: () => [] },
   underReviewTasks: { type: Array as () => Task[], default: () => [] },
+  allProfiles: { type: Array as () => UserProfile[], default: () => [] },
   completedTasks: { type: Array as () => Task[], default: () => [] },
   userId: { type: [String, Number], required: true },
   roleId: { type: [Number], required: true },
@@ -234,6 +243,12 @@ interface Task {
   completed_datetime?: string
   priority?: string
   [key: string]: any 
+}
+
+interface UserProfile {
+  id: string | number
+  fullname: string
+  role_id: number
 }
 
 const emit = defineEmits<{
@@ -257,6 +272,8 @@ const visibleUnassignedTasks = computed(() => {
     : props.unassignedTasks.slice(0, sliceLimit)
   return sortTasks(tasks)
 })
+
+const allProfiles = computed(() => props.allProfiles)
 
 const visibleOngoingTasks = computed(() => {
   const tasks = showAllOngoing.value
@@ -295,7 +312,7 @@ function sortTasks(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) => {
     const aPriority = a.priority ? parseInt(a.priority) : 10
     const bPriority = b.priority ? parseInt(b.priority) : 10
-    if (aPriority !== bPriority) return aPriority - bPriority
+    if (aPriority !== bPriority) return bPriority - aPriority
 
     const aOverdue = isOverdue(a)
     const bOverdue = isOverdue(b)
