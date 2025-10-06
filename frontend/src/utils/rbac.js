@@ -117,6 +117,7 @@ export function canAccessRoute(userRole, routeName) {
     'activity': [PERMISSIONS.VIEW_ACTIVITY_LOGS],
     'employees': [PERMISSIONS.VIEW_EMPLOYEES],
     'projects': [PERMISSIONS.VIEW_PROJECTS],
+    'calendar': [PERMISSIONS.VIEW_PROJECTS], // Calendar requires project access to see team schedules
     'role-test': [PERMISSIONS.VIEW_OWN_TASKS], // Any authenticated user can access role test
     'landing': [], // Landing page is open to all
     'login': [], // Login page is open to all

@@ -32,6 +32,12 @@ Download and copy the .env file into the root folder and backend folder
 Download and copy the frontend .env file into the frontend folder
 ```
 
+### Install Calendar packages
+```sh
+npm install @fullcalendar/vue3 @fullcalendar/core @fullcalendar/daygrid @fullcalendar/timegrid @fullcalendar/interaction
+```
+
+
 ### How to run the docker file (run all of these commands in the root directory)
 ```sh
 docker compose build
