@@ -13,7 +13,7 @@
 
         <form @submit.prevent="submit" class="modal-form">
           <div class="form-group">
-            <label for="projectName" class="form-label">Project Name</label>
+            <label for="projectName" class="form-label">Project Name *</label>
             <input
               id="projectName"
               v-model="form.name"
@@ -21,6 +21,7 @@
               placeholder="Enter project name"
               required
               class="form-input"
+              :disabled="isSubmitting"
             />
           </div>
           <div class="form-group">
@@ -30,6 +31,7 @@
               v-model="form.description"
               placeholder="Describe the project"
               class="form-textarea"
+              :disabled="isSubmitting"
             ></textarea>
           </div>
           <div class="form-group">
@@ -39,6 +41,7 @@
               v-model="form.teamMembers"
               multiple
               class="form-select form-select-multiple"
+              :disabled="isSubmitting"
             >
               <option v-for="member in departmentMembers" :key="member.id" :value="member.id">
                 {{ member.fullname }}
@@ -53,7 +56,14 @@
           >
             {{ isSubmitting ? 'Creating...' : 'Create Project' }}
           </button>
-          <button type="button" class="btn btn-secondary" @click="close">Cancel</button>
+          <button 
+            type="button" 
+            class="btn btn-secondary" 
+            @click="close"
+            :disabled="isSubmitting"
+          >
+            Cancel
+          </button>
         </form>
       </div>
     </div>
@@ -83,14 +93,14 @@ export default {
       departmentMembers: [],
       isSubmitting: false,
       alertMessage: '',
-      alertType: '', // 'success' or 'error'
+      alertType: '',
     };
   },
   watch: {
     visible(newVal) {
       if (newVal) {
         this.loadDepartmentMembers();
-        this.alertMessage = ''; // Clear alert when modal opens
+        this.alertMessage = '';
         this.alertType = '';
       }
     },
@@ -135,7 +145,6 @@ export default {
       this.alertMessage = message;
       this.alertType = type;
       
-      // Auto-hide success messages after 3 seconds
       if (type === 'success') {
         setTimeout(() => {
           this.alertMessage = '';
@@ -145,13 +154,24 @@ export default {
     },
 
     async submit() {
+      // Prevent double submission
+      if (this.isSubmitting) {
+        return;
+      }
+
       try {
         this.isSubmitting = true;
-        this.alertMessage = ''; // Clear previous alerts
+        this.alertMessage = '';
 
-        if (!this.form.name.trim()) {
+        // Validate project name
+        if (!this.form.name || !this.form.name.trim()) {
           this.showAlert('Project name is required', 'error');
-          this.isSubmitting = false;
+          return;
+        }
+
+        // Validate description
+        if (!this.form.description || !this.form.description.trim()) {
+          this.showAlert('Project description is required', 'error');
           return;
         }
 
@@ -162,11 +182,14 @@ export default {
           }
         });
 
+        if (!checkResponse.ok) {
+          throw new Error('Failed to check project name availability');
+        }
+
         const checkData = await checkResponse.json();
 
         if (checkData.exists) {
           this.showAlert('A project with this name already exists. Please choose a different name.', 'error');
-          this.isSubmitting = false;
           return;
         }
 
@@ -178,8 +201,7 @@ export default {
           },
           body: JSON.stringify({
             title: this.form.name.trim(),
-            description: this.form.description.trim(),
-            teamMembers: this.form.teamMembers
+            description: this.form.description.trim()
           })
         });
 
@@ -191,11 +213,11 @@ export default {
         const result = await response.json();
         const projectId = result.project.id;
 
-        // Add collaborators if any
+        // Add collaborators if any (FIXED ENDPOINT)
         if (this.form.teamMembers && this.form.teamMembers.length > 0) {
           for (const memberId of this.form.teamMembers) {
             try {
-              await fetch('/api/projects/collaborators', {
+              const collabResponse = await fetch('/api/projects/project_collaborators', {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json'
@@ -205,8 +227,14 @@ export default {
                   collaborator_id: memberId
                 })
               });
+              
+              if (collabResponse.ok) {
+                console.log(`✅ Successfully added collaborator ID: ${memberId}`);
+              } else {
+                console.warn(`⚠️ Failed to add collaborator ID: ${memberId}`);
+              }
             } catch (error) {
-              console.error(`Failed to add collaborator ${memberId}:`, error);
+              console.error(`❌ Error adding collaborator ${memberId}:`, error);
             }
           }
         }
@@ -214,10 +242,10 @@ export default {
         // Show success message
         this.showAlert('Project created successfully!', 'success');
         
-        // Emit success event to parent
+        // Emit the created project data to parent
         this.$emit('create', result.project);
 
-        // Wait a bit to show success message before closing
+        // Wait to show success message, then close
         setTimeout(() => {
           this.resetForm();
           this.close();
@@ -242,8 +270,10 @@ export default {
     },
 
     close() {
-      this.resetForm();
-      this.$emit('close');
+      if (!this.isSubmitting) {
+        this.resetForm();
+        this.$emit('close');
+      }
     },
   },
 };
@@ -397,6 +427,14 @@ export default {
   color: #374151;
 }
 
+.form-input:disabled,
+.form-select:disabled,
+.form-textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background-color: #e5e7eb;
+}
+
 .form-select-multiple {
   height: 150px;
   padding: 0.5rem;
@@ -466,7 +504,12 @@ export default {
   border: 1px solid #d1d5db;
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   background-color: #f9fafb;
+}
+
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>

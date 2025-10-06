@@ -66,8 +66,21 @@ router.get('/check-name', async (req, res) => {
 router.post('/', async (req, res) => {
   const { title, description } = req.body;
   
+  // Validate required fields
+  if (!title || typeof title !== 'string') {
+    return res.status(400).json({ 
+      error: 'Project title is required and must be a string' 
+    });
+  }
+
+  if (!description || typeof description !== 'string') {
+    return res.status(400).json({ 
+      error: 'Project description is required and must be a string' 
+    });
+  }
+  
   try {
-    // Double-check for duplicates on the server side
+    // Check for duplicates
     const { data: existingProjects } = await supabaseClient
       .from('project')
       .select('id')
@@ -96,7 +109,6 @@ router.post('/', async (req, res) => {
   } catch (err) {
     console.error('Error creating project:', err);
     
-    // Check if it's a unique constraint violation
     if (err.code === '23505') {
       return res.status(409).json({ 
         error: 'A project with this name already exists' 
@@ -106,6 +118,7 @@ router.post('/', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
 
 
 // GET /api/projects/:id - get single project
@@ -125,23 +138,23 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/projects - create a new project
-router.post('/', async (req, res) => {
-  const { title, description } = req.body;
-  try {
-    const { data, error } = await supabaseClient
-      .from('project')
-      .insert([{ 
-        title: title, 
-        description: description
-      }])
-      .select()
-      .single();
-    if (error) throw error;
-    res.json({ project: data });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+// router.post('/', async (req, res) => {
+//   const { title, description } = req.body;
+//   try {
+//     const { data, error } = await supabaseClient
+//       .from('project')
+//       .insert([{ 
+//         title: title, 
+//         description: description
+//       }])
+//       .select()
+//       .single();
+//     if (error) throw error;
+//     res.json({ project: data });
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+//   }
+// });
 
 // PATCH /api/projects/:id - update a project
 router.patch('/:id', async (req, res) => {
@@ -283,5 +296,24 @@ router.post('/project_collaborators', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// GET /api/profiles/:id - get single profile
+// router.get('/:id', async (req, res) => {
+//   const { id } = req.params;
+//   try {
+//     const { data, error } = await supabaseClient
+//       .from('profiles')
+//       .select('*')
+//       .eq('id', id)
+//       .single();
+    
+//     if (error) throw error;
+//     res.json({ profile: data });
+//   } catch (err) {
+//     console.error('Error fetching profile:', err);
+//     res.status(500).json({ error: err.message });
+//   }
+// });
+
 
 module.exports = router;
