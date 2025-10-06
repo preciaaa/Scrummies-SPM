@@ -1,0 +1,110 @@
+﻿const TaskService = require('../services/TaskService');
+
+class TaskController {
+  constructor({ taskService = new TaskService() } = {}) {
+    this.taskService = taskService;
+
+    this.getTasksIncludingCollaborator = this.getTasksIncludingCollaborator.bind(this);
+    this.getUserTasks = this.getUserTasks.bind(this);
+    this.getUserTasksByProject = this.getUserTasksByProject.bind(this);
+    this.getTask = this.getTask.bind(this);
+    this.createTask = this.createTask.bind(this);
+    this.updateTask = this.updateTask.bind(this);
+    this.deleteTask = this.deleteTask.bind(this);
+    this.assignTask = this.assignTask.bind(this);
+  }
+
+  async getTasksIncludingCollaborator(req, res) {
+    try {
+      const tasks = await this.taskService.getTasksIncludingCollaborator(req.query.userId);
+      res.json({ task: tasks });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async getUserTasks(req, res) {
+    try {
+      const owner = req.query.owner || req.query.userId;
+      const tasks = await this.taskService.getUserTasks(owner);
+      res.json({ task: tasks });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async getUserTasksByProject(req, res) {
+    try {
+      const tasks = await this.taskService.getUserTasksByProject({
+        owner: req.query.owner,
+        createdBy: req.query.createdBy,
+        projectId: req.query.projectId,
+      });
+      res.json({ task: tasks });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async getTask(req, res) {
+    try {
+      const task = await this.taskService.getById(req.params.id);
+      res.json({ task });
+    } catch (error) {
+      this.handleError(res, error, 404);
+    }
+  }
+
+  async createTask(req, res) {
+    try {
+      const task = await this.taskService.createTask(req.body);
+      res.status(201).json({ task });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async updateTask(req, res) {
+    try {
+      const task = await this.taskService.updateTask(req.params.id, req.body);
+      res.json({ task });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async deleteTask(req, res) {
+    try {
+      const result = await this.taskService.deleteTask(req.params.id);
+      res.json(result);
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async assignTask(req, res) {
+    try {
+      const task = await this.taskService.assignTask(req.body);
+      res.json({ task });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  handleError(res, error, defaultStatus = 500) {
+    const status = error?.statusCode || error?.status || defaultStatus;
+    const payload = { error: error?.message || 'Unexpected error occurred' };
+
+    if (error?.details) {
+      payload.details = error.details;
+    }
+
+    if (error?.task) {
+      payload.task = error.task;
+    }
+
+    res.status(status).json(payload);
+  }
+}
+
+module.exports = TaskController;

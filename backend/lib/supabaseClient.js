@@ -20,6 +20,9 @@ const supabaseClient = createClient(supabaseUrl, supabaseServiceKey, {
     auth: {
         autoRefreshToken: false,
         persistSession: false
+    },
+    db: {
+        schema: 'public'
     }
 });
 

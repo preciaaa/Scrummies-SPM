@@ -1,0 +1,116 @@
+﻿const ProjectService = require('../services/ProjectService');
+
+class ProjectController {
+  constructor({ projectService = new ProjectService() } = {}) {
+    this.projectService = projectService;
+
+    this.listProjects = this.listProjects.bind(this);
+    this.listUserProjects = this.listUserProjects.bind(this);
+    this.checkName = this.checkName.bind(this);
+    this.getProject = this.getProject.bind(this);
+    this.createProject = this.createProject.bind(this);
+    this.updateProject = this.updateProject.bind(this);
+    this.deleteProject = this.deleteProject.bind(this);
+    this.getCollaborators = this.getCollaborators.bind(this);
+    this.getCollaboratorProjects = this.getCollaboratorProjects.bind(this);
+    this.addCollaborator = this.addCollaborator.bind(this);
+  }
+
+  async listProjects(_req, res) {
+    try {
+      const projects = await this.projectService.getAll();
+      res.json({ projects });
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
+  async listUserProjects(req, res) {
+    try {
+      const projects = await this.projectService.getUserProjects(req.params.userId);
+      res.json({ projects });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async checkName(req, res) {
+    try {
+      const exists = await this.projectService.checkNameExists(req.query.title);
+      res.json({ exists });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async getProject(req, res) {
+    try {
+      const project = await this.projectService.getById(req.params.id);
+      res.json({ project });
+    } catch (error) {
+      this.handleError(res, error, 404);
+    }
+  }
+
+  async createProject(req, res) {
+    try {
+      const token = req.headers.authorization || req.headers.Authorization;
+      const project = await this.projectService.create(req.body, token);
+      res.status(201).json({ project });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async updateProject(req, res) {
+    try {
+      const project = await this.projectService.update(req.params.id, req.body);
+      res.json({ project });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async deleteProject(req, res) {
+    try {
+      const result = await this.projectService.delete(req.params.id);
+      res.json(result);
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async getCollaborators(req, res) {
+    try {
+      const collaborators = await this.projectService.getCollaborators(req.params.id);
+      res.json({ collaborators });
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
+  async getCollaboratorProjects(req, res) {
+    try {
+      const projects = await this.projectService.getCollaboratorProjects(req.params.userId);
+      res.json({ projects });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async addCollaborator(req, res) {
+    try {
+      const projectCollaborator = await this.projectService.addCollaborator(req.body);
+      res.status(201).json({ project_collaborator: projectCollaborator });
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
+  handleError(res, error, defaultStatus = 500) {
+    const status = error?.statusCode || error?.status || defaultStatus;
+    res.status(status).json({ error: error?.message || 'Unexpected error occurred' });
+  }
+}
+
+module.exports = ProjectController;
