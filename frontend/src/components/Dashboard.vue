@@ -58,10 +58,10 @@
 
     <!-- Modals -->
     <TaskDetailsModal
-      v-if="showDetailsModal && selectedTaskId"
-      :taskId="selectedTaskId"
-      :currentUser="props.user"
-      @close="closeDetails"
+        v-if="showDetailsModal && selectedTaskId"
+        :task-id="selectedTaskId"
+        :current-user="userProfile"
+        @close="closeDetails"
     />
 
     <DeleteTaskModal
@@ -114,6 +114,13 @@ const isDeleting = ref(false)
 const showDetailsModal = ref(false)
 const selectedTaskId = ref<number | null>(null)
 
+const userProfile = ref({
+  id: props.user.id || '',
+  fullname: props.user.fullname || 'Unknown',
+  role_id: props.user.role_id || 0,
+  department_id: props.user.department_id || 0
+})
+
 function viewTaskDetails(taskId: number) {
   selectedTaskId.value = taskId
   showDetailsModal.value = true
@@ -148,7 +155,7 @@ async function loadUserProfile() {
 async function fetchTasks() {
   try {
     const res = await axios.get(`http://localhost:5000/api/tasks/userTasksIncludingCollaborator?userId=${props.user.id}`)
-    const rawTasks = res.data.tasks
+    const rawTasks = res.data.task
     tasks.value = rawTasks
     console.log("Tasks loaded:", tasks.value)
   } catch (err) {
@@ -222,7 +229,7 @@ async function addTask(task: any) {
     console.log('Sending payload:', payload);
     
     const res = await axios.post("http://localhost:5000/api/tasks", payload)
-    tasks.value.push(res.data.tasks)
+    tasks.value.push(res.data.task)
   } catch (err) {
     console.error("Error creating task:", err)
   }
@@ -235,7 +242,7 @@ async function toggleComplete(task: any) {
       newStatus,
       userName: props.user.fullname,
     })
-    Object.assign(task, res.data.tasks)
+    Object.assign(task, res.data.task)
   } catch (err) {
     console.error("Error updating task status:", err)
   }

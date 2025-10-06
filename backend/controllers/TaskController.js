@@ -91,6 +91,26 @@ class TaskController {
     }
   }
 
+  async getTaskCollaborators(req, res) {
+    try {
+      // TODO: implement this later
+      res.json({ message: 'Get collaborators for task ' + req.params.taskId });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async removeTaskCollaborator(req, res) {
+    try {
+      // TODO: implement this later
+      res.json({
+        message: `Removed collaborator ${req.params.collaboratorId} from task ${req.params.taskId}`
+      });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
   handleError(res, error, defaultStatus = 500) {
     const status = error?.statusCode || error?.status || defaultStatus;
     const payload = { error: error?.message || 'Unexpected error occurred' };
