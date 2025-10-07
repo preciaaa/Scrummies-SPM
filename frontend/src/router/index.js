@@ -43,22 +43,18 @@ const router = createRouter({
     props: true
   },
     {
+      path: '/projects/:id/calendar',
+      name: 'ProjectCalendar',
+      component: () => import('../components/ProjectCalendar.vue'),
+      meta: { requiresAuth: true },
+      props: true
+    },
+    {
       path: '/role-test',
       name: 'role-test',
       component: () => import('../components/RoleTestWrapper.vue'),
       meta: { requiresAuth: true }
     },
-    {
-      path: '/calendar',
-      name: 'calendar',
-      component: () => import('../components/Calendar.vue'),
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/projects/:id',
-      name: 'project-details',
-      component: () => import('../components/project/viewProjectDetails.vue'),
-    }
   ],
 })
 

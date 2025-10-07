@@ -1,15 +1,23 @@
 <template>
   <div class="calendar-container">
     <!-- Top Navigation Bar -->
-    <div class="calendar-header">
+    <div class="calendar-header" v-if="!props.isModal">
       <div class="calendar-nav-left">
+        <!-- Back button for standalone route -->
+        <button v-if="props.projectId || route.params.id" class="back-button" @click="goBackToProject">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Back to Project</span>
+        </button>
+        
         <div class="calendar-branding">
           <svg class="calendar-icon" width="40" height="40" viewBox="0 0 24 24">
             <rect x="3" y="4" width="18" height="16" rx="2" fill="#4285f4"/>
             <rect x="3" y="4" width="18" height="4" rx="2" fill="#1a73e8"/>
             <path d="M7 2v4M17 2v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          <h1 class="calendar-title">Calendar</h1>
+          <h1 class="calendar-title">Project Calendar</h1>
         </div>
         <button class="btn today-btn" @click="goToToday">Today</button>
         <div class="nav-arrows">
@@ -302,13 +310,37 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, defineProps, defineEmits, defineExpose } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import { useCalendarService } from '../services/calendarService.js'
 import { authService } from '../services/supabase.js'
+
+// Get route and router for accessing URL params and navigation
+const route = useRoute()
+const router = useRouter()
+
+// Component props
+const props = defineProps({
+  projectId: {
+    type: [String, Number],
+    default: null
+  },
+  isModal: {
+    type: Boolean,
+    default: false
+  },
+  isFullscreen: {
+    type: Boolean,
+    default: false
+  }
+})
+
+// Component emits
+const emit = defineEmits(['dateChanged'])
 
 // Calendar reference
 const fullCalendar = ref(null)
@@ -322,12 +354,12 @@ const currentDateTitle = ref('')
 const statusFilters = ref({
   ongoing: true,
   underReview: true,
-  completed: true
+  completed: false
 })
 
 const ownershipFilters = ref({
   owned: true,
-  collaborated: true
+  collaborated: false
 })
 
 // Team members with color coding
@@ -539,6 +571,16 @@ function createNewTask() {
   alert('Create new task functionality - this would open a task creation modal')
 }
 
+// Navigation function
+function goBackToProject() {
+  const projectId = props.projectId || route.params.id
+  if (projectId) {
+    router.push(`/projects/${projectId}`)
+  } else {
+    router.push('/projects')
+  }
+}
+
 // Select all members function
 function selectAllMembers() {
   const shouldSelect = !allMembersSelected.value
@@ -739,6 +781,8 @@ function handleEventMount(info) {
 function handleDatesSet(dateInfo) {
   // Update the current date title when the view changes
   currentDateTitle.value = dateInfo.view.title
+  // Emit the date change event for parent components (like modal)
+  emit('dateChanged', dateInfo.view.title)
 }
 
 // Filter methods
@@ -895,20 +939,27 @@ async function loadCalendarData() {
     accessErrorMessage.value = ''
     console.log('Loading calendar data...')
     
-    // First, get user's available projects
-    const userProjects = await calendarService.getUserProjects()
-    console.log('User has access to projects:', userProjects)
+    let projectId = props.projectId || route.params.id
     
-    if (!userProjects || userProjects.length === 0) {
-      accessDenied.value = true
-      accessErrorMessage.value = 'You are not assigned to any projects. Please contact your administrator to be added to a project.'
-      return
+    // If no projectId provided via props or route, get user's available projects
+    if (!projectId) {
+      const userProjects = await calendarService.getUserProjects()
+      console.log('User has access to projects:', userProjects)
+      
+      if (!userProjects || userProjects.length === 0) {
+        accessDenied.value = true
+        accessErrorMessage.value = 'You are not assigned to any projects. Please contact your administrator to be added to a project.'
+        return
+      }
+      
+      // Use the first available project for the user
+      projectId = userProjects[0].id
+      console.log(`Using user's first project: ${projectId}`)
+    } else {
+      console.log(`Using provided project ID: ${projectId}`)
     }
     
-    // Use the first available project for the user
-    let projectId = userProjects[0].id
     currentProjectId.value = projectId
-    console.log(`Using user's first project: ${projectId}`)
     
     // Load team members for current project
     console.log(`Fetching team members for project ${projectId}...`)
@@ -1171,7 +1222,16 @@ onMounted(async () => {
   const calendarApi = fullCalendar.value?.getApi()
   if (calendarApi) {
     currentDateTitle.value = calendarApi.view.title
+    // Emit initial date for modal
+    emit('dateChanged', calendarApi.view.title)
   }
+})
+
+// Expose methods for parent components
+defineExpose({
+  goToToday,
+  goToPrevious,
+  goToNext
 })
 </script>
 
@@ -1201,6 +1261,27 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 24px;
+}
+
+.back-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 1px solid #dadce0;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-size: 14px;
+  color: #3c4043;
+  font-weight: 500;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+
+.back-button:hover {
+  background-color: #f8f9fa;
+  border-color: #4285f4;
+  color: #4285f4;
 }
 
 
@@ -2542,6 +2623,8 @@ background-color: #d93025;
   flex-shrink: 0;
 }
 </style>
+
+
 
 
 
