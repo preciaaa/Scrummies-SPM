@@ -48,7 +48,7 @@ class TaskController {
 
   async getTask(req, res) {
     try {
-      const task = await this.taskService.getById(req.params.id);
+      const task = await this.taskService.getByIdEnriched(req.params.id);
       res.json({ task });
     } catch (error) {
       this.handleError(res, error, 404);
