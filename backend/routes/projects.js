@@ -310,23 +310,7 @@ router.post('/project_collaborators', async (req, res) => {
   }
 });
 
-// GET /api/profiles/:id - get single profile
-// router.get('/:id', async (req, res) => {
-//   const { id } = req.params;
-//   try {
-//     const { data, error } = await supabaseClient
-//       .from('profiles')
-//       .select('*')
-//       .eq('id', id)
-//       .single();
-    
-//     if (error) throw error;
-//     res.json({ profile: data });
-//   } catch (err) {
-//     console.error('Error fetching profile:', err);
-//     res.status(500).json({ error: err.message });
-//   }
-// });
+
 
 
 module.exports = router;

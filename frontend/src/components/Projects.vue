@@ -11,7 +11,6 @@
       </button>
     </div>
 
-    <!-- ⚠️ REMOVED DUPLICATE GRID - You had this twice! -->
     <div class="projects-grid">
       <div 
         v-for="project in projects" 
@@ -28,6 +27,9 @@
             </span>
           </div>
           <div class="actions">
+            <button class="btn-action" @click="openCollaboratorsModal(project.id)">
+              <span class="icon">👥</span> View Collaborators
+            </button>
             <button class="btn-action" @click="viewDetails(project.id)">
               <span class="icon">💬</span> View Details
             </button>
@@ -42,17 +44,29 @@
       @close="modalOpen = false"
       @create="handleCreate"
     />
+
+    <CollaboratorListModal
+      :visible="collaboratorModalOpen"
+      :projectId="selectedProjectId"
+      @close="collaboratorModalOpen = false"
+    />
   </div>
 </template>
 
 <script>
 import CreateProjectModal from './project/createProjectModal.vue'
+import CollaboratorListModal from './project/collaboratorListModal.vue'
 
 export default {
-  components: { CreateProjectModal },
+  components: { 
+    CreateProjectModal,
+    CollaboratorListModal 
+  },
   data() {
     return {
       modalOpen: false,
+      collaboratorModalOpen: false,
+      selectedProjectId: null,
       currentUser: null,
       projects: []
     }
@@ -115,28 +129,13 @@ export default {
 
     async handleCreate(project) {
       console.log('Project created:', project);
-      
-      // Simply refresh the projects list
       await this.fetchProjects();
       this.modalOpen = false;
     },
 
-    formatDate(dateString) {
-      if (!dateString) return 'N/A';
-      const date = new Date(dateString);
-      return date.toLocaleDateString('en-US', { 
-        month: '2-digit', 
-        day: '2-digit', 
-        year: 'numeric' 
-      });
-    },
-
-    getStatusClass(status) {
-      return status ? status.toLowerCase() : 'active';
-    },
-
-    getPriorityClass(priority) {
-      return priority ? priority.toLowerCase() : 'high';
+    async openCollaboratorsModal(projectId) {
+      this.selectedProjectId = projectId;
+      this.collaboratorModalOpen = true;
     },
 
     viewDetails(projectId) {
