@@ -91,6 +91,58 @@ class TaskService {
     return data;
   }
 
+  // Get collaborators for a given task
+async getCollaboratorsByTaskId(taskId) {
+  const { data, error } = await this.supabase
+    .from('task_collaborator')
+    .select('collaborator_id')
+    .eq('task_id', taskId);
+
+  if (error) throw this.createError(error.message, error.status || 500);
+
+  const collaboratorIds = (data || []).map(d => d.collaborator_id);
+  if (collaboratorIds.length === 0) return [];
+  
+  const { data: profiles, error: profErr } = await this.supabase
+    .from('profiles')
+    .select('*')
+    .in('id', collaboratorIds);
+
+  if (profErr) throw this.createError(profErr.message, profErr.status || 500);
+
+  return profiles; 
+}
+
+// Get project details
+async getProjectDetails(projectId) {
+  if (!projectId) return null;
+  const { data, error } = await this.supabase
+    .from('project')
+    .select('*')
+    .eq('id', projectId)
+    .single();
+  if (error) throw this.createError(error.message, error.status || 500);
+  return data;
+}
+
+async getByIdEnriched(id) {
+  // Get the base task first
+  const { data: task, error } = await this.supabase
+    .from('task')
+    .select('*')
+    .eq('id', id)
+    .single();
+  if (error) throw this.createError(error.message, error.status || 404);
+
+  const [collaborators, project] = await Promise.all([
+    this.getCollaboratorsByTaskId(task.id),
+    this.getProjectDetails(task.project_id)
+  ]);
+
+  // Attach extra fields
+  return { ...task, collaborators, project };
+}
+
   async getById(id) {
     const { data, error } = await this.supabase
       .from('task')
