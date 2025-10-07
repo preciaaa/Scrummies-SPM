@@ -108,6 +108,34 @@
           No collaborators available for this project
         </div>
       </div>
+      <!-- Recurring Task -->
+      <div class="mb-3">
+        <div class="form-check">
+          <input 
+            class="form-check-input"
+            type="checkbox"
+            id="isRecurringTask"
+            v-model="form.isRecurringTask"
+          />
+          <label class="form-check-label" for="isRecurringTask">
+            Recurring Task
+          </label>
+        </div>
+
+        <!-- Show number input when checked -->
+        <div v-if="form.isRecurringTask" class="mt-2">
+          <label class="form-label">Recurrence Interval (days)</label>
+          <input
+            v-model.number="form.setInterval"
+            type="number"
+            class="form-control"
+            step="0.001"
+            min="0.001"
+            placeholder="Enter number of days (e.g. 0.1 = every 2.4 hours)"
+          />
+      
+        </div>
+      </div>
 
       <!-- Deadline -->
       <div class="mb-3">
@@ -168,7 +196,9 @@ const form = reactive({
   dueDate: "",
   assignedTo: "",
   projectId: props.projectId?.toString() || "",
-  invitedCollaborators: [] as string[]
+  invitedCollaborators: [] as string[],
+  isRecurringTask: false,
+  setInterval: 7   
 })
 
 // Update projectId when props change
@@ -402,7 +432,9 @@ function submit() {
     role_id: props.user.role_id,
     owner: form.assignedTo,
     project_id: form.projectId || null,
-    collaborators: form.invitedCollaborators   // <-- send to backend
+    collaborators: form.invitedCollaborators,
+    isRecurringTask: form.isRecurringTask,
+    setInterval: form.isRecurringTask ? form.setInterval : null 
   })
 
   // Reset form
@@ -415,6 +447,8 @@ function submit() {
   form.projectId = props.projectId?.toString() || ""
   form.invitedCollaborators = []
   projectCollaborators.value = []
+  form.isRecurringTask = false
+  form.setInterval = 7
 }
 </script>
 

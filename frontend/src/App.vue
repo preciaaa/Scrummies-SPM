@@ -38,6 +38,7 @@ async function handleLogout() {
                     <router-link to="/activity"> Activity </router-link>
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
+                    <router-link to="/calendar"> 📅 Calendar </router-link>
                     <router-link to="/role-test" class="test-link">🧪 Role Test</router-link>
                     <span v-if="userProfile" class="user-greeting">Welcome, {{ userProfile.fullname }}!</span>
                     <a href="#" @click.prevent="handleLogout">Logout</a>
@@ -137,7 +138,7 @@ a {
 
 .app-main > * {
     justify-content: flex-center;
-    width: 90%;
+    width: 100%;
 }
 
 /* Loading State */
