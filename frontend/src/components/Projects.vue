@@ -11,34 +11,9 @@
       </button>
     </div>
 
-    <div class="projects-grid">
-      <div 
-        v-for="project in projects" 
-        :key="project.id" 
-        class="project-card"
-      >
-
-        <h2 class="project-title">{{ project.title }}</h2>
-
-        <p class="project-description">{{ project.description }}</p>
 
 
-
-        <div class="card-footer">
-          <div class="team-members">
-            <span v-if="project.team_member_name" class="member-tag">
-              {{ project.team_member_name }}
-            </span>
-          </div>
-          <div class="actions">
-            <button class="btn-action" @click="viewDetails(project.id)">
-              <span class="icon">💬</span> View Details
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
+    <ProjectView />
     <CreateProjectModal
       :visible="modalOpen"
       :currentUser="currentUser"
@@ -61,15 +36,20 @@ export default {
     }
   },
   mounted() {
+    // Load current user when component mounts
     this.loadCurrentUser();
     this.fetchProjects();
   },
   methods: {
     async loadCurrentUser() {
       try {
+        console.log('🔍 Loading current user...');
+        
+        // Option 1: Get from sessionStorage (if you store user there after login)
         const userStr = sessionStorage.getItem('profile');
         if (userStr) {
           this.currentUser = JSON.parse(userStr);
+          console.log('✅ User loaded from sessionStorage:', this.currentUser);
           return;
         }
 
@@ -89,7 +69,12 @@ export default {
         if (response.ok) {
           const data = await response.json();
           this.currentUser = data.profile;
+          console.log('✅ User loaded from API:', this.currentUser);
+          
+          // Save to sessionStorage for future use
           sessionStorage.setItem('user', JSON.stringify(this.currentUser));
+        } else {
+          console.warn('⚠️ Failed to load user from API');
         }
       } catch (error) {
         console.error('❌ Error loading current user:', error);

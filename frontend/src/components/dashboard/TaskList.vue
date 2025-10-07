@@ -226,7 +226,7 @@ const props = defineProps({
   underReviewTasks: { type: Array as () => Task[], default: () => [] },
   allProfiles: { type: Array as () => UserProfile[], default: () => [] },
   completedTasks: { type: Array as () => Task[], default: () => [] },
-  userId: { type: [String, Number], required: true },
+  userId: { type: [String], required: true },
   roleId: { type: [Number], required: true },
 })
 
