@@ -92,23 +92,94 @@
                   </div>
                 </div>
 
+                <!-- Assign To -->
                 <div class="mb-2">
                   <label class="form-label small">Assign To</label>
-                  <select v-model="subtaskForm.assignedTo" class="form-select form-select-sm">
-                    <option value="">Unassigned</option>
-                    <option v-for="collab in task.collaborators" :key="collab.id" :value="collab.id">
+                  <select
+                    v-model="subtaskForm.assignedTo"
+                    class="form-select form-select-sm"
+                  >
+                    <option :value="props.currentUser.id">Myself</option>
+
+                    <!-- Director can assign to Managers & Employees -->
+                    <option
+                      v-if="props.currentUser.role_id === 1"
+                      v-for="collab in task.collaborators.filter(c => c.role_id === 2 || c.role_id === 3)"
+                      :key="collab.id"
+                      :value="collab.id"
+                    >
                       {{ collab.fullname }}
+                    </option>
+
+                    <!-- Manager can assign to Employees -->
+                    <option
+                      v-if="props.currentUser.role_id === 2"
+                      v-for="collab in task.collaborators.filter(c => c.role_id === 3)"
+                      :key="collab.id"
+                      :value="collab.id"
+                    >
+                      {{ collab.fullname }} ({{ (collab.role_id) }})
+                    </option>
+
+                    <!-- Employee can only assign to themselves -->
+                    <option v-if="props.currentUser.role_id === 3" disabled>
+                      You can only assign to yourself
                     </option>
                   </select>
                 </div>
 
+
+                <!-- ✅ Invite Collaborators -->
+                <div class="mb-3">
+                  <label class="form-label small">Invite Collaborators</label>
+                  <div v-if="task.collaborators && task.collaborators.length">
+                    <div
+                      v-for="c in task.collaborators.filter(c => c.id !== subtaskForm.assignedTo)"
+                      :key="c.id"
+                      class="form-check"
+                    >
+                      <input
+                        class="form-check-input"
+                        type="checkbox"
+                        :id="'subtask-collab-' + c.id"
+                        :value="c.id"
+                        v-model="subtaskForm.invitedCollaborators"
+                      />
+                      <label class="form-check-label small" :for="'subtask-collab-' + c.id">
+                        {{ c.fullname }}
+                        <span v-if="task.assignTo && task.assignTo.id === c.id">(Owner)</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div v-else class="text-muted small">No collaborators available to invite.</div>
+                </div>
+
+                <!-- Status -->
                 <div class="mb-2">
                   <label class="form-label small">Status</label>
-                  <select v-model="subtaskForm.status" class="form-select form-select-sm">
-                    <option value="unassigned">Unassigned</option>
+
+                  <!-- Employee: no select mounted at all -->
+                  <input
+                    v-if="props.currentUser.role_id === 3"
+                    type="text"
+                    class="form-control form-control-sm"
+                    :value="subtaskForm.status"
+                    disabled
+                  />
+
+                  <!-- Manager/Director: select with both options -->
+                  <select
+                    v-else
+                    v-model="subtaskForm.status"
+                    class="form-select form-select-sm"
+                  >
                     <option value="ongoing">Ongoing</option>
-                    <option value="under review">Under Review</option>
-                    <option value="completed">Completed</option>
+                    <option
+                      v-if="!subtaskForm.assignedTo || subtaskForm.assignedTo === props.currentUser.id"
+                      value="unassigned"
+                    >
+                      Unassigned
+                    </option>
                   </select>
                 </div>
 
@@ -201,12 +272,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, watch, toRef } from 'vue'
 import axios from 'axios'
 
 const props = defineProps<{ 
   taskId: number | null,
-  currentUser: { id: string, fullname: string }
+  currentUser: { id: string, fullname: string , role_id: number }
 }>()
 const emit = defineEmits(['close', 'collaboratorRemoved'])
 
@@ -220,11 +291,28 @@ const subtaskForm = reactive({
   title: "",
   description: "",
   priority: "5",
-  status: "unassigned",
+  status: "ongoing",
   dueDate: "",
-  assignedTo: ""
+  assignedTo: "",
+  invitedCollaborators: [] as string[]
 })
-
+watch(
+  () => props.currentUser.role_id,
+  (newRole) => {
+    // Always default to ongoing; role only affects which options are visible
+    subtaskForm.status = "ongoing"
+  },
+  { immediate: true }
+)
+watch(
+  () => subtaskForm.assignedTo,
+  (newAssignedTo) => {
+    // If not assigned to current user, force status = 'ongoing'
+    if (newAssignedTo && newAssignedTo !== props.currentUser.id) {
+      subtaskForm.status = 'ongoing';
+    }
+  }
+);
 const subtaskErrors = reactive({
   title: "",
   dueDate: ""
@@ -268,7 +356,7 @@ function validateSubtask(): boolean {
     } else if (chosen <= new Date()) {
       subtaskErrors.dueDate = "Deadline must be a future date."
     } else if (parentDeadline && chosen > parentDeadline) {
-      subtaskErrors.dueDate = `Deadline must be on or before parent task deadline (${formatDate(task.value.deadline)})`
+      subtaskErrors.dueDate = `Deadline must be before parent task deadline (${formatDate(task.value.deadline)})`
     } else {
       subtaskErrors.dueDate = ""
     }
@@ -282,47 +370,50 @@ function validateSubtask(): boolean {
 async function addSubtask() {
   if (!validateSubtask()) return
 
-  try {
-    const subtaskData = {
-      title: subtaskForm.title.trim(),
-      description: subtaskForm.description.trim() || null,
-      priority: parseInt(subtaskForm.priority),
-      status: subtaskForm.status,
-      deadline: subtaskForm.dueDate || null,
-      parent_task_id: props.taskId,
-      project_id: task.value.project_id || null,
-      createdBy: props.currentUser.id,
-      owner: subtaskForm.assignedTo || null,
-      collaborators: [] // Empty array for subtasks
-    }
+  // Employees: enforce self + ongoing
+  if (props.currentUser.role_id === 3) {
+    subtaskForm.assignedTo = props.currentUser.id
+    subtaskForm.status = 'ongoing'
+  }
 
-    console.log('Creating subtask with data:', subtaskData)
-    
-    const res = await axios.post('http://localhost:5000/api/tasks', subtaskData)
-    console.log('Subtask created successfully:', res.data)
-    
-    // Reload subtasks
-    await loadSubtasks()
-    
-    // Reset form
-    subtaskForm.title = ""
-    subtaskForm.description = ""
-    subtaskForm.priority = "5"
-    subtaskForm.status = "unassigned"
-    subtaskForm.dueDate = ""
-    subtaskForm.assignedTo = ""
-    showSubtaskForm.value = false
+  // If there is an assignee, status cannot be unassigned
+  if (subtaskForm.assignedTo && subtaskForm.status === 'unassigned') {
+    subtaskForm.status = 'ongoing'
+  }
+
+  const subtaskData = {
+    title: subtaskForm.title.trim(),
+    description: subtaskForm.description.trim() || null,
+    priority: parseInt(subtaskForm.priority),
+    status: subtaskForm.status,
+    deadline: subtaskForm.dueDate || null,
+    parent_task_id: props.taskId,
+    project_id: task.value.project_id || null,
+    createdBy: props.currentUser.id,
+    owner: subtaskForm.assignedTo || props.currentUser.id,
+    collaborators: subtaskForm.invitedCollaborators
+  };
+
+  try {
+    const res = await axios.post("http://localhost:5000/api/tasks", subtaskData);
+    console.log("Subtask created successfully:", res.data);
+    await loadSubtasks();
+
+    Object.assign(subtaskForm, {
+      title: "",
+      description: "",
+      priority: "5",
+      status: "unassigned",
+      dueDate: "",
+      assignedTo: "",
+      invitedCollaborators: []
+    });
+    showSubtaskForm.value = false;
   } catch (err) {
-    console.error('Error creating subtask:', err)
-    if (err.response) {
-      console.error('Response error:', err.response.data)
-      alert(`Failed to create subtask: ${err.response.data.message || err.response.data.error}`)
-    } else {
-      alert('Failed to create subtask. Check console for details.')
-    }
+    console.error("Error creating subtask:", err);
+    alert("Failed to create subtask.");
   }
 }
-
 async function deleteSubtask(subtaskId: number) {
   if (!confirm('Are you sure you want to delete this subtask?')) return
 
@@ -371,6 +462,7 @@ function formatDate(d: string | null | undefined) {
   const date = new Date(d)
   return isNaN(date.getTime()) ? '—' : date.toLocaleDateString()
 }
+
 </script>
 
 <style scoped>

@@ -143,10 +143,17 @@ onMounted(async () => {
 async function loadUserProfile() {
   try {
     const res = await axios.get(`http://localhost:5000/api/profiles/${props.user.id}`)
-    // Update the user object with profile data
-    Object.assign(props.user, res.data.profile)
-    console.log(props.user)
-    console.log('Updated user with profile:', props.user.role_id)
+    console.log('Profile API response:', res.data.profile) // Debug log
+    
+    // Update userProfile with the fetched data
+    userProfile.value = {
+      id: res.data.profile.id || props.user.id,
+      fullname: res.data.profile.fullname || props.user.fullname,
+      role_id: res.data.profile.role_id || props.user.role_id,
+      department_id: res.data.profile.department_id || props.user.department_id
+    }
+    
+    console.log('Final userProfile:', userProfile.value)
   } catch (err) {
     console.error('Error loading profile:', err)
   }
