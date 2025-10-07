@@ -137,13 +137,33 @@ class TaskService {
     project_id,
     owner,
     collaborators,
+    isRecurringTask,
+    setInterval
   }) {
     if (!title || !title.trim()) {
       throw this.createError('Task title is required', 400);
     }
 
+    // --- 🔹 Validate project access (only if project_id is given)
     await this.validateProjectAccess(project_id, createdBy);
 
+    // --- 🔹 Handle recurrence logic
+    let recurrenceFlag = false;
+    let recurrenceInterval = null;
+
+    if (isRecurringTask && parseFloat(setInterval) > 0) {
+      recurrenceFlag = true;
+      const intervalNum = parseFloat(setInterval);
+      if (isNaN(intervalNum) || intervalNum <= 0) {
+        throw this.createError('Invalid recurrence interval. Must be greater than 0 days.', 400);
+      }
+      recurrenceInterval = intervalNum;
+    } else {
+      recurrenceFlag = false;
+      recurrenceInterval = null;
+    }
+
+    // --- 🔹 Validate deadline
     let deadlineValue = null;
     if (deadline) {
       const parsedDeadline = new Date(deadline);
@@ -153,23 +173,28 @@ class TaskService {
       deadlineValue = parsedDeadline.toISOString();
     }
 
+    // --- 🔹 Finalize task fields
     const finalOwner = owner || createdBy;
     const now = new Date().toISOString();
 
+    // --- 🔹 Insert task into Supabase
     const { data, error } = await this.supabase
       .from('task')
       .insert([
         {
           title: title.trim(),
           description: description || null,
-          priority: priority || 'medium',
+          priority: priority || '5',
+          status: status || 'ongoing',
           deadline: deadlineValue,
           project_id,
           createdBy,
           owner: finalOwner,
-          status: status || 'ongoing',
+          isRecurringTask: recurrenceFlag,
+          setInterval: recurrenceInterval,
           created_at: now,
           last_updated: now,
+          last_recurred_at: now // initialize recurrence tracker
         },
       ])
       .select()
@@ -179,14 +204,13 @@ class TaskService {
       throw this.createError(error.message, error.status || 400);
     }
 
+    // --- 🔹 Handle collaborators (ensure all unique)
     const allCollaboratorIds = new Set();
     allCollaboratorIds.add(String(createdBy));
 
     if (Array.isArray(collaborators)) {
       collaborators.forEach((id) => {
-        if (id) {
-          allCollaboratorIds.add(String(id));
-        }
+        if (id) allCollaboratorIds.add(String(id));
       });
     }
 
@@ -213,7 +237,6 @@ class TaskService {
 
     return data;
   }
-
   async updateTask(id, updates) {
     const payload = { ...updates, last_updated: new Date().toISOString() };
 

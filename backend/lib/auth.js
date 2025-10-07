@@ -2,9 +2,8 @@
 // const supabase = require('./supabaseClient');
 import { supabaseClient as supabase } from './supabaseClient.js'
 
-
 // Sign up a new employee
-const signUpEmployee = async({ fullname, email, password, role_id, department_id }) => {
+const signUpEmployee = async ({ fullname, email, password, role_id, department_id }) => {
   // Step 1: sign up user in Supabase auth
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -35,7 +34,7 @@ const signUpEmployee = async({ fullname, email, password, role_id, department_id
 }
 
 // Sign in
-const signInEmployee = async({ email, password }) => {
+const signInEmployee = async ({ email, password }) => {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) throw error
 
@@ -50,12 +49,12 @@ const signInEmployee = async({ email, password }) => {
 }
 
 // Sign out
-const signOutEmployee = async() => {
+const signOutEmployee = async () => {
   await supabase.auth.signOut()
 }
 
 // Get current user session
-const getUser = async() => {
+const getUser = async () => {
   const { data } = await supabase.auth.getUser()
   return data.user
 }
