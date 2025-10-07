@@ -11,7 +11,61 @@
       </button>
     </div>
 
+    <div class="projects-grid">
+      <div 
+        v-for="project in projects" 
+        :key="project.id" 
+        class="project-card"
+      >
 
+        <h2 class="project-title">{{ project.title }}</h2>
+
+        <p class="project-description">{{ project.description }}</p>
+
+
+
+        <div class="card-footer">
+          <div class="team-members">
+            <span v-if="project.team_member_name" class="member-tag">
+              {{ project.team_member_name }}
+            </span>
+          </div>
+          <div class="actions">
+            <button class="btn-action" @click="viewDetails(project.id)">
+              <span class="icon">💬</span> View Details
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="projects-grid">
+      <div 
+        v-for="project in projects" 
+        :key="project.id" 
+        class="project-card"
+      >
+
+        <h2 class="project-title">{{ project.title }}</h2>
+
+        <p class="project-description">{{ project.description }}</p>
+
+
+
+        <div class="card-footer">
+          <div class="team-members">
+            <span v-if="project.team_member_name" class="member-tag">
+              {{ project.team_member_name }}
+            </span>
+          </div>
+          <div class="actions">
+            <button class="btn-action" @click="viewDetails(project.id)">
+              <span class="icon">💬</span> View Details
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <ProjectView />
     <CreateProjectModal
