@@ -45,7 +45,6 @@
         <select v-model="form.status" class="form-select">
           <option value="unassigned" :disabled="form.assignedTo !== ''">Unassigned</option>
           <option value="ongoing">Ongoing</option>
-          <option value="under review">Under Review</option>
         </select>
         <div v-if="form.assignedTo && form.status === 'unassigned'" class="text-danger small mt-1">
           Status cannot be 'Unassigned' when a task is assigned.

@@ -1,6 +1,6 @@
 <template>
   <div class="modal d-block" style="background: rgba(0,0,0,0.5);">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title">Task Details</h5>
@@ -45,6 +45,121 @@
               'bg-secondary': task.status === 'unassigned'
             }">{{ task.status }}</span>
           </p>
+          
+          <hr>
+          
+          <!-- Subtasks Section -->
+          <h6>Subtasks</h6>
+          <div class="mb-3">
+            <button 
+              class="btn btn-sm btn-outline-primary mb-2" 
+              @click="showSubtaskForm = !showSubtaskForm"
+            >
+              <span v-if="!showSubtaskForm">+ Add Subtask</span>
+              <span v-else>Cancel</span>
+            </button>
+            
+            <!-- Subtask Form -->
+            <div v-if="showSubtaskForm" class="card mb-3">
+              <div class="card-body">
+                <div class="mb-2">
+                  <label class="form-label small">Subtask Title<span class="text-danger">*</span></label>
+                  <input v-model="subtaskForm.title" type="text" class="form-control form-control-sm" placeholder="Enter subtask title" />
+                  <div v-if="subtaskErrors.title" class="text-danger small">{{ subtaskErrors.title }}</div>
+                </div>
+
+                <div class="mb-2">
+                  <label class="form-label small">Description</label>
+                  <textarea v-model="subtaskForm.description" class="form-control form-control-sm" rows="2" placeholder="Enter description..."></textarea>
+                </div>
+
+                <div class="row">
+                  <div class="col-md-6 mb-2">
+                    <label class="form-label small">Priority</label>
+                    <select v-model="subtaskForm.priority" class="form-select form-select-sm">
+                      <option v-for="n in 10" :key="n" :value="String(n)">{{ n }}</option>
+                    </select>
+                  </div>
+
+                  <div class="col-md-6 mb-2">
+                    <label class="form-label small">Due Date</label>
+                    <input v-model="subtaskForm.dueDate" type="date" class="form-control form-control-sm" 
+                      :max="task.deadline || ''" />
+                    <div v-if="task.deadline" class="text-muted small mt-1">
+                      <i class="bi bi-info-circle"></i> Parent deadline: {{ formatDate(task.deadline) }}
+                    </div>
+                    <div v-if="subtaskErrors.dueDate" class="text-danger small">{{ subtaskErrors.dueDate }}</div>
+                  </div>
+                </div>
+
+                <div class="mb-2">
+                  <label class="form-label small">Assign To</label>
+                  <select v-model="subtaskForm.assignedTo" class="form-select form-select-sm">
+                    <option value="">Unassigned</option>
+                    <option v-for="collab in task.collaborators" :key="collab.id" :value="collab.id">
+                      {{ collab.fullname }}
+                    </option>
+                  </select>
+                </div>
+
+                <div class="mb-2">
+                  <label class="form-label small">Status</label>
+                  <select v-model="subtaskForm.status" class="form-select form-select-sm">
+                    <option value="unassigned">Unassigned</option>
+                    <option value="ongoing">Ongoing</option>
+                    <option value="under review">Under Review</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </div>
+
+                <button 
+                  class="btn btn-sm btn-primary w-100" 
+                  @click="addSubtask"
+                  :disabled="!subtaskForm.title.trim()"
+                >
+                  Create Subtask
+                </button>
+              </div>
+            </div>
+
+            <!-- Subtasks List -->
+            <div v-if="subtasks.length > 0" class="list-group">
+              <div 
+                v-for="subtask in subtasks" 
+                :key="subtask.id" 
+                class="list-group-item"
+              >
+                <div class="d-flex justify-content-between align-items-start">
+                  <div class="flex-grow-1">
+                    <h6 class="mb-1">{{ subtask.title }}</h6>
+                    <p class="mb-1 small text-muted">{{ subtask.description || "No description" }}</p>
+                    <div class="small">
+                      <span class="badge" :class="{
+                        'bg-success': subtask.status === 'completed',
+                        'bg-info': subtask.status === 'under review',
+                        'bg-warning text-dark': subtask.status === 'ongoing',
+                        'bg-secondary': subtask.status === 'unassigned'
+                      }">{{ subtask.status }}</span>
+                      <span class="badge ms-1" :class="{
+                        'bg-danger': getPriorityLevel(subtask.priority) === 'high',
+                        'bg-warning text-dark': getPriorityLevel(subtask.priority) === 'medium',
+                        'bg-secondary': getPriorityLevel(subtask.priority) === 'low'
+                      }">Priority: {{ subtask.priority }}</span>
+                      <span class="ms-2 text-muted">Due: {{ formatDate(subtask.deadline) }}</span>
+                    </div>
+                  </div>
+                  <button 
+                    class="btn btn-sm btn-outline-danger" 
+                    @click="deleteSubtask(subtask.id)"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div v-else class="text-muted small">No subtasks added yet.</div>
+          </div>
+
           <hr>
           <h6>Activity History</h6>
           <div v-if="task.auditLog?.length">
@@ -66,39 +181,54 @@
   </div>
 
   <div v-if="showRemoveModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title">Remove Collaborator</h5>
-        <button type="button" class="btn-close" @click="closeRemoveCollaboratorModal"></button>
-      </div>
-      <div class="modal-body">
-        Are you sure you want to remove <strong>{{ selectedCollaborator?.fullname }}</strong> from this task?<br>
-        <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" @click="closeRemoveCollaboratorModal">Cancel</button>
-        <button class="btn btn-danger" @click="removeCollaborator">Remove Collaborator</button>
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Remove Collaborator</h5>
+          <button type="button" class="btn-close" @click="closeRemoveCollaboratorModal"></button>
+        </div>
+        <div class="modal-body">
+          Are you sure you want to remove <strong>{{ selectedCollaborator?.fullname }}</strong> from this task?<br>
+          <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" @click="closeRemoveCollaboratorModal">Cancel</button>
+          <button class="btn btn-danger" @click="removeCollaborator">Remove Collaborator</button>
+        </div>
       </div>
     </div>
   </div>
-</div>
-
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import axios from 'axios'
 
 const props = defineProps<{ 
   taskId: number | null,
-  currentUser: { fullname: string }
+  currentUser: { id: string, fullname: string }
 }>()
 const emit = defineEmits(['close', 'collaboratorRemoved'])
 
 const task = ref<any | null>(null)
+const subtasks = ref<any[]>([])
 const showRemoveModal = ref(false)
 const selectedCollaborator = ref<any | null>(null)
+const showSubtaskForm = ref(false)
+
+const subtaskForm = reactive({
+  title: "",
+  description: "",
+  priority: "5",
+  status: "unassigned",
+  dueDate: "",
+  assignedTo: ""
+})
+
+const subtaskErrors = reactive({
+  title: "",
+  dueDate: ""
+})
 
 onMounted(async () => {
   console.log('TaskDetailsModal mounted with taskId:', props.taskId)
@@ -108,10 +238,101 @@ onMounted(async () => {
     const res = await axios.get(`http://localhost:5000/api/tasks/${props.taskId}`)
     console.log('Task data received:', res.data.task)
     task.value = res.data.task
+    
+    // Load subtasks
+    await loadSubtasks()
   } catch (err) {
     console.error('Error fetching task details:', err)
   }
 })
+
+async function loadSubtasks() {
+  try {
+    const res = await axios.get(`http://localhost:5000/api/tasks/${props.taskId}/subtasks`)
+    subtasks.value = res.data.subtasks || []
+    console.log('Loaded subtasks:', subtasks.value)
+  } catch (err) {
+    console.error('Error loading subtasks:', err)
+  }
+}
+
+function validateSubtask(): boolean {
+  subtaskErrors.title = subtaskForm.title.trim() ? "" : "Subtask title is required."
+
+  if (subtaskForm.dueDate) {
+    const chosen = new Date(subtaskForm.dueDate)
+    const parentDeadline = task.value.deadline ? new Date(task.value.deadline) : null
+    
+    if (isNaN(chosen.getTime())) {
+      subtaskErrors.dueDate = "Invalid date format."
+    } else if (chosen <= new Date()) {
+      subtaskErrors.dueDate = "Deadline must be a future date."
+    } else if (parentDeadline && chosen > parentDeadline) {
+      subtaskErrors.dueDate = `Deadline must be on or before parent task deadline (${formatDate(task.value.deadline)})`
+    } else {
+      subtaskErrors.dueDate = ""
+    }
+  } else {
+    subtaskErrors.dueDate = ""
+  }
+
+  return !subtaskErrors.title && !subtaskErrors.dueDate
+}
+
+async function addSubtask() {
+  if (!validateSubtask()) return
+
+  try {
+    const subtaskData = {
+      title: subtaskForm.title.trim(),
+      description: subtaskForm.description.trim() || null,
+      priority: parseInt(subtaskForm.priority),
+      status: subtaskForm.status,
+      deadline: subtaskForm.dueDate || null,
+      parent_task_id: props.taskId,
+      project_id: task.value.project_id || null,
+      createdBy: props.currentUser.id,
+      owner: subtaskForm.assignedTo || null,
+      collaborators: [] // Empty array for subtasks
+    }
+
+    console.log('Creating subtask with data:', subtaskData)
+    
+    const res = await axios.post('http://localhost:5000/api/tasks', subtaskData)
+    console.log('Subtask created successfully:', res.data)
+    
+    // Reload subtasks
+    await loadSubtasks()
+    
+    // Reset form
+    subtaskForm.title = ""
+    subtaskForm.description = ""
+    subtaskForm.priority = "5"
+    subtaskForm.status = "unassigned"
+    subtaskForm.dueDate = ""
+    subtaskForm.assignedTo = ""
+    showSubtaskForm.value = false
+  } catch (err) {
+    console.error('Error creating subtask:', err)
+    if (err.response) {
+      console.error('Response error:', err.response.data)
+      alert(`Failed to create subtask: ${err.response.data.message || err.response.data.error}`)
+    } else {
+      alert('Failed to create subtask. Check console for details.')
+    }
+  }
+}
+
+async function deleteSubtask(subtaskId: number) {
+  if (!confirm('Are you sure you want to delete this subtask?')) return
+
+  try {
+    await axios.delete(`http://localhost:5000/api/tasks/${subtaskId}`)
+    await loadSubtasks()
+  } catch (err) {
+    console.error('Error deleting subtask:', err)
+  }
+}
 
 function openRemoveCollaboratorModal(collab: any) {
   selectedCollaborator.value = collab
@@ -151,3 +372,17 @@ function formatDate(d: string | null | undefined) {
   return isNaN(date.getTime()) ? '—' : date.toLocaleDateString()
 }
 </script>
+
+<style scoped>
+.modal-lg {
+  max-width: 700px;
+}
+
+.list-group-item {
+  transition: background-color 0.2s;
+}
+
+.list-group-item:hover {
+  background-color: #f8f9fa;
+}
+</style>

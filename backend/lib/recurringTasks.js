@@ -1,8 +1,10 @@
+// backend/lib/recurringTasks.js
 import cron from "node-cron";
-import { supabaseClient as supabase } from './supabaseClient.js';
+import { supabaseClient as supabase } from "./supabaseClient.js";
 
 console.log("🚀 Recurrence scheduler starting...");
 
+// Runs every 30 minutes
 cron.schedule("*/30 * * * *", async () => {
   console.log("🔁 Checking recurring tasks...");
 
@@ -19,41 +21,35 @@ cron.schedule("*/30 * * * *", async () => {
     }
 
     const now = new Date();
+
     for (const t of tasks) {
       const lastRecurred = new Date(t.last_recurred_at || t.created_at);
-      const nextDue = new Date(lastRecurred.getTime() + t.setInterval * 24 * 60 * 60 * 1000);
+      const nextDue = new Date(
+        lastRecurred.getTime() + t.setInterval * 24 * 60 * 60 * 1000
+      );
 
-      console.log(`Task ${t.id} interval=${t.setInterval} nextDue=${nextDue.toISOString()} now=${now.toISOString()}`);
+      console.log(
+        `Task ${t.id} interval=${t.setInterval} nextDue=${nextDue.toISOString()} now=${now.toISOString()}`
+      );
 
+      // 🔁 If interval passed, reset the same task instead of inserting new one
       if (now >= nextDue) {
-        console.log(`📅 Recurring new task for ID ${t.id}: ${t.title}`);
+        console.log(`♻️ Resetting recurring task ID ${t.id}: ${t.title}`);
 
-        const { error: insertError } = await supabase
+        const { error: updateError } = await supabase
           .from("task")
-          .insert([{
-            title: t.title,
-            description: t.description,
-            priority: t.priority,
+          .update({
             status: "ongoing",
-            deadline: t.deadline,
-            project_id: t.project_id,
-            createdBy: t.createdBy,
-            owner: t.owner,
-            isRecurringTask: true,
-            setInterval: t.setInterval,
-            created_at: now.toISOString(),
+            last_recurred_at: now.toISOString(),
             last_updated: now.toISOString(),
-            last_recurred_at: now.toISOString()
-          }]);
+            completed_datetime: null,
+          })
+          .eq("id", t.id);
 
-        if (insertError) {
-          console.error(`❌ Insert failed for ${t.id}:`, insertError);
+        if (updateError) {
+          console.error(`❌ Failed to reset task ${t.id}:`, updateError);
         } else {
-          await supabase
-            .from("task")
-            .update({ last_recurred_at: now.toISOString() })
-            .eq("id", t.id);
-          console.log(`✅ New recurring task inserted for ${t.id}`);
+          console.log(`✅ Task ${t.id} reset successfully.`);
         }
       }
     }

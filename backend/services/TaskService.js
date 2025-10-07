@@ -94,7 +94,14 @@ class TaskService {
   async getById(id) {
     const { data, error } = await this.supabase
       .from('task')
-      .select('*')
+      .select(`
+      *,
+      project:project_id ( title ),
+      assignTo:owner ( id, fullname ),
+      collaborators:task_collaborator (
+        collaborator:collaborator_id ( id, fullname )
+      )
+    `)
       .eq('id', id)
       .single();
 
@@ -103,7 +110,14 @@ class TaskService {
       throw this.createError(error.message, status);
     }
 
-    return data;
+    // 🔹 Flatten collaborator data for frontend convenience
+    const collaborators =
+      data.collaborators?.map((c) => c.collaborator) || [];
+
+    return {
+      ...data,
+      collaborators
+    };
   }
 
   async validateProjectAccess(projectId, userId) {
@@ -138,29 +152,29 @@ class TaskService {
     owner,
     collaborators,
     isRecurringTask,
-    setInterval
+    setInterval,
+    parent_task_id  // 🔹 Add this for subtasks
   }) {
     if (!title || !title.trim()) {
       throw this.createError('Task title is required', 400);
     }
 
-    // --- 🔹 Validate project access (only if project_id is given)
-    await this.validateProjectAccess(project_id, createdBy);
+    // --- 🔹 Validate project access (only if project_id is given and NOT a subtask)
+    if (project_id && !parent_task_id) {
+      await this.validateProjectAccess(project_id, createdBy);
+    }
 
-    // --- 🔹 Handle recurrence logic
+    // --- 🔹 Handle recurrence logic (not for subtasks)
     let recurrenceFlag = false;
     let recurrenceInterval = null;
 
-    if (isRecurringTask && parseFloat(setInterval) > 0) {
+    if (!parent_task_id && isRecurringTask && parseFloat(setInterval) > 0) {
       recurrenceFlag = true;
       const intervalNum = parseFloat(setInterval);
       if (isNaN(intervalNum) || intervalNum <= 0) {
         throw this.createError('Invalid recurrence interval. Must be greater than 0 days.', 400);
       }
       recurrenceInterval = intervalNum;
-    } else {
-      recurrenceFlag = false;
-      recurrenceInterval = null;
     }
 
     // --- 🔹 Validate deadline
@@ -177,26 +191,34 @@ class TaskService {
     const finalOwner = owner || createdBy;
     const now = new Date().toISOString();
 
+    // --- 🔹 Prepare task data
+    const taskData = {
+      title: title.trim(),
+      description: description || null,
+      priority: priority || '5',
+      status: status || 'ongoing',
+      deadline: deadlineValue,
+      project_id,
+      createdBy,
+      owner: finalOwner,
+      created_at: now,
+      last_updated: now
+    };
+
+    // Add parent_task_id if this is a subtask
+    if (parent_task_id) {
+      taskData.parent_task_id = parent_task_id;
+    } else {
+      // Only add recurrence fields for main tasks
+      taskData.isRecurringTask = recurrenceFlag;
+      taskData.setInterval = recurrenceInterval;
+      taskData.last_recurred_at = now;
+    }
+
     // --- 🔹 Insert task into Supabase
     const { data, error } = await this.supabase
       .from('task')
-      .insert([
-        {
-          title: title.trim(),
-          description: description || null,
-          priority: priority || '5',
-          status: status || 'ongoing',
-          deadline: deadlineValue,
-          project_id,
-          createdBy,
-          owner: finalOwner,
-          isRecurringTask: recurrenceFlag,
-          setInterval: recurrenceInterval,
-          created_at: now,
-          last_updated: now,
-          last_recurred_at: now // initialize recurrence tracker
-        },
-      ])
+      .insert([taskData])
       .select()
       .single();
 
@@ -204,34 +226,36 @@ class TaskService {
       throw this.createError(error.message, error.status || 400);
     }
 
-    // --- 🔹 Handle collaborators (ensure all unique)
-    const allCollaboratorIds = new Set();
-    allCollaboratorIds.add(String(createdBy));
+    // --- 🔹 Handle collaborators (only for main tasks, not subtasks)
+    if (!parent_task_id) {
+      const allCollaboratorIds = new Set();
+      allCollaboratorIds.add(String(createdBy));
 
-    if (Array.isArray(collaborators)) {
-      collaborators.forEach((id) => {
-        if (id) allCollaboratorIds.add(String(id));
-      });
-    }
+      if (Array.isArray(collaborators)) {
+        collaborators.forEach((id) => {
+          if (id) allCollaboratorIds.add(String(id));
+        });
+      }
 
-    if (allCollaboratorIds.size > 0) {
-      const taskNumericId = Number(data.id);
-      const taskId = Number.isNaN(taskNumericId) ? data.id : taskNumericId;
+      if (allCollaboratorIds.size > 0) {
+        const taskNumericId = Number(data.id);
+        const taskId = Number.isNaN(taskNumericId) ? data.id : taskNumericId;
 
-      const collaboratorRows = Array.from(allCollaboratorIds).map((collaboratorId) => ({
-        task_id: taskId,
-        collaborator_id: collaboratorId,
-      }));
+        const collaboratorRows = Array.from(allCollaboratorIds).map((collaboratorId) => ({
+          task_id: taskId,
+          collaborator_id: collaboratorId,
+        }));
 
-      const { error: collabError } = await this.supabase
-        .from('task_collaborator')
-        .insert(collaboratorRows);
+        const { error: collabError } = await this.supabase
+          .from('task_collaborator')
+          .insert(collaboratorRows);
 
-      if (collabError) {
-        const detailedError = this.createError('Task created but failed to add collaborators', 500);
-        detailedError.details = collabError.message;
-        detailedError.task = data;
-        throw detailedError;
+        if (collabError) {
+          const detailedError = this.createError('Task created but failed to add collaborators', 500);
+          detailedError.details = collabError.message;
+          detailedError.task = data;
+          throw detailedError;
+        }
       }
     }
 
@@ -341,6 +365,90 @@ class TaskService {
     }
 
     return task;
+  }
+  // Get subtasks for a parent task
+  async getSubtasks(parentTaskId) {
+    const { data, error } = await this.supabase
+      .from('task')
+      .select(`
+      *,
+      assignTo:owner ( id, fullname )
+    `)
+      .eq('parent_task_id', parentTaskId)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    return data || [];
+  }
+
+  // Get task collaborators
+  async getTaskCollaborators(taskId) {
+    const { data, error } = await this.supabase
+      .from('task_collaborator')
+      .select(`
+      collaborator_id,
+      profiles:collaborator_id (
+        id,
+        fullname,
+        role_id
+      )
+    `)
+      .eq('task_id', taskId);
+
+    if (error) {
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    // Transform the data to flat structure
+    const collaborators = (data || []).map(item => ({
+      id: item.profiles.id,
+      fullname: item.profiles.fullname,
+      role_id: item.profiles.role_id
+    }));
+
+    return collaborators;
+  }
+
+  // Add collaborators to task
+  async addTaskCollaborators(taskId, collaboratorIds) {
+    if (!collaboratorIds || !Array.isArray(collaboratorIds) || collaboratorIds.length === 0) {
+      throw this.createError('Collaborators array is required', 400);
+    }
+
+    // Prepare collaborator records
+    const collaboratorRecords = collaboratorIds.map(collaboratorId => ({
+      task_id: parseInt(taskId),
+      collaborator_id: String(collaboratorId)
+    }));
+
+    const { data, error } = await this.supabase
+      .from('task_collaborator')
+      .insert(collaboratorRecords)
+      .select();
+
+    if (error) {
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    return data;
+  }
+
+  // Remove collaborator from task
+  async removeTaskCollaborator(taskId, collaboratorId) {
+    const { error } = await this.supabase
+      .from('task_collaborator')
+      .delete()
+      .eq('task_id', parseInt(taskId))
+      .eq('collaborator_id', collaboratorId);
+
+    if (error) {
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    return { message: 'Collaborator removed successfully' };
   }
 }
 
