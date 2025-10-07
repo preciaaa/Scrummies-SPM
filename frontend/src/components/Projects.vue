@@ -11,18 +11,15 @@
       </button>
     </div>
 
+    <!-- ⚠️ REMOVED DUPLICATE GRID - You had this twice! -->
     <div class="projects-grid">
       <div 
         v-for="project in projects" 
         :key="project.id" 
         class="project-card"
       >
-
         <h2 class="project-title">{{ project.title }}</h2>
-
         <p class="project-description">{{ project.description }}</p>
-
-
 
         <div class="card-footer">
           <div class="team-members">
@@ -39,35 +36,6 @@
       </div>
     </div>
 
-    <div class="projects-grid">
-      <div 
-        v-for="project in projects" 
-        :key="project.id" 
-        class="project-card"
-      >
-
-        <h2 class="project-title">{{ project.title }}</h2>
-
-        <p class="project-description">{{ project.description }}</p>
-
-
-
-        <div class="card-footer">
-          <div class="team-members">
-            <span v-if="project.team_member_name" class="member-tag">
-              {{ project.team_member_name }}
-            </span>
-          </div>
-          <div class="actions">
-            <button class="btn-action" @click="viewDetails(project.id)">
-              <span class="icon">💬</span> View Details
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <ProjectView />
     <CreateProjectModal
       :visible="modalOpen"
       :currentUser="currentUser"
@@ -90,7 +58,6 @@ export default {
     }
   },
   mounted() {
-    // Load current user when component mounts
     this.loadCurrentUser();
     this.fetchProjects();
   },
@@ -99,7 +66,6 @@ export default {
       try {
         console.log('🔍 Loading current user...');
         
-        // Option 1: Get from sessionStorage (if you store user there after login)
         const userStr = sessionStorage.getItem('profile');
         if (userStr) {
           this.currentUser = JSON.parse(userStr);
@@ -125,7 +91,6 @@ export default {
           this.currentUser = data.profile;
           console.log('✅ User loaded from API:', this.currentUser);
           
-          // Save to sessionStorage for future use
           sessionStorage.setItem('user', JSON.stringify(this.currentUser));
         } else {
           console.warn('⚠️ Failed to load user from API');
@@ -148,62 +113,12 @@ export default {
       }
     },
 
-    async handleCreate(data) {
-      console.log('Creating project with data:', data);
+    async handleCreate(project) {
+      console.log('Project created:', project);
       
-      try {
-        const response = await fetch('/api/projects', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            title: data.name,
-            description: data.description,
-            teamMembers: data.teamMembers
-          })
-        });
-
-        const result = await response.json();
-        console.log('Project creation response:', result);
-        const projectId = result.project.id;
-
-        // Add team members
-        if(data.teamMembers && data.teamMembers.length > 0) {
-          for (const memberId of data.teamMembers) {
-            try {
-              const collabResponse = await fetch('/api/projects/project_collaborators', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  project_id: projectId,
-                  collaborator_id: memberId
-                })
-              });
-              
-              if (collabResponse.ok) {
-                console.log(`✅ Successfully invited member ID: ${memberId}`);
-              }
-            } catch (error) {
-              console.error('❌ Error inviting collaborator:', error);
-            }
-          }
-        }
-
-        // Refresh the projects list to show the new project
-        await this.fetchProjects();
-        
-        this.modalOpen = false;
-
-        // At the end of handleCreate, replace the hard refresh line with:
-        window.location.href = window.location.href.split('?')[0] + '?t=' + new Date().getTime();
-
-
-      } catch (error) {
-        console.error('❌ Error creating project:', error);
-      }
+      // Simply refresh the projects list
+      await this.fetchProjects();
+      this.modalOpen = false;
     },
 
     formatDate(dateString) {
@@ -280,10 +195,18 @@ export default {
   margin-right: 0.5em;
 }
 
+/* UPDATED: 3 columns per line */
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(600px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
   gap: 1.5rem;
+}
+
+/* For exactly 3 columns on larger screens, use media query: */
+@media (min-width: 1200px) {
+  .projects-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 .project-card {
