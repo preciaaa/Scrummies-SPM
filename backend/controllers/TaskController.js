@@ -26,8 +26,8 @@ class TaskController {
   async getUserTasks(req, res) {
     try {
       const owner = req.query.owner || req.query.userId;
-      const tasks = await this.taskService.getUserTasks(owner);
-      res.json({ task: tasks });
+      const task = await this.taskService.getByIdEnriched(req.params.id);
+      res.json({ task });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -48,7 +48,7 @@ class TaskController {
 
   async getTask(req, res) {
     try {
-      const task = await this.taskService.getById(req.params.id);
+      const task = await this.taskService.getByIdEnriched(req.params.id);
       res.json({ task });
     } catch (error) {
       this.handleError(res, error, 404);
