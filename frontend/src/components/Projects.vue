@@ -50,6 +50,7 @@
       :projectId="selectedProjectId"
       @close="collaboratorModalOpen = false"
       :currentUserId="currentUser ? currentUser.id : null"
+      :isOwner="isCurrentUserOwner"
     />
   </div>
 </template>
@@ -68,8 +69,17 @@ export default {
       modalOpen: false,
       collaboratorModalOpen: false,
       selectedProjectId: null,
+      selectedProject: null,
       currentUser: null,
       projects: []
+    }
+  },
+  computed: {
+    isCurrentUserOwner() {
+      if (!this.selectedProject || !this.currentUser) {
+        return false;
+      }
+      return this.selectedProject.owner === this.currentUser.id;
     }
   },
   mounted() {
@@ -136,6 +146,10 @@ export default {
 
     async openCollaboratorsModal(projectId) {
       this.selectedProjectId = projectId;
+      this.selectedProject = this.projects.find(p => p.id === projectId);
+      console.log('🔍 Selected project:', this.selectedProject);
+      console.log('👤 Current user:', this.currentUser);
+      console.log('🔑 Is owner:', this.isCurrentUserOwner);
       this.collaboratorModalOpen = true;
     },
 
