@@ -90,7 +90,14 @@ class ProjectController {
       this.handleError(res, error);
     }
   }
-
+  async listAllUserProjects(req, res) {
+    try {
+      const projects = await this.projectService.getAllUserProjects(req.params.userId);
+      res.json({ projects });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
   async getCollaboratorProjects(req, res) {
     try {
       const projects = await this.projectService.getCollaboratorProjects(req.params.userId);

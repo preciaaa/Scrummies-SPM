@@ -127,7 +127,39 @@ class ProjectService {
 
     return data;
   }
+  async getAllUserProjects(userId) {
+    if (!userId) {
+      throw this.createError('userId parameter is required', 400);
+    }
 
+    // Fetch owned projects
+    const { data: owned, error: ownedError } = await this.supabase
+      .from('project')
+      .select('*')
+      .eq('owner', userId);
+
+    if (ownedError) {
+      throw this.createError(ownedError.message, ownedError.status || 500);
+    }
+
+    // Fetch collaborator projects
+    const { data: collab, error: collabError } = await this.supabase
+      .from('project_collaborator')
+      .select('project_id, project:project_id ( id, title, description, owner )')
+      .eq('collaborator_id', userId);
+
+    if (collabError) {
+      throw this.createError(collabError.message, collabError.status || 500);
+    }
+
+    const collaboratorProjects = (collab || []).map((entry) => entry.project);
+
+    // Merge and deduplicate
+    const allProjects = [...(owned || []), ...collaboratorProjects];
+    const uniqueProjects = Array.from(new Map(allProjects.map(p => [p.id, p])).values());
+
+    return uniqueProjects;
+  }
   async update(id, input = {}) {
     const payload = {};
 
@@ -221,16 +253,33 @@ class ProjectService {
   }
 
   async getCollaboratorProjects(userId) {
-    const { data, error } = await this.supabase
+    // Get collaborator projects
+    const { data: collabData, error: collabError } = await this.supabase
       .from('project_collaborator')
-      .select('project_id, project:project_id ( id, title, description )')
-      .eq('collaborator_id', userId);
+      .select('project_id, project:project_id ( id, title, description, owner )')
+      .eq('collaborator_id', userId)
 
-    if (error) {
-      throw this.createError(error.message, error.status || 500);
+    if (collabError) {
+      throw this.createError(collabError.message, collabError.status || 500)
     }
 
-    return (data || []).map((entry) => entry.project);
+    // Get owned projects
+    const { data: ownedData, error: ownedError } = await this.supabase
+      .from('project')
+      .select('id, title, description, owner')
+      .eq('owner', userId)
+
+    if (ownedError) {
+      throw this.createError(ownedError.message, ownedError.status || 500)
+    }
+
+    // Merge + remove duplicates
+    const combined = [...(ownedData || []), ...(collabData?.map(c => c.project) || [])]
+    const unique = combined.filter(
+      (p, i, arr) => arr.findIndex(x => x.id === p.id) === i
+    )
+
+    return unique
   }
 
   async addCollaborator({ project_id, collaborator_id }) {
