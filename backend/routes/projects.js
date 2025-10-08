@@ -1,4 +1,5 @@
-﻿const express = require('express');
+﻿const { supabaseClient } = require('../lib/supabaseClient');
+const express = require('express');
 const ProjectController = require('../controllers/ProjectController');
 
 const router = express.Router();
@@ -63,7 +64,7 @@ router.get('/check-name', async (req, res) => {
     const { data, error } = await supabaseClient
       .from('project')
       .select('id')
-      .ilike('title', title.trim()) // Case-insensitive comparison
+      .ilike('title', title.trim())
       .limit(1);
 
     if (error) throw error;
@@ -77,7 +78,10 @@ router.get('/check-name', async (req, res) => {
 
 // POST /api/projects - create a new project
 router.post('/', async (req, res) => {
-  const { title, description } = req.body;
+  const { title, description, owner } = req.body;
+  
+  // UUID validation regex (RFC 4122 standard)
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   
   // Validate required fields
   if (!title || typeof title !== 'string') {
@@ -89,6 +93,24 @@ router.post('/', async (req, res) => {
   if (!description || typeof description !== 'string') {
     return res.status(400).json({ 
       error: 'Project description is required and must be a string' 
+    });
+  }
+
+  // Validate owner field exists and is a string
+  if (!owner || typeof owner !== 'string') {
+    console.error('❌ Owner validation failed:', { owner, type: typeof owner });
+    return res.status(400).json({ 
+      error: 'Owner ID is required and must be a string',
+      received: owner
+    });
+  }
+
+  // Validate UUID format
+  if (!uuidRegex.test(owner.trim())) {
+    console.error('❌ Invalid UUID format:', owner);
+    return res.status(400).json({ 
+      error: 'Owner ID must be a valid UUID format',
+      received: owner
     });
   }
   
@@ -106,32 +128,50 @@ router.post('/', async (req, res) => {
       });
     }
 
-    // Insert the new project
+    // Prepare insert data - trim all string values
+    const insertData = { 
+      title: title.trim(), 
+      description: description.trim(),
+      owner: owner.trim() // Trim the UUID string
+    };
+
+    console.log('💾 Inserting project with data:', insertData);
+
+    // Insert the new project with owner as UUID
     const { data, error } = await supabaseClient
       .from('project')
-      .insert([{ 
-        title: title.trim(), 
-        description: description.trim()
-      }])
+      .insert([insertData])
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      console.error('❌ Supabase error:', error);
+      throw error;
+    }
     
+    console.log('✅ Project created successfully:', data);
     res.status(201).json({ project: data });
   } catch (err) {
-    console.error('Error creating project:', err);
+    console.error('❌ Error creating project:', err);
     
+    // Handle duplicate name constraint violation
     if (err.code === '23505') {
       return res.status(409).json({ 
         error: 'A project with this name already exists' 
       });
     }
     
+    // Handle foreign key constraint violation (if owner references another table)
+    if (err.code === '23503') {
+      return res.status(400).json({ 
+        error: 'Invalid owner ID - user does not exist',
+        details: err.message
+      });
+    }
+    
     res.status(500).json({ error: err.message });
   }
 });
-
 
 
 // GET /api/projects/:id - get single project
@@ -149,25 +189,6 @@ router.get('/:id', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
-// POST /api/projects - create a new project
-// router.post('/', async (req, res) => {
-//   const { title, description } = req.body;
-//   try {
-//     const { data, error } = await supabaseClient
-//       .from('project')
-//       .insert([{ 
-//         title: title, 
-//         description: description
-//       }])
-//       .select()
-//       .single();
-//     if (error) throw error;
-//     res.json({ project: data });
-//   } catch (err) {
-//     res.status(500).json({ error: err.message });
-//   }
-// });
 
 // PATCH /api/projects/:id - update a project
 router.patch('/:id', async (req, res) => {
@@ -208,7 +229,6 @@ router.get('/:id/collaborators', async (req, res) => {
   try {
     console.log('Fetching collaborators for project:', id);
     
-    // Get project collaborators with joined profile data including role_id
     const { data, error } = await supabaseClient
       .from('project_collaborator')
       .select(`
@@ -226,7 +246,6 @@ router.get('/:id/collaborators', async (req, res) => {
     
     console.log('Raw collaborator data:', data);
     
-    // Transform the data to include role_id
     const collaborators = (data || []).map(item => ({
       id: item.collaborator_id,
       fullname: item.profiles?.fullname || 'Unknown',
@@ -240,7 +259,6 @@ router.get('/:id/collaborators', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
 
 // GET /api/projects/collaborator/:userId - projects where user is a collaborator
 router.get('/collaborator/:userId', async (req, res) => {
@@ -261,7 +279,6 @@ router.get('/collaborator/:userId', async (req, res) => {
 
     if (error) throw error;
 
-    // Map to return clean project list
     const projects = data.map(p => p.project);
 
     res.json({ projects });
@@ -270,28 +287,6 @@ router.get('/collaborator/:userId', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
-// POST /api/projects/:id/collaborators - Enhanced to include role_id
-// router.get('/:id/collaborators', async (req, res) => {
-//   const { title, description } = req.body;
-//   try {
-//     const { data, error } = await supabaseClient
-//       .from('project')
-//       .insert([{ 
-//         title: title, 
-//         description: description
-//       }])
-//       .select()
-//       .single();
-//     if (error) throw error;
-//     res.json({ project: data });
-//   } catch (err) {
-//     res.status(500).json({ error: err.message });
-  
-//   }
-// });
-
-
 
 router.post('/project_collaborators', async (req, res) => {
   const { project_id, collaborator_id } = req.body;
@@ -310,7 +305,54 @@ router.post('/project_collaborators', async (req, res) => {
   }
 });
 
+// DELETE /api/projects/:projectId/collaborators/:userId
+router.delete('/projects/:projectId/collaborators/:userId', async (req, res) => {
+  try {
+    const { projectId, userId } = req.params;
+    const currentUserId = req.user.id;
 
+    const { data: project, error: projectError } = await supabase
+      .from('projects')
+      .select('owner_id')
+      .eq('id', projectId)
+      .single();
 
+    if (projectError) throw projectError;
+
+    if (project.owner_id !== currentUserId) {
+      return res.status(403).json({ 
+        error: 'Only project owners can remove collaborators' 
+      });
+    }
+
+    const { error: deleteError } = await supabase
+      .from('project_collaborators')
+      .delete()
+      .eq('project_id', projectId)
+      .eq('user_id', userId);
+
+    if (deleteError) throw deleteError;
+
+    await supabase
+      .from('task_assignments')
+      .delete()
+      .eq('user_id', userId)
+      .in('task_id', 
+        supabase
+          .from('tasks')
+          .select('id')
+          .eq('project_id', projectId)
+      );
+
+    res.json({ 
+      success: true, 
+      message: 'Collaborator removed successfully' 
+    });
+
+  } catch (error) {
+    console.error('Error removing collaborator:', error);
+    res.status(500).json({ error: 'Failed to remove collaborator' });
+  }
+});
 
 module.exports = router;

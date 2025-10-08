@@ -49,6 +49,7 @@
       :visible="collaboratorModalOpen"
       :projectId="selectedProjectId"
       @close="collaboratorModalOpen = false"
+      :currentUserId="currentUser ? currentUser.id : null"
     />
   </div>
 </template>

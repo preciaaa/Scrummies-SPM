@@ -69,7 +69,16 @@ class ProjectService {
     return Boolean(data && data.length > 0);
   }
 
-  async create({ title, description } = {}, token = null) {
+  async create({ title, description, owner } = {}, token = null) {
+    console.log('Creating project with owner:', token);
+    // Validate authentication if token provided
+    if (token) {
+      const { user } = await this.authService.getUser(token.id);
+      if (!user) {
+        throw this.createError('Unauthorized', 401);
+      }
+    }
+
     const trimmedTitle = (title || '').trim();
     const trimmedDescription = description === undefined || description === null
       ? null
@@ -87,15 +96,8 @@ class ProjectService {
     const payload = {
       title: trimmedTitle,
       description: trimmedDescription || null,
+      owner: owner,
     };
-
-    // Validate authentication if token provided
-    if (token) {
-      const { user } = await this.authService.getUser(token);
-      if (!user) {
-        throw this.createError('Unauthorized', 401);
-      }
-    }
 
     // Use service role to insert (should bypass RLS)
     const { data, error } = await this.supabase

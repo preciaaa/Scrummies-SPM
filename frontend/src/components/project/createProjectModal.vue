@@ -107,44 +107,31 @@ export default {
   },
   methods: {
     async loadDepartmentMembers() {
-      const userId = this.currentUser ? this.currentUser.id : null;
+      const userId = this.currentUser?.id;
+      
       if (!userId) {
-        console.warn('⚠️ No user ID found. Cannot load department members.');
+        console.warn('⚠️ No user ID found');
         return;
       }
 
       try {
-        const profileResponse = await fetch(`/api/profiles/${userId}`, {
-          headers: {
-            'Content-Type': 'application/json'
-          }
-        });
-
+        const profileResponse = await fetch(`/api/profiles/${userId}`);
         if (profileResponse.ok) {
           const profileData = await profileResponse.json();
           const departmentId = profileData.profile.department_id;
           
-          const getProfilesByDept = await fetch(`/api/profiles/department/${departmentId}`, {
-            headers: {
-              'Content-Type': 'application/json'
-            }
-          });
-          
-          const deptData = await getProfilesByDept.json();
+          const deptResponse = await fetch(`/api/profiles/department/${departmentId}`);
+          const deptData = await deptResponse.json();
           this.departmentMembers = deptData.profiles || [];
-          console.log('✅ Department members loaded:', deptData.profiles);
-        } else {
-          console.warn('⚠️ Failed to load user profile');
         }
       } catch (error) {
-        console.error('❌ Error loading user profile:', error);
+        console.error('❌ Error loading department members:', error);
       }
     },
 
     showAlert(message, type) {
       this.alertMessage = message;
       this.alertType = type;
-      
       if (type === 'success') {
         setTimeout(() => {
           this.alertMessage = '';
@@ -154,55 +141,41 @@ export default {
     },
 
     async submit() {
-      // Prevent double submission
-      if (this.isSubmitting) {
-        return;
-      }
+      if (this.isSubmitting) return;
 
       try {
         this.isSubmitting = true;
         this.alertMessage = '';
 
-        // Validate project name
-        if (!this.form.name || !this.form.name.trim()) {
+        if (!this.form.name?.trim()) {
           this.showAlert('Project name is required', 'error');
           return;
         }
 
-        // Validate description
-        if (!this.form.description || !this.form.description.trim()) {
+        if (!this.form.description?.trim()) {
           this.showAlert('Project description is required', 'error');
           return;
         }
 
-        // Check if project name already exists
-        const checkResponse = await fetch(`/api/projects/check-name?title=${encodeURIComponent(this.form.name.trim())}`, {
-          headers: {
-            'Content-Type': 'application/json'
-          }
-        });
-
-        if (!checkResponse.ok) {
-          throw new Error('Failed to check project name availability');
-        }
-
-        const checkData = await checkResponse.json();
-
-        if (checkData.exists) {
-          this.showAlert('A project with this name already exists. Please choose a different name.', 'error');
+        const userId = this.getUserId();
+        if (!userId) {
+          this.showAlert('User ID not found. Please log in again.', 'error');
           return;
         }
 
-        // Create the project
+        // Build request - ENSURE owner is a string
+        const requestBody = {
+          title: this.form.name.trim(),
+          description: this.form.description.trim(),
+          owner: String(userId).trim()
+        };
+        
+        console.log('📤 Frontend sending:', requestBody);
+
         const response = await fetch('/api/projects', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            title: this.form.name.trim(),
-            description: this.form.description.trim()
-          })
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody)
         });
 
         if (!response.ok) {
@@ -211,60 +184,67 @@ export default {
         }
 
         const result = await response.json();
-        const projectId = result.project.id;
+        console.log('✅ Project created:', result);
 
-        // Add collaborators if any (FIXED ENDPOINT)
-        if (this.form.teamMembers && this.form.teamMembers.length > 0) {
-          for (const memberId of this.form.teamMembers) {
-            try {
-              const collabResponse = await fetch('/api/projects/project_collaborators', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  project_id: projectId,
-                  collaborator_id: memberId
-                })
-              });
-              
-              if (collabResponse.ok) {
-                console.log(`✅ Successfully added collaborator ID: ${memberId}`);
-              } else {
-                console.warn(`⚠️ Failed to add collaborator ID: ${memberId}`);
-              }
-            } catch (error) {
-              console.error(`❌ Error adding collaborator ${memberId}:`, error);
-            }
-          }
+        // Add collaborators
+        if (this.form.teamMembers?.length > 0) {
+          await this.addCollaborators(result.project.id, this.form.teamMembers);
         }
 
-        // Show success message
         this.showAlert('Project created successfully!', 'success');
-        
-        // Emit the created project data to parent
         this.$emit('create', result.project);
 
-        // Wait to show success message, then close
         setTimeout(() => {
           this.resetForm();
           this.close();
         }, 1500);
 
       } catch (error) {
-        console.error('❌ Error creating project:', error);
-        this.showAlert(error.message || 'Failed to create project. Please try again.', 'error');
+        console.error('❌ Error:', error);
+        this.showAlert(error.message || 'Failed to create project', 'error');
       } finally {
         this.isSubmitting = false;
       }
     },
 
+    getUserId() {
+      if (this.currentUser?.id) return this.currentUser.id;
+      
+      const userStr = sessionStorage.getItem('user');
+      if (userStr && userStr !== 'null') {
+        try {
+          const userData = JSON.parse(userStr);
+          if (userData.id) return userData.id;
+        } catch (e) {}
+      }
+      
+      const profileStr = sessionStorage.getItem('profile');
+      if (profileStr && profileStr !== 'null') {
+        try {
+          const profileData = JSON.parse(profileStr);
+          if (profileData.id) return profileData.id;
+        } catch (e) {}
+      }
+      
+      return null;
+    },
+
+    async addCollaborators(projectId, memberIds) {
+      for (const memberId of memberIds) {
+        try {
+          await fetch('/api/projects/project_collaborators', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ project_id: projectId, collaborator_id: memberId })
+          });
+        } catch (error) {
+          console.error(`Failed to add collaborator ${memberId}:`, error);
+        }
+      }
+    },
+
     resetForm() {
-      this.form = {
-        name: '',
-        description: '',
-        teamMembers: [],
-      };
+      this.form = { name: '', description: '', teamMembers: [] };
       this.alertMessage = '';
       this.alertType = '';
     },
@@ -278,6 +258,7 @@ export default {
   },
 };
 </script>
+
 
 <style scoped>
 /* Alert styles */

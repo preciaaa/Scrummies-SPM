@@ -33,12 +33,41 @@
               <p class="collaborator-email">{{ collaborator.email }}</p>
               <span class="collaborator-role">{{ collaborator.role || 'Team Member' }}</span>
             </div>
+            <button 
+              v-if="isOwner"
+              class="btn-remove"
+              @click="confirmRemoveCollaborator(collaborator)"
+              :disabled="removing === collaborator.id"
+            >
+              {{ removing === collaborator.id ? 'Removing...' : 'Remove' }}
+            </button>
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
         <button class="btn-secondary" @click="closeModal">Close</button>
+      </div>
+    </div>
+
+    <!-- Confirmation Dialog -->
+    <div v-if="showConfirmDialog" class="modal-overlay" @click.self="cancelRemove">
+      <div class="confirm-dialog">
+        <div class="confirm-header">
+          <h3>Confirm Removal</h3>
+        </div>
+        <div class="confirm-body">
+          <p>
+            Are you sure you want to remove <strong>{{ userToRemove?.fullname }}</strong> from this project?
+          </p>
+          <p class="warning-text">
+            ⚠️ This user will immediately lose access to the project and all its tasks.
+          </p>
+        </div>
+        <div class="confirm-footer">
+          <button class="btn-cancel" @click="cancelRemove">Cancel</button>
+          <button class="btn-confirm" @click="removeCollaborator">Confirm</button>
+        </div>
       </div>
     </div>
   </div>
@@ -55,13 +84,24 @@ export default {
     projectId: {
       type: [String, Number],
       default: null
+    },
+    currentUserId: {
+      type: [String, Number],
+      required: true
+    },
+    isOwner: {
+      type: Boolean,
+      default: false
     }
   },
   data() {
     return {
       collaborators: [],
       loading: false,
-      error: null
+      error: null,
+      showConfirmDialog: false,
+      userToRemove: null,
+      removing: null
     }
   },
   watch: {
@@ -70,7 +110,6 @@ export default {
         console.log('🔍 Modal opened for project:', this.projectId);
         this.fetchCollaborators();
       } else if (!isVisible) {
-        // Reset state when modal closes
         this.error = null;
       }
     },
@@ -120,6 +159,81 @@ export default {
       } finally {
         this.loading = false;
       }
+    },
+
+    confirmRemoveCollaborator(collaborator) {
+      this.userToRemove = collaborator;
+      this.showConfirmDialog = true;
+    },
+
+    async removeCollaborator() {
+      if (!this.userToRemove) return;
+
+      this.removing = this.userToRemove.id;
+      this.showConfirmDialog = false;
+
+      try {
+        console.log('🗑️ Removing collaborator:', this.userToRemove.id);
+
+        const response = await fetch(
+          `/api/projects/${this.projectId}/collaborators/${this.userToRemove.id}`,
+          {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || 'Failed to remove collaborator');
+        }
+
+        console.log('✅ Collaborator removed successfully');
+
+        // Remove from local list
+        this.collaborators = this.collaborators.filter(
+          c => c.id !== this.userToRemove.id
+        );
+
+        // Emit event to parent component
+        this.$emit('collaborator-removed', this.userToRemove.id);
+
+      } catch (error) {
+        console.error('❌ Error removing collaborator:', error);
+        this.error = error.message || 'Failed to remove collaborator';
+      } finally {
+        this.removing = null;
+        this.userToRemove = null;
+      }
+    },
+    async fetchProjectDetails() {
+  try {
+    console.log('🔍 Fetching project details for:', this.projectId);
+    const response = await fetch(`/api/projects/${this.projectId}`);
+    
+    if (response.ok) {
+      const data = await response.json();
+      console.log('📦 Project data:', data);
+      
+      // Try different possible field names
+      this.projectOwnerId = data.owner_id || data.ownerId || data.created_by;
+      console.log('👤 Project owner ID:', this.projectOwnerId);
+      console.log('👤 Current user ID:', this.currentUserId);
+      console.log('🔑 Is owner?', this.isProjectOwner);
+    } else {
+      console.error('❌ Failed to fetch project:', response.status);
+    }
+  } catch (error) {
+    console.error('❌ Error fetching project details:', error);
+  }
+},
+
+
+    cancelRemove() {
+      this.showConfirmDialog = false;
+      this.userToRemove = null;
     },
 
     getInitials(name) {
@@ -278,6 +392,30 @@ export default {
   font-weight: 500;
 }
 
+.btn-remove {
+  padding: 0.5rem 1rem;
+  background-color: #fee;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  border-radius: 0.375rem;
+  font-weight: 500;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.btn-remove:hover:not(:disabled) {
+  background-color: #dc2626;
+  color: white;
+  border-color: #dc2626;
+}
+
+.btn-remove:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .modal-footer {
   padding: 1.5rem;
   border-top: 1px solid #e4e4e7;
@@ -298,5 +436,85 @@ export default {
 
 .btn-secondary:hover {
   background-color: #e4e4e7;
+}
+
+/* Confirmation Dialog Styles */
+.confirm-dialog {
+  background: white;
+  border-radius: 0.75rem;
+  width: 90%;
+  max-width: 450px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+  z-index: 1001;
+}
+
+.confirm-header {
+  padding: 1.5rem;
+  border-bottom: 1px solid #e4e4e7;
+}
+
+.confirm-header h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #18181b;
+}
+
+.confirm-body {
+  padding: 1.5rem;
+}
+
+.confirm-body p {
+  margin: 0 0 1rem 0;
+  color: #3f3f46;
+  line-height: 1.5;
+}
+
+.confirm-body p:last-child {
+  margin-bottom: 0;
+}
+
+.warning-text {
+  color: #ea580c;
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.confirm-footer {
+  padding: 1.5rem;
+  border-top: 1px solid #e4e4e7;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.btn-cancel {
+  padding: 0.625rem 1.25rem;
+  background-color: #f4f4f5;
+  color: #18181b;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-cancel:hover {
+  background-color: #e4e4e7;
+}
+
+.btn-confirm {
+  padding: 0.625rem 1.25rem;
+  background-color: #dc2626;
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-confirm:hover {
+  background-color: #b91c1c;
 }
 </style>
