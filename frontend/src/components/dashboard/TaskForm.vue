@@ -23,9 +23,9 @@
       <div class="mb-3">
         <label class="form-label">Project</label>
         <select v-model="form.projectId" class="form-select">
-          <option value="">NA</option>
-          <option v-for="p in projectsList" :key="p.id" :value="p.id">
-            {{ p.title }}
+          <option value="" disabled>Select project</option>
+          <option v-for="project in projects" :key="project.id" :value="project.id">
+            {{ project.title }}
           </option>
         </select>
       </div>
@@ -154,7 +154,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, onMounted, watch, computed } from "vue"
-
+import axios from 'axios'
 // Update props interface with required fields
 interface TaskFormProps {
   collaborators: Array<{ id: string, fullname: string, role_id?: number }>
@@ -168,6 +168,7 @@ interface TaskFormProps {
   }>
   projectId: number | null
 }
+const userId = localStorage.getItem('userId') // or get from store/auth context
 
 const props = defineProps<TaskFormProps>()
 
@@ -378,18 +379,22 @@ async function updateTaskStatus(taskId: number, newStatus: string) {
 
 const projectsList = ref<Array<{ id: string, title: string }>>([])
 
+const projects = ref<Array<{ id: string, title: string }>>([])
+
 async function loadProjects() {
   try {
     const res = await fetch(`/api/projects/collaborator/${props.user.id}`)
-    const { projects } = await res.json()
-    projectsList.value = projects
+    const { projects: fetched } = await res.json()
+    projects.value = fetched
   } catch (err) {
     console.error("Failed to load projects:", err)
   }
 }
 
+
 onMounted(() => {
   loadProjects()
+  console.log('✅ Loaded projects:', projects.value)
   // Load initial project collaborators if projectId is set
   if (form.projectId) {
     loadProjectCollaborators(form.projectId)
