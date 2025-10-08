@@ -170,20 +170,54 @@ class ProjectService {
   }
 
   async getCollaborators(projectId) {
+    console.log('🔍 Fetching collaborators for project:', projectId);
+    
+    // First, get all project_collaborator records (without status field for now)
     const { data, error } = await this.supabase
       .from('project_collaborator')
-      .select('project_id, collaborator_id, profiles!collaborator_id ( id, fullname, role_id )')
+      .select('collaborator_id')
       .eq('project_id', projectId);
 
     if (error) {
+      console.error('❌ Error fetching collaborator records:', error);
       throw this.createError(error.message, error.status || 500);
     }
 
-    return (data || []).map((item) => ({
-      id: item.collaborator_id,
-      fullname: item.profiles?.fullname || 'Unknown',
-      role_id: item.profiles?.role_id || null,
+    console.log('📦 Raw collaborator records:', data);
+
+    if (!data || data.length === 0) {
+      console.log('ℹ️ No collaborators found');
+      return [];
+    }
+
+    // Get the collaborator IDs
+    const collaboratorIds = data.map(item => item.collaborator_id);
+    console.log('👥 Fetching profiles for IDs:', collaboratorIds);
+
+    // Now fetch the profile details
+    const { data: profiles, error: profileError } = await this.supabase
+      .from('profiles')
+      .select('id, fullname, role_id')
+      .in('id', collaboratorIds);
+
+    if (profileError) {
+      console.error('❌ Error fetching profiles:', profileError);
+      throw this.createError(profileError.message, profileError.status || 500);
+    }
+
+    console.log('📦 Fetched profiles:', profiles);
+
+    // Combine the data (all collaborators are 'active' until status field is added to DB)
+    const collaborators = (profiles || []).map((profile) => ({
+      id: profile.id,
+      fullname: profile.fullname || 'Unknown',
+      role_id: profile.role_id || null,
+      status: 'active', // Default to active since status column doesn't exist yet
     }));
+
+    console.log('✅ Formatted collaborators:', collaborators);
+
+    return collaborators;
   }
 
   async getCollaboratorProjects(userId) {
@@ -208,6 +242,65 @@ class ProjectService {
 
     if (error) {
       throw this.createError(error.message, error.status || 500);
+    }
+
+    return data;
+  }
+
+  async inviteCollaborator({ project_id, collaborator_id, invited_by }) {
+    console.log('📨 Inviting collaborator:', { project_id, collaborator_id, invited_by });
+    
+    // Check if collaborator already exists
+    const { data: existing } = await this.supabase
+      .from('project_collaborator')
+      .select('*')
+      .eq('project_id', project_id)
+      .eq('collaborator_id', collaborator_id)
+      .single();
+
+    if (existing) {
+      throw this.createError('User is already a collaborator on this project', 409);
+    }
+
+    // Add collaborator (without status/invited_at fields since they don't exist in DB yet)
+    const { data, error } = await this.supabase
+      .from('project_collaborator')
+      .insert([{ 
+        project_id, 
+        collaborator_id
+      }])
+      .select()
+      .single();
+
+    if (error) {
+      console.error('❌ Error adding collaborator:', error);
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    console.log('✅ Collaborator added:', data);
+
+    // TODO: Create notification for the invited user
+    // This would go to a notifications table
+    try {
+      const { error: notifError } = await this.supabase
+        .from('notifications')
+        .insert([{
+          user_id: collaborator_id,
+          type: 'project_invitation',
+          message: `You have been invited to collaborate on a project`,
+          project_id: project_id,
+          created_at: new Date().toISOString(),
+          read: false
+        }]);
+      
+      if (notifError) {
+        console.warn('⚠️ Could not create notification (table may not exist):', notifError.message);
+      } else {
+        console.log('✅ Notification created');
+      }
+    } catch (notifError) {
+      // Log but don't fail if notifications table doesn't exist
+      console.warn('⚠️ Could not create notification:', notifError);
     }
 
     return data;

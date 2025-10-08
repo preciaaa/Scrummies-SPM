@@ -11,6 +11,7 @@ router.get('/departments', controller.listDepartments);
 router.get('/auth/currentUser', controller.getCurrentUser);
 router.get('/department/:departmentId', controller.getDepartmentMembers);
 router.post('/project_collaborator', controller.addProjectCollaborator);
+router.get('/search', controller.searchProfiles);
 router.get('/', controller.listProfiles);
 router.get('/:id', controller.getProfile);
 router.post('/', controller.createProfile);

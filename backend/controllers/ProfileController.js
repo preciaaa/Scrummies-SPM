@@ -12,6 +12,7 @@ class ProfileController {
     this.getDepartmentMembers = this.getDepartmentMembers.bind(this);
     this.addProjectCollaborator = this.addProjectCollaborator.bind(this);
     this.listProfiles = this.listProfiles.bind(this);
+    this.searchProfiles = this.searchProfiles.bind(this);
     this.getProfile = this.getProfile.bind(this);
     this.createProfile = this.createProfile.bind(this);
     this.updateProfile = this.updateProfile.bind(this);
@@ -76,6 +77,27 @@ class ProfileController {
     try {
       const profiles = await this.profileService.getAll();
       res.json({ profiles });
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
+  async searchProfiles(req, res) {
+    try {
+      const { query, projectId, departmentId } = req.query;
+      
+      // If departmentId is provided, use department-specific search
+      if (departmentId) {
+        const profiles = await this.profileService.searchProfilesByDepartment(
+          query, 
+          projectId, 
+          departmentId
+        );
+        res.json({ profiles });
+      } else {
+        const profiles = await this.profileService.searchProfiles(query, projectId);
+        res.json({ profiles });
+      }
     } catch (error) {
       this.handleError(res, error);
     }

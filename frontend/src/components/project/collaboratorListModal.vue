@@ -7,6 +7,13 @@
       </div>
 
       <div class="modal-body">
+        <!-- Invite Button Section -->
+        <div v-if="isOwner" class="invite-section">
+          <button class="btn-invite" @click="openInviteModal">
+            <span class="icon">➕</span> Invite Collaborators
+          </button>
+        </div>
+
         <div v-if="loading" class="loading-state">
           <p>Loading collaborators...</p>
         </div>
@@ -32,6 +39,8 @@
               <h3 class="collaborator-name">{{ collaborator.fullname }}</h3>
               <p class="collaborator-email">{{ collaborator.email }}</p>
               <span class="collaborator-role">{{ collaborator.role || 'Team Member' }}</span>
+              <span v-if="collaborator.status === 'pending'" class="status-badge pending">Pending</span>
+              <span v-else class="status-badge active">Active</span>
             </div>
             <button 
               v-if="isOwner"
@@ -49,6 +58,16 @@
         <button class="btn-secondary" @click="closeModal">Close</button>
       </div>
     </div>
+
+    <!-- Invite Collaborator Modal -->
+    <InviteCollaboratorModal
+      :visible="inviteModalOpen"
+      :projectId="projectId"
+      :currentUserId="currentUserId"
+      :currentUserDepartment="currentUserDepartment"
+      @close="inviteModalOpen = false"
+      @invitations-sent="handleInvitationsSent"
+    />
 
     <!-- Confirmation Dialog -->
     <div v-if="showConfirmDialog" class="modal-overlay" @click.self="cancelRemove">
@@ -74,8 +93,13 @@
 </template>
 
 <script>
+import InviteCollaboratorModal from './inviteCollaboratorModal.vue'
+
 export default {
   name: 'CollaboratorListModal',
+  components: {
+    InviteCollaboratorModal
+  },
   props: {
     visible: {
       type: Boolean,
@@ -89,6 +113,10 @@ export default {
       type: [String, Number],
       required: true
     },
+    currentUserDepartment: {
+      type: [String, Number],
+      default: null
+    },
     isOwner: {
       type: Boolean,
       default: false
@@ -101,7 +129,8 @@ export default {
       error: null,
       showConfirmDialog: false,
       userToRemove: null,
-      removing: null
+      removing: null,
+      inviteModalOpen: false
     }
   },
   watch: {
@@ -208,32 +237,21 @@ export default {
         this.userToRemove = null;
       }
     },
-    async fetchProjectDetails() {
-  try {
-    console.log('🔍 Fetching project details for:', this.projectId);
-    const response = await fetch(`/api/projects/${this.projectId}`);
-    
-    if (response.ok) {
-      const data = await response.json();
-      console.log('📦 Project data:', data);
-      
-      // Try different possible field names
-      this.projectOwnerId = data.owner_id || data.ownerId || data.created_by;
-      console.log('👤 Project owner ID:', this.projectOwnerId);
-      console.log('👤 Current user ID:', this.currentUserId);
-      console.log('🔑 Is owner?', this.isProjectOwner);
-    } else {
-      console.error('❌ Failed to fetch project:', response.status);
-    }
-  } catch (error) {
-    console.error('❌ Error fetching project details:', error);
-  }
-},
-
 
     cancelRemove() {
       this.showConfirmDialog = false;
       this.userToRemove = null;
+    },
+
+    openInviteModal() {
+      this.inviteModalOpen = true;
+    },
+
+    handleInvitationsSent(count) {
+      console.log(`✅ ${count} invitation(s) sent`);
+      this.inviteModalOpen = false;
+      // Refresh collaborators list to show pending invitations
+      this.fetchCollaborators();
     },
 
     getInitials(name) {
@@ -331,6 +349,35 @@ export default {
   color: #dc2626;
 }
 
+.invite-section {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid #e4e4e7;
+}
+
+.btn-invite {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.5rem;
+  background-color: #18181b;
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  font-size: 0.875rem;
+}
+
+.btn-invite:hover {
+  background-color: #27272a;
+}
+
+.btn-invite .icon {
+  font-size: 1rem;
+}
+
 .collaborators-list {
   display: flex;
   flex-direction: column;
@@ -390,6 +437,26 @@ export default {
   font-size: 0.75rem;
   color: #52525b;
   font-weight: 500;
+  margin-right: 0.5rem;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.status-badge.pending {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.status-badge.active {
+  background-color: #dcfce7;
+  color: #166534;
 }
 
 .btn-remove {

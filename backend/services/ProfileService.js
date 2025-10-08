@@ -133,6 +133,139 @@ class ProfileService {
     return data;
   }
 
+  async searchProfiles(query, projectId) {
+    if (!query || query.trim().length < 2) {
+      throw this.createError('Search query must be at least 2 characters', 400);
+    }
+
+    const searchTerm = query.trim();
+
+    console.log('🔍 Searching profiles with term:', searchTerm, 'for project:', projectId);
+
+    // Get all profiles matching the search term
+    const { data: profiles, error: searchError } = await this.supabase
+      .from('profiles')
+      .select('id, fullname, role_id, department_id')
+      .ilike('fullname', `%${searchTerm}%`);
+
+    if (searchError) {
+      console.error('❌ Search error:', searchError);
+      throw this.createError(searchError.message, searchError.status || 500);
+    }
+
+    console.log('📦 Found profiles:', profiles?.length || 0);
+
+    // Add placeholder email for now (can be enhanced later)
+    const profilesWithEmail = (profiles || []).map(profile => ({
+      ...profile,
+      email: null // Email can be added from auth.users if needed
+    }));
+
+    // If projectId is provided, exclude users who are already collaborators
+    if (projectId) {
+      const { data: existingCollaborators, error: collabError } = await this.supabase
+        .from('project_collaborator')
+        .select('collaborator_id')
+        .eq('project_id', projectId);
+
+      if (collabError) {
+        console.error('❌ Collaborator fetch error:', collabError);
+        throw this.createError(collabError.message, collabError.status || 500);
+      }
+
+      const existingIds = new Set((existingCollaborators || []).map(c => c.collaborator_id));
+      
+      console.log('📋 Existing collaborator IDs:', Array.from(existingIds));
+
+      // Also exclude the project owner
+      const { data: project, error: projectError } = await this.supabase
+        .from('project')
+        .select('owner')
+        .eq('id', projectId)
+        .single();
+
+      if (!projectError && project) {
+        existingIds.add(project.owner);
+        console.log('👤 Project owner:', project.owner);
+      }
+
+      const filtered = profilesWithEmail.filter(p => !existingIds.has(p.id));
+      console.log('✅ Filtered results:', filtered.length);
+      return filtered;
+    }
+
+    return profilesWithEmail;
+  }
+
+  async searchProfilesByDepartment(query, projectId, departmentId) {
+    if (!query || query.trim().length < 2) {
+      throw this.createError('Search query must be at least 2 characters', 400);
+    }
+
+    if (!departmentId) {
+      throw this.createError('Department ID is required', 400);
+    }
+
+    const searchTerm = query.trim();
+
+    console.log('🔍 Searching profiles in department:', departmentId, 'with term:', searchTerm, 'for project:', projectId);
+
+    // Get all profiles matching the search term in the same department
+    const { data: profiles, error: searchError } = await this.supabase
+      .from('profiles')
+      .select('id, fullname, role_id, department_id')
+      .eq('department_id', departmentId)
+      .ilike('fullname', `%${searchTerm}%`);
+
+    if (searchError) {
+      console.error('❌ Search error:', searchError);
+      throw this.createError(searchError.message, searchError.status || 500);
+    }
+
+    console.log('📦 Found profiles in department:', profiles?.length || 0);
+
+    // Add placeholder email for now
+    const profilesWithEmail = (profiles || []).map(profile => ({
+      ...profile,
+      email: null
+    }));
+
+    // If projectId is provided, exclude users who are already collaborators
+    if (projectId) {
+      const { data: existingCollaborators, error: collabError } = await this.supabase
+        .from('project_collaborator')
+        .select('collaborator_id')
+        .eq('project_id', projectId);
+
+      if (collabError) {
+        console.error('❌ Collaborator fetch error:', collabError);
+        throw this.createError(collabError.message, collabError.status || 500);
+      }
+
+      const existingIds = new Set((existingCollaborators || []).map(c => c.collaborator_id));
+      
+      console.log('📋 Existing collaborator IDs:', Array.from(existingIds));
+
+      // Also exclude the project owner
+      const { data: project, error: projectError } = await this.supabase
+        .from('project')
+        .select('owner')
+        .eq('id', projectId)
+        .single();
+
+      if (!projectError && project) {
+        existingIds.add(project.owner);
+        console.log('👤 Project owner:', project.owner);
+      }
+
+      const filtered = profilesWithEmail.filter(p => !existingIds.has(p.id));
+      console.log('✅ Filtered results (department only):', filtered.length);
+      return filtered;
+    }
+
+    return profilesWithEmail;
+  }
+
   async getById(id) {
     const { data, error } = await this.supabase
       .from('profiles')

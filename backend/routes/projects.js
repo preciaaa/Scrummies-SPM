@@ -15,6 +15,7 @@ router.get('/:id/collaborators', controller.getCollaborators);
 // POST routes
 router.post('/', controller.createProject);
 router.post('/project_collaborators', controller.addCollaborator);
+router.post('/:projectId/invite', controller.inviteCollaborator);
 
 // PATCH routes
 router.patch('/:id', controller.updateProject);

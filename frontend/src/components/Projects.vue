@@ -50,6 +50,7 @@
       :projectId="selectedProjectId"
       @close="collaboratorModalOpen = false"
       :currentUserId="currentUser ? currentUser.id : null"
+      :currentUserDepartment="currentUser ? currentUser.department_id : null"
       :isOwner="isCurrentUserOwner"
     />
   </div>

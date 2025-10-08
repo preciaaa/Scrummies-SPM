@@ -14,6 +14,7 @@ class ProjectController {
     this.getCollaborators = this.getCollaborators.bind(this);
     this.getCollaboratorProjects = this.getCollaboratorProjects.bind(this);
     this.addCollaborator = this.addCollaborator.bind(this);
+    this.inviteCollaborator = this.inviteCollaborator.bind(this);
     this.removeCollaborator = this.removeCollaborator.bind(this);
   }
 
@@ -105,6 +106,15 @@ class ProjectController {
       res.status(201).json({ project_collaborator: projectCollaborator });
     } catch (error) {
       this.handleError(res, error);
+    }
+  }
+
+  async inviteCollaborator(req, res) {
+    try {
+      const invitation = await this.projectService.inviteCollaborator(req.body);
+      res.status(201).json({ invitation });
+    } catch (error) {
+      this.handleError(res, error, 409);
     }
   }
 
