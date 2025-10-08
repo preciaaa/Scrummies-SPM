@@ -212,6 +212,49 @@ class ProjectService {
 
     return data;
   }
+
+  async removeCollaborator(projectId, userId) {
+    // Delete the collaborator from project_collaborators
+    const { error: deleteError } = await this.supabase
+      .from('project_collaborator')
+      .delete()
+      .eq('project_id', projectId)
+      .eq('collaborator_id', userId);
+
+    if (deleteError) {
+      throw this.createError(deleteError.message, deleteError.status || 500);
+    }
+
+    // Remove task assignments for this user in this project
+    // First get all tasks in this project
+    const { data: tasks, error: tasksError } = await this.supabase
+      .from('task')
+      .select('id')
+      .eq('project_id', projectId);
+
+    if (tasksError) {
+      // Log but don't fail - collaborator is already removed
+      console.error('Error fetching tasks for cleanup:', tasksError);
+    } else if (tasks && tasks.length > 0) {
+      const taskIds = tasks.map(t => t.id);
+      
+      const { error: assignmentError } = await this.supabase
+        .from('task_assignment')
+        .delete()
+        .eq('user_id', userId)
+        .in('task_id', taskIds);
+
+      if (assignmentError) {
+        // Log but don't fail - collaborator is already removed
+        console.error('Error removing task assignments:', assignmentError);
+      }
+    }
+
+    return { 
+      success: true, 
+      message: 'Collaborator removed successfully' 
+    };
+  }
 }
 
 module.exports = ProjectService;

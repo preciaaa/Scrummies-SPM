@@ -14,6 +14,7 @@ class ProjectController {
     this.getCollaborators = this.getCollaborators.bind(this);
     this.getCollaboratorProjects = this.getCollaboratorProjects.bind(this);
     this.addCollaborator = this.addCollaborator.bind(this);
+    this.removeCollaborator = this.removeCollaborator.bind(this);
   }
 
   async listProjects(_req, res) {
@@ -104,6 +105,18 @@ class ProjectController {
       res.status(201).json({ project_collaborator: projectCollaborator });
     } catch (error) {
       this.handleError(res, error);
+    }
+  }
+
+  async removeCollaborator(req, res) {
+    try {
+      const result = await this.projectService.removeCollaborator(
+        req.params.projectId, 
+        req.params.userId
+      );
+      res.json(result);
+    } catch (error) {
+      this.handleError(res, error, 403);
     }
   }
 
