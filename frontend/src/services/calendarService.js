@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import supabase from './supabase.js'
 import { authService } from './supabase.js'
+import apiService from './apiService.js'
 
 // Composable for calendar data management
 export function useCalendarService() {
@@ -58,6 +59,33 @@ export function useCalendarService() {
         throw new Error('Access denied: You are not a member of this project')
       }
 
+      // Get project info to include owner in the team list
+      const { data: projectInfo, error: projectInfoError } = await supabase
+        .from('project')
+        .select(`
+          id,
+          owner,
+          owner_profile:owner (
+            id,
+            fullname,
+            email,
+            role:role_id (
+              role_id,
+              name
+            ),
+            department:department_id (
+              dept_id,
+              name
+            )
+          )
+        `)
+        .eq('id', targetProjectId)
+        .single()
+
+      if (projectInfoError) {
+        console.error('Error fetching project owner information:', projectInfoError)
+      }
+
       // Get all collaborators for the target project
       const { data: collaborators, error: collabError } = await supabase
         .from('project_collaborator')
@@ -80,6 +108,7 @@ export function useCalendarService() {
         .eq('project_id', targetProjectId)
 
       let teamMembers = []
+      let collaboratorFetchFailed = false
       
       if (!collabError && collaborators) {
         // Transform the collaborator data
@@ -91,6 +120,64 @@ export function useCalendarService() {
           role: collab.profiles.role?.name || 'Unknown',
           department: collab.profiles.department?.name || 'Unknown'
         }))
+      } else {
+        collaboratorFetchFailed = Boolean(collabError)
+        if (collabError) {
+          console.warn('Supabase collaborator query failed, will attempt API fallback:', collabError)
+        }
+      }
+
+      const isProjectOwner = projectInfo?.owner === user.id
+
+      // Ensure the project owner is part of the team
+      if (projectInfo?.owner_profile) {
+        const ownerProfile = {
+          id: projectInfo.owner_profile.id,
+          fullname: projectInfo.owner_profile.fullname,
+          email: projectInfo.owner_profile.email,
+          name: projectInfo.owner_profile.fullname,
+          role: projectInfo.owner_profile.role?.name || 'Unknown',
+          department: projectInfo.owner_profile.department?.name || 'Unknown'
+        }
+
+        const exists = teamMembers.some(member => member.id === ownerProfile.id)
+        if (!exists) {
+          teamMembers.push(ownerProfile)
+        }
+      }
+
+      // Fallback: fetch collaborators via API when Supabase RLS hides them
+      if (targetProjectId && (collaboratorFetchFailed || teamMembers.length === 0 || (isProjectOwner && teamMembers.every(member => member.id === user.id)))) {
+        try {
+          const response = await apiService.getProjectCollaborators(targetProjectId)
+          const collaboratorPayload = response?.data || response
+          const backendCollaborators = collaboratorPayload?.collaborators || []
+          const ROLE_NAME_MAP = { 1: 'Director', 2: 'Manager', 3: 'Employee', 4: 'Intern' }
+
+          backendCollaborators.forEach(collab => {
+            if (!collab?.id) {
+              return
+            }
+
+            const exists = teamMembers.some(member => member.id === collab.id)
+            if (exists) {
+              return
+            }
+
+            const roleName = collab.role?.name || ROLE_NAME_MAP[collab.role_id] || 'Unknown'
+
+            teamMembers.push({
+              id: collab.id,
+              fullname: collab.fullname || collab.name || 'Unknown',
+              email: collab.email || null,
+              name: collab.fullname || collab.name || 'Unknown',
+              role: roleName,
+              department: collab.department || 'Unknown'
+            })
+          })
+        } catch (apiError) {
+          console.error('API fallback for project collaborators failed:', apiError)
+        }
       }
 
       // Also get users who have tasks in this project (including current user)
@@ -250,8 +337,28 @@ export function useCalendarService() {
         throw new Error('Access denied: You are not a member of this project')
       }
 
+      // Determine project owner so we can tailor fallbacks
+      let projectOwnerId = null
+      try {
+        const { data: projectRecord, error: projectOwnerError } = await supabase
+          .from('project')
+          .select('owner')
+          .eq('id', targetProjectId)
+          .single()
+
+        if (!projectOwnerError) {
+          projectOwnerId = projectRecord?.owner || null
+        } else {
+          console.warn('Unable to fetch project owner before loading tasks:', projectOwnerError)
+        }
+      } catch (ownerLookupError) {
+        console.warn('Unexpected error fetching project owner before loading tasks:', ownerLookupError)
+      }
+
+      const isProjectOwner = projectOwnerId === user.id
+
       // Get tasks for the project, including owner and creator info
-      const { data: tasks, error: taskError } = await supabase
+      const { data: supabaseTasks, error: taskError } = await supabase
         .from('task')
         .select(`
           *,
@@ -278,7 +385,30 @@ export function useCalendarService() {
         .eq('project_id', targetProjectId)
         .order('created_at', { ascending: false })
 
-      if (taskError) throw taskError
+      let tasks = supabaseTasks || []
+
+      if (taskError) {
+        console.warn('Supabase task query failed, attempting API fallback:', taskError)
+      }
+
+      if (taskError || (tasks.length === 0 && isProjectOwner)) {
+        try {
+          const response = await apiService.getProjectTasksByProject({ projectId: targetProjectId })
+          const fallbackTasks = response?.data?.task || response?.data?.tasks || []
+
+          if (Array.isArray(fallbackTasks) && fallbackTasks.length > 0) {
+            console.log('Using backend API fallback for project tasks')
+            tasks = fallbackTasks
+          } else if (taskError) {
+            throw taskError
+          }
+        } catch (fallbackError) {
+          console.error('API fallback for project tasks failed:', fallbackError)
+          if (taskError) {
+            throw taskError
+          }
+        }
+      }
 
       // Also get task collaborators to identify all people involved in tasks
       const taskIds = tasks.map(task => task.id)
@@ -528,7 +658,23 @@ export function useCalendarService() {
         return false
       }
 
-      return data && data.length > 0
+      if (data && data.length > 0) {
+        return true
+      }
+
+      // Fall back to checking if the user is the project owner
+      const { data: projectInfo, error: projectError } = await supabase
+        .from('project')
+        .select('owner')
+        .eq('id', projectId)
+        .single()
+
+      if (projectError) {
+        console.error('Error fetching project owner:', projectError)
+        return false
+      }
+
+      return projectInfo?.owner === user.id
     } catch (err) {
       console.error('Error verifying project access:', err)
       return false

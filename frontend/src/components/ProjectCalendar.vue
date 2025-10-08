@@ -600,21 +600,50 @@ function getUserColor(name) {
   return member ? member.colorCode : '#6c757d'
 }
 
+function getAccessibleTextColor(hexColor) {
+  if (!hexColor) {
+    return '#ffffff'
+  }
+
+  let normalized = hexColor.replace('#', '')
+  if (normalized.length === 3) {
+    normalized = normalized.split('').map(char => char + char).join('')
+  }
+
+  const r = parseInt(normalized.substring(0, 2), 16)
+  const g = parseInt(normalized.substring(2, 4), 16)
+  const b = parseInt(normalized.substring(4, 6), 16)
+
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
+    return '#ffffff'
+  }
+
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000
+  return brightness > 180 ? '#000000' : '#ffffff'
+}
+
 // Get member color information
 function getMemberColorInfo(memberId) {
   const member = teamMembers.value.find(m => m.id === memberId)
   if (member) {
+    const textColor = getAccessibleTextColor(member.colorCode)
     return {
       colorCode: member.colorCode,
       colorName: member.color,
-      textColor: member.color === 'yellow' ? '#000000' : '#ffffff'
+      textColor
     }
   }
+  const fallbackColor = '#6c757d'
   return {
-    colorCode: '#6c757d',
+    colorCode: fallbackColor,
     colorName: 'gray',
-    textColor: '#ffffff'
+    textColor: getAccessibleTextColor(fallbackColor)
   }
+}
+
+function getMemberDisplayName(memberId) {
+  const member = teamMembers.value.find(m => m.id === memberId)
+  return member?.name || member?.originalName || null
 }
 
 function appendOverdueIndicator(targetEl) {
@@ -1028,6 +1057,8 @@ async function loadCalendarData() {
       const assigneeId = task.owner || task.createdBy
       const assigneeName = getAssigneeName(task, members)
       const memberColorInfo = getMemberColorInfo(assigneeId)
+      const ownerDisplayName = task.ownerName || getMemberDisplayName(task.owner) || assigneeName
+      const creatorDisplayName = task.creatorName || getMemberDisplayName(task.createdBy) || assigneeName
 
       console.log('Processing task:', task.title, 'deadline:', task.deadline, 'assignee:', assigneeName)
 
@@ -1061,8 +1092,8 @@ async function loadCalendarData() {
           collaborators: task.collaborators || [],
           createdBy: task.createdBy,
           owner: task.owner,
-          creatorName: task.creatorName,
-          ownerName: task.ownerName,
+          creatorName: creatorDisplayName,
+          ownerName: ownerDisplayName,
           isOverdue
         }
       }
@@ -1181,8 +1212,11 @@ function groupTasksByDateAndAssignee() {
 
 function calculateTaskSummary() {
   // Get tasks due this week
-  const now = new Date()
-  const weekStart = new Date(now.setDate(now.getDate() - now.getDay()))
+  const today = new Date()
+  const weekStart = new Date(today)
+  weekStart.setDate(today.getDate() - today.getDay())
+  weekStart.setHours(0, 0, 0, 0)
+
   const weekEnd = new Date(weekStart)
   weekEnd.setDate(weekStart.getDate() + 7)
 
@@ -1192,23 +1226,64 @@ function calculateTaskSummary() {
   })
 
   // Count tasks per user
-  const userTaskCounts = {}
-  thisWeekTasks.forEach(event => {
-    const assigneeName = event.extendedProps.assigneeName || 'Unassigned'
-    const taskCount = event.extendedProps.taskCount || 1
-    
-    if (!userTaskCounts[assigneeName]) {
-      userTaskCounts[assigneeName] = 0
+  const userTaskCounts = new Map()
+
+  const incrementTaskCount = (userId, userName, increment) => {
+    if (!userName) {
+      userName = 'Unassigned'
     }
-    userTaskCounts[assigneeName] += taskCount
+    const key = userId || `name:${userName}`
+    const existing = userTaskCounts.get(key) || { count: 0, id: userId || null, name: userName }
+    existing.count += increment
+    if (!existing.name) {
+      existing.name = userName
+    }
+    userTaskCounts.set(key, existing)
+  }
+
+  thisWeekTasks.forEach(event => {
+    const taskCount = event.extendedProps.taskCount || 1
+    const assigneeId = event.extendedProps.assigneeId
+    let assigneeName = event.extendedProps.assigneeName || 'Unassigned'
+
+    // Normalize assigneeName from teamMembers if available to ensure consistent labels
+    if (assigneeId) {
+      const member = teamMembers.value.find(m => m.id === assigneeId)
+      if (member) {
+        assigneeName = member.name
+      }
+    }
+
+    incrementTaskCount(assigneeId, assigneeName, taskCount)
+
+    const collaborators = event.extendedProps.collaborators || []
+    collaborators.forEach(collab => {
+      let collabProfile = collab
+      if (collab?.profiles) {
+        collabProfile = collab.profiles
+      }
+
+      const collaboratorId = collabProfile?.id || collab?.collaborator_id || null
+      const collaboratorName = collabProfile?.fullname || collabProfile?.name || collab?.fullname || collab?.name
+
+      // Avoid double-counting the assignee if they also appear as a collaborator
+      if (collaboratorId && collaboratorId === assigneeId) {
+        return
+      }
+
+      incrementTaskCount(collaboratorId, collaboratorName || 'Collaborator', taskCount)
+    })
   })
 
-  taskSummary.value = Object.keys(userTaskCounts).map(name => {
-    const member = teamMembers.value.find(m => m.name === name || m.originalName === name)
+  taskSummary.value = Array.from(userTaskCounts.values()).map(entry => {
+    const member = entry.id
+      ? teamMembers.value.find(m => m.id === entry.id)
+      : teamMembers.value.find(m => m.name === entry.name || m.originalName === entry.name)
+
     return {
-      name: member?.name || name, // Use 'You' if it's the current user
-      count: userTaskCounts[name],
-      userId: member?.id || null
+      name: member?.name || entry.name,
+      count: entry.count,
+      userId: member?.id || entry.id || null
     }
   })
 }
@@ -2623,8 +2698,3 @@ background-color: #d93025;
   flex-shrink: 0;
 }
 </style>
-
-
-
-
-
