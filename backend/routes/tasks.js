@@ -13,6 +13,7 @@ router.delete('/:taskId/collaborators/:collaboratorId', controller.removeTaskCol
 router.get('/:id', controller.getTask);
 router.post('/', controller.createTask);
 router.patch('/:id', controller.updateTask);
+router.patch('/subtask/:id', controller.updateSubtask);
 router.delete('/:id', controller.deleteTask);
 
 module.exports = router;

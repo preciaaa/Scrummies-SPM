@@ -436,6 +436,37 @@ async getByIdEnriched(id) {
     return data || [];
   }
 
+  async updateSubtask(id, updates) {
+    if (!id) {
+      throw this.createError('Subtask ID is required', 400);
+    }
+
+    // Auto update timestamps
+    const payload = {
+      ...updates,
+      last_updated: new Date().toISOString(),
+    };
+
+    if (payload.status === 'completed') {
+      payload.completed_datetime = new Date().toISOString();
+    } else if (payload.status && payload.status !== 'completed') {
+      payload.completed_datetime = null;
+    }
+
+    const { data, error } = await this.supabase
+      .from('task')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      throw this.createError(error.message, error.status || 400);
+    }
+
+    return data;
+  }
+
   // Get task collaborators
   async getTaskCollaborators(taskId) {
     const { data, error } = await this.supabase

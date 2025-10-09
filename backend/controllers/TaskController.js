@@ -10,6 +10,7 @@ class TaskController {
     this.getTask = this.getTask.bind(this);
     this.createTask = this.createTask.bind(this);
     this.updateTask = this.updateTask.bind(this);
+    this.updateSubtask = this.updateSubtask.bind(this);
     this.deleteTask = this.deleteTask.bind(this);
     this.assignTask = this.assignTask.bind(this);
   }
@@ -68,6 +69,15 @@ class TaskController {
     try {
       const task = await this.taskService.updateTask(req.params.id, req.body);
       res.json({ task });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async updateSubtask(req, res) {
+    try {
+      const subtask = await this.taskService.updateSubtask(req.params.id, req.body);
+      res.json({ subtask });
     } catch (error) {
       this.handleError(res, error, 400);
     }
