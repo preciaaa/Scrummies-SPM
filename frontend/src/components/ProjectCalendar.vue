@@ -1,5 +1,7 @@
 <template>
-  <div class="calendar-container">
+  <div class="calendar-container" :class="{ 'modal-mode': isModal }">
+
+
     <!-- Top Navigation Bar -->
     <div class="calendar-header" v-if="!props.isModal">
       <div class="calendar-nav-left">
@@ -20,19 +22,21 @@
           <h1 class="calendar-title">Project Calendar</h1>
         </div>
         <button class="btn today-btn" @click="goToToday">Today</button>
-        <div class="nav-arrows">
-          <button class="btn nav-arrow" @click="goToPrevious">
-            <svg width="20" height="20" viewBox="0 0 24 24">
-              <path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2" fill="none"/>
-            </svg>
-          </button>
-          <button class="btn nav-arrow" @click="goToNext">
-            <svg width="20" height="20" viewBox="0 0 24 24">
-              <path d="M9 18L15 12L9 6" stroke="currentColor" stroke-width="2" fill="none"/>
-            </svg>
-          </button>
+        <div class="month-nav">
+          <div class="nav-arrows">
+            <button class="btn nav-arrow" @click="goToPrevious">
+              <svg width="20" height="20" viewBox="0 0 24 24">
+                <path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2" fill="none"/>
+              </svg>
+            </button>
+            <button class="btn nav-arrow" @click="goToNext">
+              <svg width="20" height="20" viewBox="0 0 24 24">
+                <path d="M9 18L15 12L9 6" stroke="currentColor" stroke-width="2" fill="none"/>
+              </svg>
+            </button>
+          </div>
+          <h2 class="current-month">{{ currentDateTitle }}</h2>
         </div>
-        <h2 class="current-month">{{ currentDateTitle }}</h2>
       </div>
       
       <div class="calendar-nav-right">
@@ -48,13 +52,6 @@
             class="search-input"
             @input="filterTasks"
           />
-        </div>
-        <div class="view-selector">
-          <select v-model="currentView" @change="changeView" class="view-select">
-            <option value="dayGridMonth">Month</option>
-            <option value="timeGridWeek">Week</option>
-            <option value="timeGridDay">Day</option>
-          </select>
         </div>
       </div>
     </div>
@@ -189,7 +186,7 @@
       </div>
 
       <!-- Main Calendar Area -->
-      <div class="calendar-main">
+      <div class="calendar-main" :class="{ 'is-filtering': isFiltering }">
         <!-- Loading State -->
         <div v-if="isLoading" class="calendar-loading">
           <div class="loading-spinner"></div>
@@ -232,7 +229,12 @@
         >
           <div class="popover-header">
             <h4 class="task-title">
-              <span class="task-title-text">{{ selectedTask?.title }}</span>
+              <span
+                class="task-title-text"
+                :title="selectedTaskOriginalTitle"
+              >
+                {{ truncatedSelectedTaskTitle }}
+              </span>
               <span
                 v-if="selectedTask?.extendedProps?.isOverdue"
                 class="overdue-indicator overdue-indicator--popover"
@@ -248,6 +250,15 @@
           </div>
           
           <div class="popover-content">
+            <!-- Description first -->
+            <div class="detail-row" v-if="selectedTask?.extendedProps?.description">
+              <span class="detail-label">📝 Description</span>
+              <div class="detail-value description">
+                {{ selectedTask.extendedProps.description }}
+              </div>
+            </div>
+
+            <!-- Then Deadline -->
             <div class="detail-row" v-if="selectedTask?.start">
               <span class="detail-label">📅 Deadline</span>
               <span class="detail-value">{{ formatTaskDateWithTime(selectedTask.start) }}</span>
@@ -295,13 +306,6 @@
                 No additional collaborators assigned
               </div>
             </div>
-            
-            <div class="detail-row" v-if="selectedTask?.extendedProps?.description">
-              <span class="detail-label">📝 Description</span>
-              <div class="detail-value description">
-                {{ selectedTask.extendedProps.description }}
-              </div>
-            </div>
           </div>
         </div>
       </div>
@@ -310,7 +314,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, defineProps, defineEmits, defineExpose } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, defineProps, defineEmits, defineExpose } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -322,6 +326,22 @@ import { authService } from '../services/supabase.js'
 // Get route and router for accessing URL params and navigation
 const route = useRoute()
 const router = useRouter()
+
+const MAX_DISPLAY_TITLE_LENGTH = 9
+
+function normalizeMemberId(value) {
+  if (value === null || value === undefined) return null
+  return String(value)
+}
+
+function truncateTitle(title, maxLength = MAX_DISPLAY_TITLE_LENGTH) {
+  if (!title) return ''
+  const trimmed = String(title).trim()
+  if (trimmed.length <= maxLength) {
+    return trimmed
+  }
+  return `${trimmed.slice(0, maxLength).trimEnd()}...`
+}
 
 // Component props
 const props = defineProps({
@@ -370,6 +390,14 @@ const taskSummary = ref([])
 
 // Task details panel
 const selectedTask = ref(null)
+const selectedTaskOriginalTitle = computed(() =>
+  selectedTask.value?.extendedProps?.originalTitle ||
+  selectedTask.value?.title ||
+  ''
+)
+const truncatedSelectedTaskTitle = computed(() =>
+  truncateTitle(selectedTaskOriginalTitle.value)
+)
 const showTaskDetails = ref(false)
 const popoverStyle = ref({})
 const clickPosition = ref({ x: 0, y: 0 })
@@ -386,6 +414,7 @@ const calendarService = useCalendarService()
 // Calendar events (filtered)
 const calendarEvents = ref([])
 const allEvents = ref([])
+const isFiltering = ref(false)
 
 // Computed for select all functionality
 const allMembersSelected = computed(() => {
@@ -404,7 +433,7 @@ const taskCollaboratorEntries = computed(() => {
 
     return {
       id: evt.id,
-      title: evt.title,
+      title: extended.originalTitle || evt.title,
       deadline: evt.start,
       status: extended.status || '',
       ownerName: extended.assigneeName || extended.ownerName || '',
@@ -441,8 +470,12 @@ const calendarOptions = computed(() => ({
   eventDidMount: handleEventMount,
   datesSet: handleDatesSet,
   eventClassNames: (arg) => {
-    const displayMemberId = arg.event.extendedProps.displayMemberId || arg.event.extendedProps.assigneeId
-    const member = teamMembers.value.find(m => m.id === displayMemberId)
+    const displayMemberId = normalizeMemberId(
+      arg.event.extendedProps.displayMemberId || arg.event.extendedProps.assigneeId
+    )
+    const member = displayMemberId
+      ? teamMembers.value.find(m => m.id === displayMemberId)
+      : null
     return member ? [`event-${member.color}`] : ['event-gray']
   },
   eventTimeFormat: {
@@ -472,13 +505,6 @@ function goToNext() {
   const calendarApi = fullCalendar.value?.getApi()
   if (calendarApi) {
     calendarApi.next()
-  }
-}
-
-function changeView() {
-  const calendarApi = fullCalendar.value?.getApi()
-  if (calendarApi) {
-    calendarApi.changeView(currentView.value)
   }
 }
 
@@ -624,7 +650,8 @@ function getAccessibleTextColor(hexColor) {
 
 // Get member color information
 function getMemberColorInfo(memberId) {
-  const member = teamMembers.value.find(m => m.id === memberId)
+  const normalizedId = normalizeMemberId(memberId)
+  const member = teamMembers.value.find(m => m.id === normalizedId)
   if (member) {
     const textColor = getAccessibleTextColor(member.colorCode)
     return {
@@ -642,34 +669,41 @@ function getMemberColorInfo(memberId) {
 }
 
 function getMemberDisplayName(memberId) {
-  const member = teamMembers.value.find(m => m.id === memberId)
+  const normalizedId = normalizeMemberId(memberId)
+  const member = teamMembers.value.find(m => m.id === normalizedId)
   return member?.name || member?.originalName || null
 }
 
-function appendOverdueIndicator(targetEl) {
-  if (!targetEl) return
+function updateEventTitleContent(targetEl, originalTitle, isOverdue = false) {
+  if (!targetEl) return ''
 
-  targetEl.classList.add('event-title-with-indicator')
+  const safeOriginal = originalTitle ? String(originalTitle).trim() : ''
+  // Truncate at 9 characters for overdue tasks, 12 for normal tasks
+  const maxLength = isOverdue ? 9 : 12
+  const displayTitle = truncateTitle(safeOriginal, maxLength)
 
-  if (!targetEl.querySelector('.overdue-indicator--event')) {
+  targetEl.dataset.originalTitle = safeOriginal
+  targetEl.innerHTML = ''
+
+  // Add overdue indicator before the title
+  if (isOverdue) {
     const indicator = document.createElement('span')
     indicator.className = 'overdue-indicator overdue-indicator--event'
     indicator.setAttribute('aria-label', 'Overdue task')
     indicator.setAttribute('title', 'Overdue task')
-    indicator.textContent = '!'
+    indicator.textContent = '●'
     targetEl.appendChild(indicator)
   }
-}
 
-function removeOverdueIndicator(targetEl) {
-  if (!targetEl) return
+  const textSpan = document.createElement('span')
+  textSpan.className = 'event-title-text'
+  textSpan.textContent = displayTitle
+  targetEl.appendChild(textSpan)
 
-  const indicator = targetEl.querySelector('.overdue-indicator--event')
-  if (indicator) {
-    indicator.remove()
-  }
+  targetEl.classList.add('event-title-content')
+  targetEl.classList.toggle('event-title-content--overdue', isOverdue)
 
-  targetEl.classList.remove('event-title-with-indicator')
+  return displayTitle
 }
 
 function toggleCollaboratorBadge(element, shouldShow) {
@@ -694,6 +728,7 @@ function handleEventMount(info) {
   const element = info.el
   const event = info.event
   const isOverdue = !!event.extendedProps?.isOverdue
+  const originalTitle = event.extendedProps?.originalTitle || event.title || ''
 
   if (isOverdue) {
     element.classList.add('task-overdue')
@@ -709,7 +744,7 @@ function handleEventMount(info) {
   toggleCollaboratorBadge(element, hasCollaboratorMatch)
 
   // Tooltip summarises key metadata for quick hover peek
-  element.title = event.title + '\nAssignee: ' + (event.extendedProps.assigneeName || 'Unassigned') + '\nStatus: ' + (event.extendedProps.status || 'Unknown')
+  element.title = originalTitle + '\nAssignee: ' + (event.extendedProps.assigneeName || 'Unassigned') + '\nStatus: ' + (event.extendedProps.status || 'Unknown')
 
   // Rebuild event body for week/day views to surface richer context
   if (info.view.type.startsWith('timeGrid')) {
@@ -749,10 +784,7 @@ function handleEventMount(info) {
 
       const titleEl = document.createElement('div')
       titleEl.className = 'event-main-title'
-      titleEl.textContent = event.title
-      if (isOverdue) {
-        appendOverdueIndicator(titleEl)
-      }
+      updateEventTitleContent(titleEl, originalTitle, isOverdue)
       container.appendChild(titleEl)
 
       const metaItems = []
@@ -785,11 +817,7 @@ function handleEventMount(info) {
     }
   } else {
     const titleEl = element.querySelector('.fc-event-title')
-    if (isOverdue) {
-      appendOverdueIndicator(titleEl)
-    } else {
-      removeOverdueIndicator(titleEl)
-    }
+    updateEventTitleContent(titleEl, originalTitle, isOverdue)
   }
 
   // Add task count badge if there are multiple tasks
@@ -820,31 +848,68 @@ function filterTasks() {
   const hasQuery = query.length > 0
 
   const filteredEvents = []
+  const seenEventIds = new Set()
 
   allEvents.value.forEach(originalEvent => {
+    // Step 1: Check status filter
     if (!passesStatusFilter(originalEvent)) {
       return
     }
 
+    // Step 2: Check search query
     if (hasQuery && !matchesSearchQuery(originalEvent, query)) {
       return
     }
 
+    // Step 3: Evaluate member contexts (ownership/collaboration)
     const contexts = evaluateMemberContexts(originalEvent)
     if (!Array.isArray(contexts) || contexts.length === 0) {
       return
     }
 
+    // Step 4: Build events for each context
     contexts.forEach(context => {
-      filteredEvents.push(buildEventWithMemberContext(originalEvent, context))
+      const eventForDisplay = buildEventWithMemberContext(originalEvent, context)
+      if (seenEventIds.has(eventForDisplay.id)) {
+        return
+      }
+      seenEventIds.add(eventForDisplay.id)
+      filteredEvents.push(eventForDisplay)
     })
   })
 
-  calendarEvents.value = filteredEvents
+  console.log(`Filtered ${filteredEvents.length} events from ${allEvents.value.length} base tasks`)
+  return filteredEvents
 }
 
 function applyFilters() {
-  filterTasks()
+  isFiltering.value = true
+  const filteredEvents = filterTasks()
+  calendarEvents.value = filteredEvents
+  nextTick(() => {
+    const calendarApi = fullCalendar.value?.getApi()
+    if (calendarApi) {
+      calendarApi.batchRendering(() => {
+        calendarApi.getEventSources().forEach(source => source.remove())
+        calendarApi.removeAllEvents()
+        calendarApi.addEventSource(filteredEvents)
+        calendarApi.updateSize()
+      })
+    }
+
+    const raf = typeof window !== 'undefined' ? window.requestAnimationFrame : null
+    if (raf) {
+      raf(() => {
+        raf(() => {
+          isFiltering.value = false
+        })
+      })
+    } else {
+      setTimeout(() => {
+        isFiltering.value = false
+      }, 250)
+    }
+  })
 }
 
 function passesStatusFilter(event) {
@@ -864,17 +929,6 @@ function matchesSearchQuery(event, query) {
 }
 
 function evaluateMemberContexts(event) {
-  const ownerId = event.extendedProps.assigneeId
-  const collaborators = Array.isArray(event.extendedProps.collaborators)
-    ? event.extendedProps.collaborators.filter(Boolean)
-    : []
-
-  const selectedMembers = teamMembers.value.filter(member => member.selected)
-  const selectedIds = new Set(selectedMembers.map(member => member.id))
-
-  const contexts = []
-  const seenKeys = new Set()
-
   const ownedEnabled = !!ownershipFilters.value.owned
   const collaboratedEnabled = !!ownershipFilters.value.collaborated
 
@@ -882,78 +936,115 @@ function evaluateMemberContexts(event) {
     return []
   }
 
+  const ownerId = normalizeMemberId(event.extendedProps.assigneeId)
   const ownerMember = ownerId
     ? teamMembers.value.find(member => member.id === ownerId)
     : null
 
-  const pushContext = (type, member, extra = {}) => {
-    const key = `${type}-${member?.id || extra.keySuffix || 'fallback'}`
-    if (seenKeys.has(key)) return
-    seenKeys.add(key)
-    contexts.push({
-      type,
-      member,
-      ...extra
-    })
+  const selectedMembers = teamMembers.value.filter(member => member.selected)
+  const selectedIds = new Set(selectedMembers.map(member => member.id))
+  const ownerSelected = ownerMember ? selectedIds.has(ownerMember.id) : false
+
+  const collaborators = Array.isArray(event.extendedProps.collaborators)
+    ? event.extendedProps.collaborators.filter(Boolean)
+    : []
+
+  const contexts = []
+  const processedKeys = new Set()
+
+  const pushContext = (context) => {
+    const keyMemberId = context.member ? normalizeMemberId(context.member.id) : null
+    const key = `${context.type}-${keyMemberId || context.keySuffix || 'global'}`
+    if (processedKeys.has(key)) return
+    processedKeys.add(key)
+    contexts.push(context)
   }
 
-  if (ownedEnabled && ownerMember && selectedIds.has(ownerMember.id)) {
-    pushContext('owned', ownerMember, { relation: 'owner' })
+  if (ownedEnabled) {
+    if (ownerMember && ownerSelected) {
+      pushContext({
+        type: 'owned',
+        member: ownerMember,
+        relation: 'owner'
+      })
+    } else if (!ownerId) {
+      pushContext({
+        type: 'owned',
+        member: null,
+        relation: 'owner',
+        keySuffix: 'unassigned'
+      })
+    } else if (ownerId && !ownerMember) {
+      pushContext({
+        type: 'owned',
+        member: null,
+        relation: 'owner',
+        keySuffix: ownerId
+      })
+    }
   }
 
   if (collaboratedEnabled && collaborators.length > 0) {
-    const collaboratorIds = new Set()
+    const seenCollaboratorIds = new Set()
     collaborators.forEach(collaborator => {
-      const collaboratorId = collaborator?.id
-      if (!collaboratorId || collaboratorIds.has(collaboratorId)) return
-      collaboratorIds.add(collaboratorId)
-      if (!selectedIds.has(collaboratorId)) return
+      const collaboratorProfile = collaborator?.profiles || collaborator
+      const collaboratorId = normalizeMemberId(
+        collaboratorProfile?.id ?? collaborator?.collaborator_id
+      )
+      if (!collaboratorId || seenCollaboratorIds.has(collaboratorId)) {
+        return
+      }
+      seenCollaboratorIds.add(collaboratorId)
+
+      if (!selectedIds.has(collaboratorId)) {
+        return
+      }
+
       const member = teamMembers.value.find(m => m.id === collaboratorId)
-      if (!member) return
-      pushContext('collaborated', member, {
+      if (!member) {
+        return
+      }
+
+      pushContext({
+        type: 'collaborated',
+        member,
         relation: 'collaborator',
-        collaborator
+        collaborator,
+        keySuffix: collaboratorId
       })
     })
-  }
-
-  if (contexts.length === 0 && ownedEnabled) {
-    if (!ownerId || !ownerMember) {
-      pushContext('owned', ownerMember, {
-        relation: 'owner',
-        fallback: true,
-        keySuffix: ownerId || 'unassigned'
-      })
-    }
   }
 
   return contexts
 }
 
 function buildEventWithMemberContext(event, context) {
+  const baseExtendedProps = event.extendedProps || {}
   const member = context.member || null
   const colorInfo = member ? getMemberColorInfo(member.id) : null
-  const baseExtendedProps = event.extendedProps || {}
+  const contextMemberId = member ? normalizeMemberId(member.id) : context.keySuffix || null
+  const uniqueId = `${event.id}-${context.type}-${contextMemberId || 'global'}`
 
-  const contextIdSuffix = member?.id || context.keySuffix || 'fallback'
   const clonedEvent = {
     ...event,
-    id: String(`${event.id}-${context.type}-${contextIdSuffix}`),
+    id: String(uniqueId),
+    title: baseExtendedProps.originalTitle || event.title,
     backgroundColor: colorInfo ? colorInfo.colorCode : event.backgroundColor,
     borderColor: colorInfo ? colorInfo.colorCode : event.borderColor,
     textColor: colorInfo ? colorInfo.textColor : event.textColor,
     extendedProps: {
       ...baseExtendedProps,
       matchType: context.type,
+      contextType: context.type,
       relation: context.relation,
-      displayMemberId: member?.id || baseExtendedProps.assigneeId,
-      displayMemberName: member?.name || member?.originalName || null,
+      displayMemberId: contextMemberId || baseExtendedProps.assigneeId,
+      displayMemberName: member
+        ? (member.name || member.originalName)
+        : baseExtendedProps.assigneeName || null,
       hasCollaboratorMatch: context.type === 'collaborated',
       isCollaboratorView: context.type === 'collaborated',
-      contextMemberId: member?.id || null,
-      contextMemberName: member?.name || member?.originalName || null,
-      baseEventId: baseExtendedProps.baseEventId || event.id,
-      collaboratorContext: context.type === 'collaborated' ? (context.collaborator || null) : null
+      collaboratorContext: context.collaborator || null,
+      baseEventId: baseExtendedProps.baseEventId || event.id
     }
   }
 
@@ -1011,6 +1102,12 @@ async function loadCalendarData() {
     // Get current user info for comparison
     const currentUser = await authService.getCurrentUser()
     const currentUserProfile = await authService.getProfile(currentUser?.id)
+    const currentUserIdNormalized = normalizeMemberId(currentUser?.id)
+
+    const memberLookup = new Map()
+    members.forEach(member => {
+      memberLookup.set(normalizeMemberId(member.id), member)
+    })
     
     // Sort members by role hierarchy and alphabetically, with current user at top
     const sortedMembers = [...members].sort((a, b) => {
@@ -1033,16 +1130,19 @@ async function loadCalendarData() {
       return aName.localeCompare(bName)
     })
     
-    teamMembers.value = sortedMembers.map((member, index) => ({
-      id: member.id,
-      name: member.id === currentUser?.id ? 'You' : (member.fullname || member.name),
-      originalName: member.fullname || member.name,
-      role: member.role,
-      isCurrentUser: member.id === currentUser?.id,
-      color: getColorName(index),
-      colorCode: getColorCode(index),
-      selected: true
-    }))
+    teamMembers.value = sortedMembers.map((member, index) => {
+      const normalizedId = normalizeMemberId(member.id)
+      return {
+        id: normalizedId,
+        name: normalizedId === currentUserIdNormalized ? 'You' : (member.fullname || member.name),
+        originalName: member.fullname || member.name,
+        role: member.role,
+        isCurrentUser: normalizedId === currentUserIdNormalized,
+        color: getColorName(index),
+        colorCode: getColorCode(index),
+        selected: true
+      }
+    })
     
     console.log('Processed team members for UI:', teamMembers.value)
 
@@ -1054,13 +1154,16 @@ async function loadCalendarData() {
     const now = new Date()
 
     allEvents.value = tasks.map(task => {
-      const assigneeId = task.owner || task.createdBy
-      const assigneeName = getAssigneeName(task, members)
+      const assigneeId = normalizeMemberId(task.owner || task.createdBy)
+      const assigneeName = getAssigneeName(task, memberLookup)
       const memberColorInfo = getMemberColorInfo(assigneeId)
       const ownerDisplayName = task.ownerName || getMemberDisplayName(task.owner) || assigneeName
       const creatorDisplayName = task.creatorName || getMemberDisplayName(task.createdBy) || assigneeName
 
-      console.log('Processing task:', task.title, 'deadline:', task.deadline, 'assignee:', assigneeName)
+      const rawTitle = typeof task.title === 'string' ? task.title : ''
+      const trimmedTitle = rawTitle.trim()
+      const originalTitle = trimmedTitle.length > 0 ? trimmedTitle : 'Untitled Task'
+      console.log('Processing task:', originalTitle, 'deadline:', task.deadline, 'assignee:', assigneeName)
 
       const isCompleted = (task.status || '').toLowerCase() === 'completed'
       const deadline = task.deadline ? new Date(task.deadline) : null
@@ -1075,7 +1178,7 @@ async function loadCalendarData() {
 
       return {
         id: task.id,
-        title: task.title,
+        title: originalTitle,
         start: task.deadline || task.created_at,
         backgroundColor: memberColorInfo.colorCode,
         borderColor: memberColorInfo.colorCode,
@@ -1094,7 +1197,8 @@ async function loadCalendarData() {
           owner: task.owner,
           creatorName: creatorDisplayName,
           ownerName: ownerDisplayName,
-          isOverdue
+          isOverdue,
+          originalTitle
         }
       }
     })
@@ -1125,20 +1229,20 @@ async function loadCalendarData() {
 }
 
 function getColorName(index) {
-  const colors = ['purple', 'blue', 'orange', 'green', 'red', 'teal', 'pink', 'yellow']
+  const colors = ['purple', 'blue', 'orange', 'darkgreen', 'brown', 'teal', 'pink', 'lightblue']
   return colors[index % colors.length]
 }
 
 function getColorCode(index) {
   const colorCodes = [
-    '#6f42c1', // purple
-    '#0d6efd', // blue
-    '#fd7e14', // orange
-    '#198754', // green
-    '#dc3545', // red
-    '#20c997', // teal
-    '#d63384', // pink
-    '#ffc107'  // yellow
+    '#6f42c1', // purple (dark)
+    '#007bff', // blue (dark)
+    '#fd7e14', // orange (dark)
+    '#155724', // dark green
+    '#8d4925', // brown (dark)
+    '#17a2b8', // teal (dark)
+    '#e83e8c', // pink (dark)
+    '#87ceeb'  // light blue (light color - needs black text)
   ]
   return colorCodes[index % colorCodes.length]
 }
@@ -1156,9 +1260,11 @@ function getTaskColor(task) {
   return '#0d6efd' // default blue
 }
 
-function getAssigneeName(task, members) {
-  const assigneeId = task.owner || task.createdBy
-  const assignee = members.find(m => m.id === assigneeId)
+function getAssigneeName(task, memberLookup) {
+  const assigneeId = normalizeMemberId(task.owner || task.createdBy)
+  if (!assigneeId) return 'Unassigned'
+
+  const assignee = memberLookup.get(assigneeId)
   if (!assignee) return 'Unassigned'
   
   // Check if this assignee is the current user in teamMembers
@@ -1190,18 +1296,24 @@ function groupTasksByDateAndAssignee() {
     } else {
       // Create a merged event
       const firstEvent = events[0]
-      const taskTitles = events.map(e => e.title).join(', ')
+      const taskTitles = events
+        .map(e => e.extendedProps?.originalTitle || e.title)
+        .join(', ')
       const totalTasks = events.length
+      const mergedOriginalTitle = totalTasks > 1
+        ? `${totalTasks} tasks`
+        : (firstEvent.extendedProps?.originalTitle || firstEvent.title)
       
       mergedEvents.push({
         ...firstEvent,
-        title: totalTasks > 1 ? `${totalTasks} tasks` : firstEvent.title,
+        title: mergedOriginalTitle,
         extendedProps: {
           ...firstEvent.extendedProps,
           taskCount: totalTasks,
           originalTasks: events,
           description: `Multiple tasks: ${taskTitles}`,
-          isOverdue: events.some(e => e.extendedProps?.isOverdue)
+          isOverdue: events.some(e => e.extendedProps?.isOverdue),
+          originalTitle: mergedOriginalTitle
         }
       })
     }
@@ -1263,7 +1375,7 @@ function calculateTaskSummary() {
         collabProfile = collab.profiles
       }
 
-      const collaboratorId = collabProfile?.id || collab?.collaborator_id || null
+      const collaboratorId = normalizeMemberId(collabProfile?.id || collab?.collaborator_id || null)
       const collaboratorName = collabProfile?.fullname || collabProfile?.name || collab?.fullname || collab?.name
 
       // Avoid double-counting the assignee if they also appear as a collaborator
@@ -1285,12 +1397,33 @@ function calculateTaskSummary() {
       count: entry.count,
       userId: member?.id || entry.id || null
     }
+  }).sort((a, b) => {
+    // Get current user info
+    const currentUser = authService.getCurrentUser()
+    const currentUserId = currentUser?.id
+    
+    // Check if 'a' is the current user
+    const aIsCurrentUser = a.userId === currentUserId || a.name === 'You'
+    // Check if 'b' is the current user  
+    const bIsCurrentUser = b.userId === currentUserId || b.name === 'You'
+    
+    // Current user goes first
+    if (aIsCurrentUser && !bIsCurrentUser) return -1
+    if (!aIsCurrentUser && bIsCurrentUser) return 1
+    
+    // If neither or both are current user, sort by task count (descending)
+    return b.count - a.count
   })
 }
 
 // Initialize component
 onMounted(async () => {
   await loadCalendarData()
+  
+  // Disable body scrolling if this is a modal
+  if (props.isModal) {
+    document.body.style.overflow = 'hidden'
+  }
   
   // Set initial date title
   await nextTick()
@@ -1302,61 +1435,80 @@ onMounted(async () => {
   }
 })
 
+// Cleanup on unmount
+onUnmounted(() => {
+  // Re-enable body scrolling when component is destroyed
+  if (props.isModal) {
+    document.body.style.overflow = ''
+  }
+})
+
 // Expose methods for parent components
 defineExpose({
   goToToday,
   goToPrevious,
-  goToNext
+  goToNext,
+  currentDateTitle,
+  createNewTask
 })
 </script>
 
 <style scoped>
 .calendar-container {
   min-height: 100vh;
-  background: #ffffff;
+  background: #fafbfc;
   margin: 0;
   padding: 0;
-  font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
+  font-family: 'Google Sans', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  color: #202124;
+  line-height: 1.5;
 }
 
+
+
 .calendar-header {
-  background: white;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid #e8eaed;
-  padding: 0px 24px;
+  padding: 16px 32px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 64px;
+  height: 72px;
   position: sticky;
   top: 0;
   z-index: 100;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
 .calendar-nav-left {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
 }
 
 .back-button {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: none;
+  background: #ffffff;
   border: 1px solid #dadce0;
   padding: 8px 16px;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 14px;
   color: #3c4043;
   font-weight: 500;
-  transition: all 0.2s;
+  transition: all 0.15s ease;
   cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .back-button:hover {
   background-color: #f8f9fa;
   border-color: #4285f4;
   color: #4285f4;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(66, 133, 244, 0.15);
 }
 
 
@@ -1364,67 +1516,96 @@ defineExpose({
 .calendar-branding {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 
 .calendar-icon {
   flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(66, 133, 244, 0.2));
 }
 
 .calendar-title {
-  font-size: 22px;
-  color: #3c4043;
+  font-size: 24px;
+  color: #202124;
   margin: 0;
-  font-weight: 400;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .today-btn {
-  background: none;
+  background: #ffffff;
   border: 1px solid #dadce0;
   padding: 8px 16px;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 14px;
   color: #3c4043;
   font-weight: 500;
-  transition: all 0.2s;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .today-btn:hover {
   background-color: #f8f9fa;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  border-color: #4285f4;
+  color: #4285f4;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(66, 133, 244, 0.15);
+}
+
+.month-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .nav-arrows {
   display: flex;
   gap: 4px;
+  background: #ffffff;
+  border: 1px solid #c4c7cc;
+  border-radius: 9999px;
+  padding: 4px;
+  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.08);
 }
 
 .nav-arrow {
   background: none;
-  border: none;
+  border: 1px solid transparent;
   padding: 8px;
-  border-radius: 50%;
-  color: #5f6368;
-  transition: background-color 0.2s;
-  width: 40px;
-  height: 40px;
+  border-radius: 9999px;
+  color: #1a73e8;
+  transition: all 0.2s ease;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .nav-arrow:hover {
-  background-color: #f1f3f4;
+  background-color: #e8f0fe;
+  border-color: #1a73e8;
+  color: #0b57d0;
+  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.2);
+}
+
+.nav-arrow:focus-visible {
+  outline: 2px solid rgba(26, 115, 232, 0.6);
+  outline-offset: 2px;
+}
+
+.nav-arrow:active {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: 0 1px 3px rgba(26, 115, 232, 0.2);
 }
 
 .current-month {
   font-size: 22px;
-  color: #3c4043;
+  color: #1f1f1f;
   margin: 0;
-  font-weight: 400;
-  margin-left: 8px;
+  font-weight: 600;
   white-space: nowrap;
-  min-width: 200px;
+  min-width: 0;
 }
 
 .calendar-nav-right {
@@ -1437,15 +1618,23 @@ defineExpose({
   position: relative;
   display: flex;
   align-items: center;
-  background: #f1f3f4;
+  background: #f8f9fa;
+  border: 1px solid #e8eaed;
   border-radius: 24px;
-  padding: 8px 16px;
-  transition: all 0.2s;
+  padding: 10px 18px;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
 .search-container:focus-within {
   background: white;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  border-color: #4285f4;
+  box-shadow: 0 2px 12px rgba(66, 133, 244, 0.15);
+}
+
+.search-container:hover {
+  border-color: #dadce0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
 .search-icon {
@@ -1481,54 +1670,69 @@ defineExpose({
   color: #5f6368;
 }
 
-.view-select {
-  background: none;
-  border: 1px solid #dadce0;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 14px;
-  color: #3c4043;
-  outline: none;
-}
-
-
-
 .calendar-content {
   display: flex;
-  height: calc(100vh - 64px);
+  height: calc(100vh - 72px);
   overflow: hidden;
 }
 
+.calendar-container.modal-mode .calendar-content {
+  height: 100%;
+}
+
 .calendar-sidebar {
-  width: 256px;
-  background: white;
+  width: 280px;
+  background: linear-gradient(135deg, #ffffff 0%, #fafbfc 100%);
   border-right: 1px solid #e8eaed;
-  padding: 16px;
+  padding: 24px;
   overflow-y: auto;
-  height: calc(100vh - 64px);
+  height: calc(100vh - 72px);
   position: sticky;
-  top: 64px;
+  top: 72px;
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.05);
+  max-height: calc(100vh - 72px);
+}
+
+.calendar-container.modal-mode .calendar-sidebar {
+  height: 100%;
+  max-height: 100%;
+  top: 0;
+  position: static;
 }
 
 .create-btn {
-  background: #4285f4;
+  background: linear-gradient(135deg, #4285f4 0%, #34a853 100%);
   border: none;
-  border-radius: 24px;
+  border-radius: 28px;
   color: white;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 24px;
+  padding: 14px 28px;
   font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 32px;
-  transition: all 0.2s;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  font-weight: 600;
+  margin-bottom: 36px;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(66, 133, 244, 0.25);
+  cursor: pointer;
+  width: 100%;
+  justify-content: center;
 }
 
 .create-btn:hover {
-  background: #3367d6;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  background: linear-gradient(135deg, #3367d6 0%, #2e7d32 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(66, 133, 244, 0.35);
+}
+
+.create-btn:focus-visible {
+  outline: 2px solid rgba(66, 133, 244, 0.4);
+  outline-offset: 3px;
+}
+
+.create-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 6px rgba(66, 133, 244, 0.25);
 }
 
 .create-icon {
@@ -1536,22 +1740,24 @@ defineExpose({
 }
 
 .sidebar-section {
-  margin-bottom: 24px;
+  margin-bottom: 32px;
+  padding: 0px;
 }
 
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .sidebar-title {
-  font-size: 14px;
-  font-weight: 500;
-  color: #3c4043;
-  margin: 0;
+  font-size: 15px;
   font-weight: 600;
+  color: #202124;
+  margin: 0;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 
 .select-all-btn {
@@ -1618,12 +1824,15 @@ defineExpose({
 
 .filter-item,
 .member-item {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 1fr;
   align-items: center;
-  gap: 12px;
-  padding: 4px 0;
+  column-gap: 12px;
+  padding: 6px 4px;
   cursor: pointer;
   user-select: none;
+  width: 100%;
 }
 
 .filter-checkbox,
@@ -1631,6 +1840,12 @@ defineExpose({
   position: absolute;
   opacity: 0;
   cursor: pointer;
+  inset: 0;
+}
+
+.filter-item .checkmark,
+.member-item .member-checkmark {
+  justify-self: start;
 }
 
 .checkmark {
@@ -1691,6 +1906,7 @@ defineExpose({
 .member-name {
   font-size: 14px;
   color: #3c4043;
+  justify-self: start;
 }
 
 .empty-state {
@@ -1773,6 +1989,9 @@ defineExpose({
 .task-title-text {
   flex: 1 1 auto;
   min-width: 0;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.4;
 }
 
 .overdue-indicator {
@@ -1793,27 +2012,34 @@ defineExpose({
   flex-shrink: 0;
 }
 
-:deep(.event-title-with-indicator) {
-  display: flex;
+:deep(.event-title-content) {
+  display: flex !important;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
   width: 100%;
+  overflow: visible !important;
 }
 
-:deep(.event-title-with-indicator .overdue-indicator--event) {
-background-color: #d93025;
-  color: #fff;
-  border-radius: 50%;
-  font-size: 10px;
-  font-weight: 700;
+:deep(.event-title-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  max-width: 15ch;
+}
+
+:deep(.event-title-content--overdue .overdue-indicator--event) {
+  color: #d93025;
+  font-size: 12px;
   line-height: 1;
-  width: 14px;
-  height: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: 10%;
+  flex-shrink: 0;
+  margin-right: 4px;
+  font-weight: bold;
 }
 
 .close-btn {
@@ -1991,12 +2217,33 @@ background-color: #d93025;
 
 .calendar-main {
   flex: 1;
-  background: white;
-  padding: 16px 24px;
+  background: #ffffff;
+  padding: 0;
   overflow-y: auto;
   overflow-x: hidden;
   min-width: 0; /* Prevent flex item overflow */
   height: 100%;
+  border-radius: 12px 0 0 0;
+  margin: 0;
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.05);
+  position: relative;
+}
+
+.calendar-main :deep(.fc-event) {
+  transition: opacity 0.25s ease;
+}
+
+.calendar-main.is-filtering :deep(.fc-event) {
+  opacity: 0;
+}
+
+.calendar-main .fc {
+  padding: 24px 32px;
+  background: #ffffff;
+}
+
+.calendar-container.modal-mode .calendar-main {
+  border-radius: 0;
 }
 
 /* FullCalendar custom styles */
@@ -2005,7 +2252,7 @@ background-color: #d93025;
   font-size: 14px;
   width: 100%;
   overflow: visible;
-  height: auto !important;
+  min-height: 100%;
 }
 
 :deep(.fc-daygrid) {
@@ -2048,6 +2295,13 @@ background-color: #d93025;
   height: 100% !important;
 }
 
+:deep(.fc-scrollgrid-section-header) {
+  background: #ffffff !important;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
 /* Ensure proper column distribution */
 :deep(.fc-col-header-cell),
 :deep(.fc-daygrid-day) {
@@ -2070,6 +2324,10 @@ background-color: #d93025;
 
 :deep(.fc-col-header) {
   width: 100%;
+  background: #ffffff !important;
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 :deep(.fc-daygrid-day-events) {
@@ -2089,13 +2347,17 @@ background-color: #d93025;
 }
 
 :deep(.fc-col-header-cell) {
-  background: transparent;
-  border: none;
-  padding: 8px 4px;
+  background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%) !important;
+  border: 1px solid #e8eaed;
+  border-bottom: 2px solid #e8eaed;
+  padding: 12px 4px;
   width: 14.28571429% !important; /* Ensure equal width for all 7 days */
   min-width: 0;
   text-align: center;
   box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 /* Fix daygrid day cells to have equal widths */
@@ -2103,14 +2365,17 @@ background-color: #d93025;
   width: 14.28571429% !important; /* 100/7 = 14.28571429% */
   min-width: 0;
   box-sizing: border-box;
+  border: 1px solid #e8eaed !important;
+  background: #ffffff;
+  transition: all 0.2s ease;
 }
 
 :deep(.fc-col-header-cell-cushion) {
-  color: #5f6368;
-  font-weight: 500;
-  font-size: 12px;
+  color: #3c4043;
+  font-weight: 600;
+  font-size: 13px;
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.5px;
   text-decoration: none;
 }
 
@@ -2128,19 +2393,27 @@ background-color: #d93025;
 }
 
 :deep(.fc-daygrid-day:hover) {
-  background-color: #f8f9fa;
+  background-color: #f8f9fa !important;
+  border-color: #dadce0 !important;
 }
 
 :deep(.fc-daygrid-day-number) {
   color: #3c4043;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  padding: 4px 8px;
+  padding: 8px 12px;
   text-decoration: none;
   position: sticky;
   top: 0;
   z-index: 1;
   background: inherit;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+:deep(.fc-daygrid-day-number:hover) {
+  background-color: #f1f3f4;
+  color: #1a73e8;
 }
 
 :deep(.fc-day-today) {
@@ -2151,12 +2424,14 @@ background-color: #d93025;
   background-color: #4285f4;
   color: white;
   border-radius: 50%;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
   margin: 4px;
+  font-weight: 600;
+  box-shadow: 0 2px 4px rgba(66, 133, 244, 0.3);
 }
 
 /* Make adjacent month dates appear normal (not greyed out) */
@@ -2211,22 +2486,23 @@ background-color: #d93025;
 
 :deep(.fc-daygrid .fc-event) {
   border: none !important;
-  border-radius: 3px;
-  margin: 1px 1px;
-  font-size: 10px;
-  font-weight: 400;
+  border-radius: 6px;
+  margin: 2px 3px;
+  font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
-  padding: 1px 3px;
-  line-height: 1.1;
+  transition: all 0.2s ease;
+  padding: 2px 6px;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: visible;
   text-overflow: clip;
-  height: 14px !important;
+  height: 18px !important;
   display: flex;
   align-items: center;
   min-width: 0;
-  width: calc(100% - 2px);
+  width: calc(100% - 6px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 /* Time-grid (week/day view) styling */
@@ -2431,14 +2707,13 @@ background-color: #d93025;
 
 :deep(.fc-event:hover) {
   transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+  z-index: 10;
 }
 
 :deep(.fc-daygrid .fc-event-title) {
   font-weight: 500;
   color: white;
-  overflow: visible;
-  text-overflow: clip;
   white-space: nowrap;
   width: 100%;
   display: block;
@@ -2492,14 +2767,21 @@ background-color: #d93025;
 }
 
 /* Team member color classes */
-:deep(.event-purple) { background-color: #9c27b0 !important; }
-:deep(.event-blue) { background-color: #2196f3 !important; }
-:deep(.event-orange) { background-color: #ff9800 !important; }
-:deep(.event-green) { background-color: #4caf50 !important; }
-:deep(.event-red) { background-color: #f44336 !important; }
-:deep(.event-teal) { background-color: #009688 !important; }
-:deep(.event-pink) { background-color: #e91e63 !important; }
-:deep(.event-yellow) { background-color: #ffeb3b !important; color: #000 !important; }
+:deep(.event-purple) { background-color: #6f42c1 !important; color: white !important; }
+:deep(.event-blue) { background-color: #007bff !important; color: white !important; }
+:deep(.event-orange) { background-color: #fd7e14 !important; color: white !important; }
+:deep(.event-darkgreen) { background-color: #155724 !important; color: white !important; }
+:deep(.event-brown) { background-color: #8d4925 !important; color: white !important; }
+:deep(.event-teal) { background-color: #17a2b8 !important; color: white !important; }
+:deep(.event-pink) { background-color: #e83e8c !important; color: white !important; }
+:deep(.event-lightblue) { background-color: #87ceeb !important; color: black !important; }
+
+/* Ensure light blue events have black text for all child elements */
+:deep(.event-lightblue .fc-event-title),
+:deep(.event-lightblue .fc-event-time),
+:deep(.event-lightblue .event-title-text) {
+  color: black !important;
+}
 
 /* Responsive design */
 @media (max-width: 1024px) {

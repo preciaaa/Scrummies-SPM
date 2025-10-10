@@ -1,13 +1,36 @@
 <template>
   <div v-if="isVisible" class="calendar-modal-overlay" @click="closeModal">
     <div class="calendar-modal" @click.stop>
-      <!-- Simple Modal Header -->
+      <!-- Enhanced Modal Header with Navigation -->
       <div class="modal-header">
         <div class="header-left">
-          <h2 class="modal-title">{{ projectTitle }} - Calendar</h2>
-          <p class="modal-subtitle">Project schedule and tasks</p>
+          <div class="title-group">
+            <h2 class="modal-title">{{ projectTitle }} - Calendar</h2>
+            <p class="modal-subtitle">{{ currentDateTitle || 'Project schedule and tasks' }}</p>
+          </div>
+          <div class="modal-month-nav">
+            <div class="nav-controls">
+              <button class="nav-btn" @click="goToPrevious" title="Previous">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button class="nav-btn" @click="goToNext" title="Next">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+            <div class="month-display">{{ currentDateTitle }}</div>
+          </div>
         </div>
         <div class="header-right">
+          <button class="create-btn-modal" @click="handleCreateTask" title="Create Task">
+            <svg class="create-icon" width="20" height="20" viewBox="0 0 24 24">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <span>Create</span>
+          </button>
           <button class="action-btn close-btn" @click="closeModal" title="Close">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -22,8 +45,10 @@
       <div class="modal-content">
         <ProjectCalendar 
           v-if="projectId" 
+          ref="calendarRef"
           :projectId="projectId"
           :isModal="true"
+          @dateChanged="updateDateTitle"
         />
       </div>
     </div>
@@ -53,12 +78,18 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 const router = useRouter()
 
+// Calendar refs and state
+const calendarRef = ref(null)
+const currentDateTitle = ref('')
+
 // Watch for visibility changes to manage body scroll
 watch(() => props.isVisible, (newVal) => {
   if (newVal) {
     document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
   } else {
     document.body.style.overflow = ''
+    document.documentElement.style.overflow = ''
   }
 })
 
@@ -79,13 +110,40 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleEscapeKey)
-  document.body.style.overflow = '' // Reset body scroll when component unmounts
+  // Reset body scroll when component unmounts
+  document.body.style.overflow = ''
+  document.documentElement.style.overflow = ''
 })
 
 // Event handlers
 function closeModal() {
   emit('close')
   document.body.style.overflow = ''
+  document.documentElement.style.overflow = ''
+}
+
+// Calendar navigation methods
+function goToPrevious() {
+  if (calendarRef.value) {
+    calendarRef.value.goToPrevious()
+  }
+}
+
+function goToNext() {
+  if (calendarRef.value) {
+    calendarRef.value.goToNext()
+  }
+}
+
+function updateDateTitle(newTitle) {
+  currentDateTitle.value = newTitle
+}
+
+// Handle create task button
+function handleCreateTask() {
+  if (calendarRef.value && calendarRef.value.createNewTask) {
+    calendarRef.value.createNewTask()
+  }
 }
 
 // Optional: Navigate to dedicated route in fullscreen mode
@@ -154,7 +212,76 @@ function navigateToFullCalendar() {
 }
 
 .header-left {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 20px;
   flex: 1;
+  min-width: 0;
+}
+
+.title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: center;
+}
+
+.modal-month-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.month-display {
+  font-size: 20px;
+  font-weight: 600;
+  color: #1f1f1f;
+  white-space: nowrap;
+}
+
+.nav-controls {
+  display: flex;
+  gap: 4px;
+  background: #ffffff;
+  border: 1px solid #c4c7cc;
+  border-radius: 9999px;
+  padding: 4px;
+  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.08);
+}
+
+.nav-btn {
+  background: none;
+  border: 1px solid transparent;
+  padding: 8px;
+  border-radius: 9999px;
+  color: #1a73e8;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+}
+
+.nav-btn:hover {
+  background-color: #e8f0fe;
+  border-color: #1a73e8;
+  color: #0b57d0;
+  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.2);
+}
+
+.nav-btn:focus-visible {
+  outline: 2px solid rgba(26, 115, 232, 0.6);
+  outline-offset: 2px;
+}
+
+.nav-btn:active {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: 0 1px 3px rgba(26, 115, 232, 0.2);
 }
 
 .modal-title {
@@ -172,7 +299,37 @@ function navigateToFullCalendar() {
 
 .header-right {
   display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.create-btn-modal {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
   gap: 8px;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.25);
+}
+
+.create-btn-modal:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.create-btn-modal:active {
+  transform: translateY(0);
+}
+
+.create-btn-modal .create-icon {
+  flex-shrink: 0;
 }
 
 .action-btn {
@@ -268,6 +425,17 @@ function navigateToFullCalendar() {
   
   .modal-subtitle {
     font-size: 13px;
+  }
+
+  .header-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .modal-month-nav {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
   
   .fullscreen-title h1 {
