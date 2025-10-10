@@ -43,22 +43,36 @@ const router = createRouter({
     props: true
   },
     {
+      path: '/projects/:id/calendar',
+      name: 'ProjectCalendar',
+      component: () => import('../components/ProjectTeamCalendar.vue'),
+      meta: { requiresAuth: true },
+      props: true
+    },
+    {
+      path: '/calendar/personal',
+      name: 'PersonalCalendar',
+      component: () => import('../views/calendar/PersonalCalendar.vue'),
+      meta: { requiresAuth: true, allowedRoles: ['director', 'manager', 'employee', 'intern', 'hr'] }
+    },
+    {
+      path: '/calendar/department',
+      name: 'DepartmentCalendar',
+      component: () => import('../views/calendar/DepartmentCalendar.vue'),
+      meta: { requiresAuth: true, allowedRoles: ['director'] }
+    },
+    {
+      path: '/calendar/team',
+      name: 'TeamCalendar',
+      component: () => import('../views/calendar/TeamCalendar.vue'),
+      meta: { requiresAuth: true, allowedRoles: ['director', 'manager'] }
+    },
+    {
       path: '/role-test',
       name: 'role-test',
       component: () => import('../components/RoleTestWrapper.vue'),
       meta: { requiresAuth: true }
     },
-    {
-      path: '/calendar',
-      name: 'calendar',
-      component: () => import('../components/Calendar.vue'),
-      meta: { requiresAuth: true }
-    },
-    {
-      path: '/projects/:id',
-      name: 'project-details',
-      component: () => import('../components/project/viewProjectDetails.vue'),
-    }
   ],
 })
 
@@ -105,6 +119,21 @@ router.beforeEach(async (to, from, next) => {
           userRole = roleMapping[userProfile.role_id]
         }
         
+        const allowedRoles = to.matched.reduce((roles, record) => {
+          if (Array.isArray(record.meta?.allowedRoles)) {
+            return record.meta.allowedRoles
+          }
+          return roles
+        }, undefined)
+
+        if (Array.isArray(allowedRoles) && allowedRoles.length > 0) {
+          if (!userRole || !allowedRoles.includes(userRole)) {
+            console.warn(`Access denied: User with role '${userRole}' cannot access '${to.name}' route (role restricted)`)
+            next({ name: 'home' })
+            return
+          }
+        }
+
         // Check if user has permission to access this route
         if (userRole && !canAccessRoute(userRole, to.name)) {
           console.warn(`Access denied: User with role '${userRole}' cannot access '${to.name}' route`)
