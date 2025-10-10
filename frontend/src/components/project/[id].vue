@@ -1,13 +1,26 @@
 <template>
   <div class="project-details-container" v-if="!isLoading">
     <div v-if="project">
-      <!-- Project Header -->
-      <h2>{{ project.project.title }}</h2>
-      <p class="description">{{ project.project.description || 'No description available.' }}</p>
+      <!-- Project Header with Mini Calendar -->
+      <div class="project-header">
+        <div class="header-content">
+          <h2>{{ project.project.title }}</h2>
+          <p class="description">{{ project.project.description || 'No description available.' }}</p>
 
-      <div class="meta">
-        <p><strong>Status:</strong> {{ project.project.status }}</p>
-        <p><strong>Owner:</strong> {{ project.project.owner || 'Unknown' }}</p>
+          <div class="meta">
+            <p><strong>Status:</strong> {{ project.project.status }}</p>
+            <p><strong>Owner:</strong> {{ project.project.owner || 'Unknown' }}</p>
+          </div>
+        </div>
+        
+        <!-- Mini Calendar Widget -->
+        <div class="mini-calendar-section">
+          <MiniCalendarWidget 
+            :projectId="props.id"
+            :upcomingTasks="upcomingTasks"
+            @openCalendar="openCalendarModal"
+          />
+        </div>
       </div>
 
       <hr />
@@ -50,6 +63,15 @@
     :currentUser="currentUser"
     @close="closeDetails"
   />
+
+  <!-- Calendar Modal -->
+  <CalendarModal
+    v-if="showCalendarModal"
+    :isVisible="showCalendarModal"
+    :projectId="props.id"
+    :projectTitle="project.project.title"
+    @close="closeCalendarModal"
+  />
 </template>
 
 <script setup>
@@ -59,6 +81,8 @@ import { useRoute } from 'vue-router'
 import TaskList from '@/components/dashboard/TaskList.vue'
 import TaskStats from '@/components/dashboard/TaskStats.vue'
 import TaskDetailsModal from '@/components/dashboard/TaskDetailsModal.vue'
+import MiniCalendarWidget from '../MiniCalendarWidget.vue'
+import CalendarModal from '../CalendarModal.vue'
 
 const props = defineProps({ id: String })  // route param
 const project = ref(null)
@@ -80,6 +104,18 @@ function closeDetails() {
   selectedTaskId.value = null
 }
 
+// Calendar modal
+const showCalendarModal = ref(false)
+
+function openCalendarModal(projectId) {
+  console.log('Opening calendar for project:', projectId)
+  showCalendarModal.value = true
+}
+
+function closeCalendarModal() {
+  showCalendarModal.value = false
+}
+
 // --- Computed Stats ---
 const unassignedTasks = computed(() => tasks.value.filter(t => t.status === 'unassigned'))
 const ongoingTasks = computed(() => tasks.value.filter(t => t.status === 'ongoing'))
@@ -93,6 +129,19 @@ const statsCards = computed(() => [
     { title: 'Under Review Tasks', count: underReviewTasks.value.length },
     { title: 'Completed Tasks', count: completedTasks.value.length }
 ])
+
+// Upcoming tasks for mini calendar
+const upcomingTasks = computed(() => {
+  const now = new Date()
+  const oneWeekFromNow = new Date()
+  oneWeekFromNow.setDate(now.getDate() + 7)
+  
+  return tasks.value.filter(task => {
+    if (!task.deadline) return false
+    const deadline = new Date(task.deadline)
+    return deadline >= now && deadline <= oneWeekFromNow && task.status !== 'completed'
+  })
+})
 
 // --- Fetch Project & Tasks ---
 onMounted(async () => {
@@ -128,8 +177,27 @@ onMounted(async () => {
   padding: 1.5rem;
 }
 
+.project-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2rem;
+  margin-bottom: 1.5rem;
+}
+
+.header-content {
+  flex: 1;
+}
+
+.mini-calendar-section {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
 .description {
   color: #666;
+  margin-bottom: 1rem;
 }
 
 .meta {
@@ -152,5 +220,22 @@ onMounted(async () => {
 .loading {
   text-align: center;
   color: #444;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  .project-header {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  
+  .mini-calendar-section {
+    justify-content: center;
+  }
+  
+  .meta {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
 }
 </style>

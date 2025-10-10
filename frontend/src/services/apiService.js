@@ -35,5 +35,21 @@ export default {
     
     deleteProfile(id) {
         return apiClient.delete(`/profiles/${id}`);
+    },
+
+    // Project operations
+    getProjectCollaborators(projectId) {
+        return apiClient.get(`/projects/${projectId}/collaborators`);
+    },
+
+    getProjectTasksByProject({ projectId, owner, createdBy } = {}) {
+        const params = new URLSearchParams();
+        if (projectId) params.append('projectId', projectId);
+        if (owner) params.append('owner', owner);
+        if (createdBy) params.append('createdBy', createdBy);
+
+        const query = params.toString();
+        const url = query ? `/tasks/userTaskByProject?${query}` : '/tasks/userTaskByProject';
+        return apiClient.get(url);
     }
 };
