@@ -1,7 +1,6 @@
 <template>
   <div class="calendar-container" :class="{ 'modal-mode': isModal }">
 
-
     <!-- Top Navigation Bar -->
     <div class="calendar-header" v-if="!props.isModal">
       <div class="calendar-nav-left">
@@ -14,11 +13,6 @@
         </button>
         
         <div class="calendar-branding">
-          <svg class="calendar-icon" width="40" height="40" viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="16" rx="2" fill="#4285f4"/>
-            <rect x="3" y="4" width="18" height="4" rx="2" fill="#1a73e8"/>
-            <path d="M7 2v4M17 2v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-          </svg>
           <h1 class="calendar-title">{{ headerTitle }}</h1>
         </div>
         <button class="btn today-btn" @click="goToToday">Today</button>
@@ -48,9 +42,9 @@
           <input
             type="text"
             v-model="searchQuery"
-            placeholder="Search"
+            placeholder="Search tasks, assignees, or descriptions..."
             class="search-input"
-            @input="filterTasks"
+            @input="applyFilters"
           />
         </div>
       </div>
@@ -530,7 +524,7 @@ const headerTitle = computed(() => props.calendarTitle || 'Project Calendar')
 const isPersonalCalendar = computed(() => props.calendarContext === 'personal')
 const isDepartmentCalendar = computed(() => props.calendarContext === 'department')
 const isTeamCalendar = computed(() => props.calendarContext === 'team')
-const showTeamMemberFilter = computed(() => props.calendarContext === 'project')
+const showTeamMemberFilter = computed(() => props.calendarContext === 'project' || props.calendarContext === 'team')
 const showDepartmentTeamMemberFilter = computed(() => props.calendarContext === 'department')
 const showTaskSourceFilter = computed(() => isPersonalCalendar.value)
 const showTasksDueThisWeek = computed(() => props.calendarContext === 'project')
@@ -1188,6 +1182,26 @@ function evaluateMemberContexts(event) {
 
   // Special handling for department calendar
   if (isDepartmentCalendar.value) {
+    const contexts = []
+    const ownerId = normalizeMemberId(event.extendedProps.assigneeId)
+    const ownerMember = ownerId
+      ? teamMembers.value.find(member => member.id === ownerId)
+      : null
+
+    // Check if the task owner is selected in the team member filter
+    if (ownerMember && ownerMember.selected) {
+      contexts.push({
+        type: 'owned',
+        member: ownerMember,
+        relation: 'owner'
+      })
+    }
+
+    return contexts
+  }
+
+  // Special handling for team calendar
+  if (isTeamCalendar.value) {
     const contexts = []
     const ownerId = normalizeMemberId(event.extendedProps.assigneeId)
     const ownerMember = ownerId
@@ -1926,7 +1940,7 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
 }
 
 async function loadTeamCalendarData(currentUser, currentProfile) {
-  // Team calendar shows non-project tasks from manager's direct reports (employees in same department)
+  // 📅 Team calendar shows non-project tasks from manager and their direct reports
   ownershipFilters.value.owned = true
   ownershipFilters.value.collaborated = true
   projectTypeFilters.value.project = false
@@ -1948,9 +1962,9 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
     return true
   }
 
-  // Get only employees and interns in the same department (manager's direct reports)
   try {
-    const { data: teamUsers, error: teamError } = await supabase
+    // 🔎 Get direct reports (employees + interns)
+    const { data: teamUsersRaw, error: teamError } = await supabase
       .from('profiles')
       .select(`
         id,
@@ -1966,31 +1980,42 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
         )
       `)
       .eq('department_id', departmentId)
-      .in('role_id', [3, 4]) // employees and interns only (direct reports)
+      .in('role_id', [3, 4]) // employees & interns
 
     if (teamError) throw teamError
 
-    // Only include team members (do not include the manager in the task display)
-    teamMembers.value = (teamUsers || []).map((user, index) => ({
+    const teamUsers = teamUsersRaw || []
+
+    // ✅ Also include the manager themselves
+    teamUsers.push({
+      id: normalizedId,
+      fullname: currentProfile.fullname,
+      email: currentProfile.email,
+      role: { name: currentProfile.role?.name || 'Manager' },
+      department: currentProfile.department
+    })
+
+    // 🧑‍💻 Build team member list for sidebar filter
+    teamMembers.value = teamUsers.map((user, index) => ({
       id: normalizeMemberId(user.id),
-      name: user.fullname,
+      name: user.id === normalizedId ? 'You' : user.fullname,
       originalName: user.fullname,
       role: user.role?.name || 'Unknown',
-      isCurrentUser: false,
+      isCurrentUser: user.id === normalizedId,
       color: getColorName(index),
       colorCode: getColorCode(index),
       selected: true
     }))
 
-    const userIds = (teamUsers || []).map(user => user.id)
-    
+    const userIds = teamUsers.map(user => user.id)
+
     if (userIds.length === 0) {
       console.log('No team members found for manager')
       allEvents.value = []
       return true
     }
-    
-    // Get all non-project tasks owned by direct reports only
+
+    // 📌 Fetch all non-project tasks owned by manager + direct reports
     const { data: teamTasks, error: tasksError } = await supabase
       .from('task')
       .select(`
@@ -2012,6 +2037,7 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
 
     if (tasksError) throw tasksError
 
+    // 🧠 Convert tasks to calendar events
     const now = new Date()
     allEvents.value = (teamTasks || []).map(task => {
       const ownerId = normalizeMemberId(task.owner)
@@ -2065,6 +2091,7 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
     return false
   }
 }
+
 
 function getColorName(index) {
   const colors = ['purple', 'blue', 'orange', 'darkgreen', 'brown', 'teal', 'pink', 'lightblue']
@@ -2302,8 +2329,6 @@ defineExpose({
   line-height: 1.5;
 }
 
-
-
 .calendar-header {
   background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(12px);
@@ -2368,6 +2393,7 @@ defineExpose({
   margin: 0;
   font-weight: 500;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .today-btn {
