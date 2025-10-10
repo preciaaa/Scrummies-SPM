@@ -263,6 +263,216 @@ export function useCalendarService() {
     }
   }
 
+  // Get tasks where the user is a collaborator
+  async function getTasksCollaboratedByUser(userId = null) {
+    loading.value = true
+    error.value = null
+
+    try {
+      let collaboratorId = userId
+
+      if (!collaboratorId) {
+        const user = await authService.getCurrentUser()
+        if (!user?.id) {
+          throw new Error('User not authenticated')
+        }
+        collaboratorId = user.id
+      }
+
+      const { data: collaboratorRows, error: collaboratorError } = await supabase
+        .from('task_collaborator')
+        .select('task_id')
+        .eq('collaborator_id', collaboratorId)
+
+      if (collaboratorError) throw collaboratorError
+
+      const taskIds = (collaboratorRows || []).map(row => row.task_id)
+      if (taskIds.length === 0) {
+        return []
+      }
+
+      const { data: tasksData, error: tasksError } = await supabase
+        .from('task')
+        .select(`
+          *,
+          project:project_id (
+            id,
+            title,
+            description
+          ),
+          owner_profile:owner (
+            id,
+            fullname,
+            email
+          ),
+          creator_profile:createdBy (
+            id,
+            fullname,
+            email
+          )
+        `)
+        .in('id', taskIds)
+        .order('deadline', { ascending: true })
+
+      if (tasksError) throw tasksError
+
+      let collaboratorsByTask = []
+
+      const { data: collaboratorDetails, error: collaboratorDetailsError } = await supabase
+        .from('task_collaborator')
+        .select(`
+          task_id,
+          collaborator_id,
+          profiles:collaborator_id (
+            id,
+            fullname,
+            email,
+            role:role_id (
+              role_id,
+              name
+            ),
+            department:department_id (
+              dept_id,
+              name
+            )
+          )
+        `)
+        .in('task_id', taskIds)
+
+      if (collaboratorDetailsError) {
+        console.warn('Error fetching collaborator details for collaborator tasks:', collaboratorDetailsError)
+      } else if (collaboratorDetails) {
+        collaboratorsByTask = collaboratorDetails
+      }
+
+      return (tasksData || []).map(task => {
+        const collaborators = collaboratorsByTask
+          .filter(tc => tc.task_id === task.id)
+          .map(tc => tc.profiles || {
+            id: tc.collaborator_id,
+            fullname: 'Unknown',
+            email: null
+          })
+
+        return {
+          ...task,
+          collaborators,
+          ownerName: task.owner_profile?.fullname || 'Unassigned',
+          creatorName: task.creator_profile?.fullname || 'Unknown'
+        }
+      })
+    } catch (err) {
+      console.error('Error fetching collaborator tasks:', err)
+      const message = err?.message?.toLowerCase?.() || ''
+      if (message.includes('permission denied')) {
+        return []
+      }
+      error.value = err.message
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // Get tasks owned by a specific user (regardless of project)
+  async function getTasksOwnedByUser(userId = null) {
+    loading.value = true
+    error.value = null
+
+    try {
+      let ownerId = userId
+
+      if (!ownerId) {
+        const user = await authService.getCurrentUser()
+        if (!user?.id) {
+          throw new Error('User not authenticated')
+        }
+        ownerId = user.id
+      }
+
+      const { data: tasksData, error: taskError } = await supabase
+        .from('task')
+        .select(`
+          *,
+          project:project_id (
+            id,
+            title,
+            description
+          ),
+          owner_profile:owner (
+            id,
+            fullname,
+            email
+          ),
+          creator_profile:createdBy (
+            id,
+            fullname,
+            email
+          )
+        `)
+        .eq('owner', ownerId)
+        .order('deadline', { ascending: true })
+
+      if (taskError) throw taskError
+
+      const tasks = tasksData || []
+      const taskIds = tasks.map(task => task.id)
+      let collaboratorsByTask = []
+
+      if (taskIds.length > 0) {
+        const { data: collabData, error: collabError } = await supabase
+          .from('task_collaborator')
+          .select(`
+            task_id,
+            collaborator_id,
+            profiles:collaborator_id (
+              id,
+              fullname,
+              email,
+              role:role_id (
+                role_id,
+                name
+              ),
+              department:department_id (
+                dept_id,
+                name
+              )
+            )
+          `)
+          .in('task_id', taskIds)
+
+        if (collabError) {
+          console.warn('Error fetching collaborators for personal tasks:', collabError)
+        } else if (collabData) {
+          collaboratorsByTask = collabData
+        }
+      }
+
+      return tasks.map(task => {
+        const collaborators = collaboratorsByTask
+          .filter(tc => tc.task_id === task.id)
+          .map(tc => tc.profiles || {
+            id: tc.collaborator_id,
+            fullname: 'Unknown',
+            email: null
+          })
+
+        return {
+          ...task,
+          collaborators,
+          ownerName: task.owner_profile?.fullname || 'You',
+          creatorName: task.creator_profile?.fullname || 'Unknown'
+        }
+      })
+    } catch (err) {
+      console.error('Error fetching personal tasks:', err)
+      error.value = err.message
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
   // Get tasks for the current project
   async function getProjectTasks(projectId = null) {
     loading.value = true
@@ -720,6 +930,8 @@ export function useCalendarService() {
     error,
     getProjectTeamMembers,
     getProjectTasks,
+    getTasksOwnedByUser,
+    getTasksCollaboratedByUser,
     getTasksByAssignees,
     getTasksDueInRange,
     getProjectInfo,
@@ -729,3 +941,4 @@ export function useCalendarService() {
     isProjectMember
   }
 }
+

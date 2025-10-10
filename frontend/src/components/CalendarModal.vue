@@ -25,12 +25,6 @@
           </div>
         </div>
         <div class="header-right">
-          <button class="create-btn-modal" @click="handleCreateTask" title="Create Task">
-            <svg class="create-icon" width="20" height="20" viewBox="0 0 24 24">
-              <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-            <span>Create</span>
-          </button>
           <button class="action-btn close-btn" @click="closeModal" title="Close">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -43,7 +37,7 @@
 
       <!-- Calendar Content -->
       <div class="modal-content">
-        <ProjectCalendar 
+        <ProjectTeamCalendar 
           v-if="projectId" 
           ref="calendarRef"
           :projectId="projectId"
@@ -58,7 +52,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import ProjectCalendar from './ProjectCalendar.vue'
+import ProjectTeamCalendar from './ProjectTeamCalendar.vue'
 
 const props = defineProps({
   isVisible: {
@@ -140,12 +134,6 @@ function updateDateTitle(newTitle) {
 }
 
 // Handle create task button
-function handleCreateTask() {
-  if (calendarRef.value && calendarRef.value.createNewTask) {
-    calendarRef.value.createNewTask()
-  }
-}
-
 // Optional: Navigate to dedicated route in fullscreen mode
 function navigateToFullCalendar() {
   router.push(`/projects/${props.projectId}/calendar`)
@@ -301,35 +289,6 @@ function navigateToFullCalendar() {
   display: flex;
   gap: 12px;
   align-items: center;
-}
-
-.create-btn-modal {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.25);
-}
-
-.create-btn-modal:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-}
-
-.create-btn-modal:active {
-  transform: translateY(0);
-}
-
-.create-btn-modal .create-icon {
-  flex-shrink: 0;
 }
 
 .action-btn {
