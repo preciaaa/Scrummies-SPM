@@ -21,7 +21,10 @@ const roleMapping = {
 
 const resolvedRole = computed(() => {
   const profile = userProfile.value
-  if (!profile) return null
+  
+  if (!profile) {
+    return null
+  }
 
   if (profile.role?.name) {
     return profile.role.name.toLowerCase()
@@ -92,6 +95,13 @@ watch(() => calendarMenu.value.type, () => {
   calendarMenuOpen.value = false
 })
 
+function handleDropdownLeave() {
+  // Add a small delay to prevent immediate closing when moving between elements
+  setTimeout(() => {
+    calendarMenuOpen.value = false
+  }, 350)
+}
+
 async function handleLogout() {
     if (window.confirm('Are you sure you want to log out?')) {
         try {
@@ -123,7 +133,7 @@ async function handleLogout() {
                         v-if="calendarMenu.type === 'dropdown'"
                         class="nav-dropdown"
                         @mouseenter="calendarMenuOpen = true"
-                        @mouseleave="calendarMenuOpen = false"
+                        @mouseleave="handleDropdownLeave"
                     >
                         <button
                             type="button"
@@ -143,7 +153,7 @@ async function handleLogout() {
                                 <path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" />
                             </svg>
                         </button>
-                        <div v-if="calendarMenuOpen" class="dropdown-menu">
+                        <div v-if="calendarMenuOpen" class="dropdown-menu" @mouseenter="calendarMenuOpen = true">
                             <router-link
                                 v-for="item in calendarMenu.items"
                                 :key="item.name"
@@ -207,7 +217,7 @@ a {
     padding: 1rem 2rem;
     position: sticky;
     top: 0;
-    z-index: 100;
+    z-index: 200;
 }
 
 .container {
@@ -274,7 +284,7 @@ a {
     padding: 8px 0;
     display: flex;
     flex-direction: column;
-    z-index: 100;
+    z-index: 300;
 }
 
 .dropdown-item {

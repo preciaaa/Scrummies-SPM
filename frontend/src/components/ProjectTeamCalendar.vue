@@ -213,16 +213,6 @@
               <span class="checkmark priority-checkmark priority-checkmark--high"></span>
               <span class="filter-label">High (8-10)</span>
             </label>
-            <label v-if="props.calendarContext === 'project'" class="filter-item">
-              <input
-                type="checkbox"
-                v-model="priorityFilters.none"
-                @change="applyFilters"
-                class="filter-checkbox"
-              />
-              <span class="checkmark priority-checkmark priority-checkmark--none"></span>
-              <span class="filter-label">No Priority</span>
-            </label>
           </div>
         </div>
 
@@ -249,6 +239,33 @@
             </label>
             <div v-if="teamMembers.length === 0" class="empty-state">
               No team members found
+            </div>
+          </div>
+        </div>
+
+        <!-- Department Team Members Filter Section -->
+        <div v-if="showDepartmentTeamMemberFilter" class="sidebar-section">
+          <div class="section-header">
+            <h6 class="sidebar-title">Team Members</h6>
+            <button class="select-all-btn" @click="selectAllMembers">{{ allMembersSelected ? 'Deselect All' : 'Select All' }}</button>
+          </div>
+          <div class="member-list">
+            <label
+              v-for="member in teamMembers"
+              :key="member.id"
+              class="member-item"
+            >
+              <input
+                type="checkbox"
+                v-model="member.selected"
+                @change="applyFilters"
+                class="member-checkbox"
+              />
+              <span class="member-checkmark" :style="`--member-color: ${member.colorCode}`"></span>
+              <span class="member-name">{{ member.name }}</span>
+            </label>
+            <div v-if="teamMembers.length === 0" class="empty-state">
+              No department members found
             </div>
           </div>
         </div>
@@ -514,6 +531,7 @@ const isPersonalCalendar = computed(() => props.calendarContext === 'personal')
 const isDepartmentCalendar = computed(() => props.calendarContext === 'department')
 const isTeamCalendar = computed(() => props.calendarContext === 'team')
 const showTeamMemberFilter = computed(() => props.calendarContext === 'project')
+const showDepartmentTeamMemberFilter = computed(() => props.calendarContext === 'department')
 const showTaskSourceFilter = computed(() => isPersonalCalendar.value)
 const showTasksDueThisWeek = computed(() => props.calendarContext === 'project')
 
@@ -1125,6 +1143,10 @@ function passesPriorityFilter(event) {
     case 'low':
       return priorityFilters.value.low
     default:
+      // For department calendar, tasks without priority are always shown (no "No Priority" filter)
+      if (isDepartmentCalendar.value) {
+        return true
+      }
       return priorityFilters.value.none
   }
 }
@@ -1158,6 +1180,26 @@ function evaluateMemberContexts(event) {
         type: 'collaborated',
         member,
         relation: 'collaborator'
+      })
+    }
+
+    return contexts
+  }
+
+  // Special handling for department calendar
+  if (isDepartmentCalendar.value) {
+    const contexts = []
+    const ownerId = normalizeMemberId(event.extendedProps.assigneeId)
+    const ownerMember = ownerId
+      ? teamMembers.value.find(member => member.id === ownerId)
+      : null
+
+    // Check if the task owner is selected in the team member filter
+    if (ownerMember && ownerMember.selected) {
+      contexts.push({
+        type: 'owned',
+        member: ownerMember,
+        relation: 'owner'
       })
     }
 
@@ -1678,15 +1720,13 @@ async function loadPersonalCalendarData(currentUser, currentProfile) {
 }
 
 async function loadDepartmentCalendarData(currentUser, currentProfile) {
-  // Department calendar shows non-project tasks from managers and employees in the same department (excluding director)
+  // Department calendar works like ProjectTeamSchedule but with department members as the team
   ownershipFilters.value.owned = true
-  ownershipFilters.value.collaborated = true
-  projectTypeFilters.value.project = false
-  projectTypeFilters.value.nonProject = true
+  ownershipFilters.value.collaborated = false
   priorityFilters.value.low = true
   priorityFilters.value.medium = true
   priorityFilters.value.high = true
-  priorityFilters.value.none = false
+  priorityFilters.value.none = true
 
   currentProjectId.value = null
 
@@ -1701,7 +1741,7 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
     return true
   }
 
-  // Get all managers and employees in the same department (excluding directors - role_id 1)
+  // Get all users in the same department (including the director)
   try {
     const { data: departmentUsers, error: deptError } = await supabase
       .from('profiles')
@@ -1719,17 +1759,33 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
         )
       `)
       .eq('department_id', departmentId)
-      .in('role_id', [2, 3, 4]) // manager, employee, intern only
-      .neq('id', currentUser.id) // exclude the director
 
     if (deptError) throw deptError
 
-    teamMembers.value = (departmentUsers || []).map((user, index) => ({
+    // Sort department users with current user first
+    const sortedUsers = (departmentUsers || []).sort((a, b) => {
+      if (a.id === currentUser.id) return -1
+      if (b.id === currentUser.id) return 1
+
+      const roleOrder = { 'director': 1, 'manager': 2, 'employee': 3, 'intern': 4 }
+      const aRole = (a.role?.name || 'employee').toLowerCase()
+      const bRole = (b.role?.name || 'employee').toLowerCase()
+
+      if (roleOrder[aRole] !== roleOrder[bRole]) {
+        return (roleOrder[aRole] || 999) - (roleOrder[bRole] || 999)
+      }
+
+      const aName = (a.fullname || '').toLowerCase()
+      const bName = (b.fullname || '').toLowerCase()
+      return aName.localeCompare(bName)
+    })
+
+    teamMembers.value = sortedUsers.map((user, index) => ({
       id: normalizeMemberId(user.id),
-      name: user.fullname,
+      name: user.id === currentUser.id ? 'You' : user.fullname,
       originalName: user.fullname,
       role: user.role?.name || 'Unknown',
-      isCurrentUser: false,
+      isCurrentUser: user.id === currentUser.id,
       color: getColorName(index),
       colorCode: getColorCode(index),
       selected: true
@@ -1743,7 +1799,7 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
       return true
     }
     
-    // Get all non-project tasks owned by department members (excluding director)
+    // Get ALL tasks owned by department members (both project and non-project)
     const { data: departmentTasks, error: tasksError } = await supabase
       .from('task')
       .select(`
@@ -1760,14 +1816,44 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
         )
       `)
       .in('owner', userIds)
-      .is('project_id', null)
       .order('deadline', { ascending: true })
 
     if (tasksError) throw tasksError
 
+    // Get collaborators for department tasks
+    const taskIds = (departmentTasks || []).map(task => task.id)
+    let collaboratorsByTask = []
+
+    if (taskIds.length > 0) {
+      const { data: collabData, error: collabError } = await supabase
+        .from('task_collaborator')
+        .select(`
+          task_id,
+          collaborator_id,
+          profiles:collaborator_id (
+            id,
+            fullname,
+            email,
+            role:role_id (
+              role_id,
+              name
+            ),
+            department:department_id (
+              dept_id,
+              name
+            )
+          )
+        `)
+        .in('task_id', taskIds)
+
+      if (!collabError && collabData) {
+        collaboratorsByTask = collabData
+      }
+    }
+
     const now = new Date()
     allEvents.value = (departmentTasks || []).map(task => {
-      const ownerId = normalizeMemberId(task.owner)
+      const ownerId = normalizeMemberId(task.owner || task.createdBy)
       const isOwner = ownerId === normalizedId
       const assigneeName = isOwner ? 'You' : (task.owner_profile?.fullname || 'Unknown')
       const priorityBucket = getPriorityBucket(task.priority)
@@ -1779,6 +1865,25 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
       const isCompleted = (task.status || '').toLowerCase() === 'completed'
       const deadline = task.deadline ? new Date(task.deadline) : null
       const isOverdue = deadline ? deadline < now && !isCompleted : false
+      const taskSource = task.project_id !== null && task.project_id !== undefined ? 'project' : 'non-project'
+      const eventClasses = [`task-source-${taskSource}`, `task-priority-${priorityBucket}`]
+
+      if (isCompleted) {
+        eventClasses.push('task-completed')
+      }
+      if (isOverdue) {
+        eventClasses.push('task-overdue')
+      }
+
+      const collaborators = collaboratorsByTask
+        .filter(tc => tc.task_id === task.id)
+        .map(tc => tc.profiles || {
+          id: tc.collaborator_id,
+          fullname: 'Unknown',
+          email: null
+        })
+
+      const isCollaborator = collaborators.some(collab => normalizeMemberId(collab.id) === normalizedId)
 
       return {
         id: task.id,
@@ -1787,7 +1892,7 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
         backgroundColor: priorityColors.backgroundColor,
         borderColor: priorityColors.borderColor,
         textColor: priorityColors.textColor,
-        className: [`task-source-non-project`, `task-priority-${priorityBucket}`].join(' '),
+        className: eventClasses.join(' '),
         extendedProps: {
           description: task.description,
           status: task.status,
@@ -1795,17 +1900,18 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
           priorityBucket,
           assigneeId: ownerId,
           assigneeName,
-          projectId: null,
+          projectId: task.project_id,
           taskCount: 1,
-          collaborators: [],
+          collaborators: collaborators,
           createdBy: task.createdBy,
           owner: task.owner,
           ownerName: assigneeName,
+          creatorName: task.creator_profile?.fullname || 'Unknown',
           isOverdue,
           originalTitle,
-          taskSource: 'non-project',
+          taskSource,
           isOwner,
-          isCollaborator: false
+          isCollaborator
         }
       }
     })
