@@ -250,7 +250,7 @@
                   </div>           
                 </div> 
               </div> 
-            </div> 
+            </div>
           </div>
             
           <div v-else class="text-muted small">No subtasks added yet.</div>
@@ -470,57 +470,74 @@ async function deleteSubtask(subtaskId: number) {
     console.error('Error deleting subtask:', err)
   }
 }
+// Check if current user can remove a collaborator (task-level)
 function canRemoveCollaborator(collab) {
-  if (!task.value) return false;
-  const isAssignee = task.value.assignTo && task.value.assignTo.fullname === props.currentUser.fullname;
-  const isCreator = props.currentUser.id === task.value.createdBy;
-  return (isAssignee || isCreator) && collab.id !== props.currentUser.id; 
+  if (!task.value) return false
+  const isAssignee = task.value.assignTo && task.value.assignTo.fullname === props.currentUser.fullname
+  const isCreator = props.currentUser.id === task.value.createdBy
+  return (isAssignee || isCreator) && collab.id !== props.currentUser.id
 }
-function openRemoveSubtaskCollaboratorModal(subtask: any, collab: any) {
+
+// Check if current user can remove a collaborator (subtask-level)
+function canRemoveSubtaskCollaborator(subtask: any, collab: any): boolean {
+  if (!task.value || !subtask) return false
+  const isAssignee = task.value.assignTo && task.value.assignTo.fullname === props.currentUser.fullname
+  const isCreator = props.currentUser.id === task.value.createdBy
+  return (isAssignee || isCreator) && collab.id !== props.currentUser.id
+}
+
+// Open modal to confirm removal of collaborator from subtask
+function openSubtaskCollaboratorRemoval(subtask: any, collab: any) {
   selectedSubtask.value = subtask
   selectedSubtaskCollaborator.value = collab
   showRemoveSubtaskModal.value = true
 }
-function closeRemoveSubtaskCollaboratorModal() {
+
+// Close modal for subtask collaborator removal
+function closeSubtaskCollaboratorRemoval() {
   selectedSubtask.value = null
   selectedSubtaskCollaborator.value = null
   showRemoveSubtaskModal.value = false
 }
+
+// Remove collaborator from subtask via API and update state
 async function removeSubtaskCollaborator() {
   try {
     await axios.delete(`http://localhost:5000/api/tasks/${selectedSubtask.value.id}/collaborators/${selectedSubtaskCollaborator.value.id}`)
     selectedSubtask.value.collaborators = selectedSubtask.value.collaborators.filter(
       (c: any) => c.id !== selectedSubtaskCollaborator.value.id
     )
-    closeRemoveSubtaskCollaboratorModal()
+    closeSubtaskCollaboratorRemoval()
   } catch (err) {
     console.error('Error removing collaborator from subtask:', err)
   }
 }
-  
-function openRemoveCollaboratorModal(collab: any) {
+
+// Open modal to confirm removal of collaborator from parent task
+function openTaskCollaboratorRemoval(collab: any) {
   selectedCollaborator.value = collab
   showRemoveModal.value = true
 }
 
-function closeRemoveCollaboratorModal() {
+// Close modal for task collaborator removal
+function closeTaskCollaboratorRemoval() {
   selectedCollaborator.value = null
   showRemoveModal.value = false
 }
 
-async function removeCollaborator() {
+// Remove collaborator from parent task via API and update state
+async function removeTaskCollaborator() {
   try {
     await axios.delete(`http://localhost:5000/api/tasks/${task.value.id}/collaborators/${selectedCollaborator.value.id}`)
     task.value.collaborators = task.value.collaborators.filter(
       (c: any) => c.id !== selectedCollaborator.value.id
     )
     emit('collaboratorRemoved', selectedCollaborator.value.id)
-    closeRemoveCollaboratorModal()
+    closeTaskCollaboratorRemoval()
   } catch (err) {
     console.error('Error removing collaborator:', err)
   }
 }
-
 function getPriorityLevel(priority: string | number | undefined): string {
   if (!priority) return 'low'
   if (typeof priority === 'string') return priority
