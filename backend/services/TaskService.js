@@ -135,13 +135,22 @@ async getByIdEnriched(id) {
     .single();
   if (error) throw this.createError(error.message, error.status || 404);
 
-  const [collaborators, project] = await Promise.all([
+  const [collaborators, project, owner] = await Promise.all([
     this.getCollaboratorsByTaskId(task.id),
-    this.getProjectDetails(task.project_id)
+    this.getProjectDetails(task.project_id),
+    this.supabase
+      .from('profiles')
+      .select('id, fullname')
+      .eq('id', task.owner)
+      .single()
+      .then(({ data, error }) => {
+        if (error) throw this.createError('Owner profile not found', 404);
+        return data;
+      })
   ]);
 
   // Attach extra fields
-  return { ...task, collaborators, project };
+  return { ...task, assignTo: owner, collaborators, project };
 }
 
   async getById(id) {
@@ -529,32 +538,35 @@ async getByIdEnriched(id) {
   }
 
   // Remove collaborator from task
-  async removeTaskCollaborator(taskId, collaboratorId) {
-    const { error } = await this.supabase
+  async removeTaskCollaborator(taskId, collaboratorId, throwIfNotFound = true) {
+    const { error, count } = await this.supabase
       .from('task_collaborator')
       .delete()
       .eq('task_id', parseInt(taskId))
-      .eq('collaborator_id', collaboratorId);
+      .eq('collaborator_id', collaboratorId)
+      .select('*', { count: 'exact' });
 
     if (error) {
       throw this.createError(error.message, error.status || 500);
     }
-
+    if (count === 0 && throwIfNotFound) {
+      throw this.createError('Collaborator is not part of this task.', 404);
+    }
     return { message: 'Collaborator removed successfully' };
-  }
+    }
 
   // Remove collaborator from all subtasks of a parent task
   async removeCollaboratorFromSubtasks(parentTaskId, collaboratorId) {
     if (!parentTaskId) {
       throw this.createError('Parent task ID required for removing subtask collaborators', 400);
     }
-    
+
     const subtasks = await this.getSubtasks(parentTaskId);
-    
+
     for (const subtask of subtasks) {
-      await this.removeTaskCollaborator(subtask.id, collaboratorId);
+      await this.removeTaskCollaborator(subtask.id, collaboratorId, false);
     }
-    
+
     return { message: `Collaborator removed from ${subtasks.length} subtasks` };
   }
 } 

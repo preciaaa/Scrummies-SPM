@@ -1,292 +1,182 @@
 <template>
-  <div>
-    <div class="modal d-block" style="background: rgba(0,0,0,0.5);">
+  <!-- Main Task Details Modal -->
+  <div class="modal d-block" style="background: rgba(0,0,0,0.5);">
     <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content">
+
+        <!-- Header -->
         <div class="modal-header">
-          <h5 class="modal-title">Task Details</h5>
+          <h5 class="modal-title">{{ task?.parent_task_id ? 'Subtask Details' : 'Task Details' }}</h5>
           <button type="button" class="btn-close" @click="$emit('close')"></button>
         </div>
-        <div class="modal-body" v-if="task">
-          <h6 class="mb-2">{{ task.title }}</h6>
-          <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
-        
-          <!-- Insert new fields below here -->
-          <p><strong>Project:</strong> {{ task.project?.title || task.project?.name || "—" }}</p>
-          <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
-          <p>
-            <strong>Collaborators:</strong>
-          <span v-for="collab in task.collaborators || []" :key="collab.id" class="badge bg-primary me-1">
-            {{ collab.fullname || collab.name || "Unknown" }}
-            <span
-              v-if="canRemoveCollaborator(collab)"
-              style="margin-left:4px; cursor:pointer;"
-              @click="openTaskCollaboratorRemoval(collab)"
-            >
-              ×
-            </span>
-          </span>
-          </p>
-        
-          <p><strong>Due Date:</strong> {{ formatDate(task.deadline || task.dueDate) }}</p>
-          <p><strong>Priority:</strong> 
-            <span class="badge" :class="{
-              'bg-danger': getPriorityLevel(task.priority) === 'high',
-              'bg-warning text-dark': getPriorityLevel(task.priority) === 'medium',
-              'bg-secondary': getPriorityLevel(task.priority) === 'low'
-            }">{{ getPriorityLevel(task.priority) }}</span>
-          </p>
-          <p>
-            <strong>Status:</strong>
-            <span class="badge" :class="{
-              'bg-success': task.status === 'completed',
-              'bg-info': task.status === 'under review',
-              'bg-warning text-dark': task.status === 'ongoing',
-              'bg-secondary': task.status === 'unassigned'
-            }">{{ task.status }}</span>
-          </p>
-          
-          <hr>
-          
-          <!-- Subtasks Section -->
-          <h6>Subtasks</h6>
-          <div class="mb-3">
-            <button 
-              class="btn btn-sm btn-outline-primary mb-2" 
-              @click="showSubtaskForm = !showSubtaskForm"
-            >
-              <span v-if="!showSubtaskForm">+ Add Subtask</span>
-              <span v-else>Cancel</span>
-            </button>
-            
-            <!-- Subtask Form -->
-            <div v-if="showSubtaskForm" class="card mb-3">
-              <div class="card-body">
-                <div class="mb-2">
-                  <label class="form-label small">Subtask Title<span class="text-danger">*</span></label>
-                  <input v-model="subtaskForm.title" type="text" class="form-control form-control-sm" placeholder="Enter subtask title" />
-                  <div v-if="subtaskErrors.title" class="text-danger small">{{ subtaskErrors.title }}</div>
-                </div>
 
-                <div class="mb-2">
-                  <label class="form-label small">Description</label>
-                  <textarea v-model="subtaskForm.description" class="form-control form-control-sm" rows="2" placeholder="Enter description..."></textarea>
-                </div>
+        <!-- Body -->
+        <div class="modal-body">
+          <template v-if="task">
+            <h6 class="mb-2">{{ task.title }}</h6>
+            <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
+            <p><strong>Project:</strong> {{ task.project?.title || task.project?.name || "—" }}</p>
+            <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
+            <p>
+              <strong>Collaborators:</strong>
+              <span v-for="collab in task.collaborators || []" :key="collab.id" class="badge bg-primary me-1">
+                {{ collab.fullname || collab.name || "Unknown" }}
+                <span v-if="canRemoveCollaborator(collab)"
+                  style="cursor:pointer; margin-left:4px;"
+                  @click="openTaskCollaboratorRemoval(collab)"
+                >×</span>
+              </span>
+            </p>
+            <p><strong>Due Date:</strong> {{ formatDate(task.deadline || task.dueDate) }}</p>
+            <p><strong>Priority:</strong> {{ task.priority }}
+              <span class="badge ms-1" :class="{
+                'bg-danger': getPriorityLevel(task.priority) === 'high',
+                'bg-warning text-dark': getPriorityLevel(task.priority) === 'medium',
+                'bg-secondary': getPriorityLevel(task.priority) === 'low'
+              }">({{ getPriorityLevel(task.priority) }})</span>
+            </p>
+            <p><strong>Status:</strong>
+              <span class="badge" :class="{
+                'bg-success': task.status === 'completed',
+                'bg-info': task.status === 'under review',
+                'bg-warning text-dark': task.status === 'ongoing',
+                'bg-secondary': task.status === 'unassigned'
+              }">{{ task.status }}</span>
+            </p>
+            <hr />
 
-                <div class="row">
-                  <div class="col-md-6 mb-2">
-                    <label class="form-label small">Priority</label>
-                    <select v-model="subtaskForm.priority" class="form-select form-select-sm">
-                      <option v-for="n in 10" :key="n" :value="String(n)">{{ n }}</option>
+            <!-- Subtasks Section -->
+            <div v-if="!task.parent_task_id">
+            <h6>Subtasks</h6>
+            <div class="mb-3">
+              <button 
+                class="btn btn-sm btn-outline-primary mb-2" 
+                @click="showSubtaskForm = !showSubtaskForm">
+                <span v-if="!showSubtaskForm">+ Add Subtask</span>
+                <span v-else>Cancel</span>
+              </button>
+              
+              <!-- Subtask Form -->
+              <div v-if="showSubtaskForm" class="card mb-3">
+                <div class="card-body">
+                  <div class="mb-2">
+                    <label class="form-label small">Subtask Title<span class="text-danger">*</span></label>
+                    <input v-model="subtaskForm.title" type="text" class="form-control form-control-sm" placeholder="Enter subtask title" />
+                    <div v-if="subtaskErrors.title" class="text-danger small">{{ subtaskErrors.title }}</div>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Description</label>
+                    <textarea v-model="subtaskForm.description" class="form-control form-control-sm" rows="2" placeholder="Enter description..."></textarea>
+                  </div>
+                  <div class="row">
+                    <div class="col-md-6 mb-2">
+                      <label class="form-label small">Priority</label>
+                      <select v-model="subtaskForm.priority" class="form-select form-select-sm">
+                        <option v-for="n in 10" :key="n" :value="String(n)">{{ n }}</option>
+                      </select>
+                    </div>
+                    <div class="col-md-6 mb-2">
+                      <label class="form-label small">Due Date</label>
+                      <input v-model="subtaskForm.dueDate" type="date" class="form-control form-control-sm" :max="task.deadline || ''" />
+                      <div v-if="task.deadline" class="text-muted small mt-1">
+                        <i class="bi bi-info-circle"></i> Parent deadline: {{ formatDate(task.deadline) }}
+                      </div>
+                      <div v-if="subtaskErrors.dueDate" class="text-danger small">{{ subtaskErrors.dueDate }}</div>
+                    </div>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Assign To</label>
+                    <select v-model="subtaskForm.assignedTo" class="form-select form-select-sm">
+                      <option :value="props.currentUser.id">Myself</option>
+                      <option v-if="props.currentUser.role_id === 1" v-for="collab in (task.collaborators || []).filter(c => c.role_id === 2 || c.role_id === 3)" :key="collab.id" :value="collab.id">{{ collab.fullname }}</option>
+                      <option v-if="props.currentUser.role_id === 2" v-for="collab in (task.collaborators || []).filter(c => c.role_id === 3)" :key="collab.id" :value="collab.id">{{ collab.fullname }} ({{ collab.role_id }})</option>
+                      <option v-if="props.currentUser.role_id === 3" disabled>You can only assign to yourself</option>
                     </select>
                   </div>
-
-                  <div class="col-md-6 mb-2">
-                    <label class="form-label small">Due Date</label>
-                    <input v-model="subtaskForm.dueDate" type="date" class="form-control form-control-sm" 
-                      :max="task.deadline || ''" />
-                    <div v-if="task.deadline" class="text-muted small mt-1">
-                      <i class="bi bi-info-circle"></i> Parent deadline: {{ formatDate(task.deadline) }}
+                  <div class="mb-3">
+                    <label class="form-label small">Invite Collaborators</label>
+                    <div v-if="task.collaborators && task.collaborators.length">
+                      <div v-for="collab in (task.collaborators || []).filter(c => c.id !== subtaskForm.assignedTo)" :key="collab.id" class="form-check">
+                        <input class="form-check-input" type="checkbox" :id="'subtask-collab-' + collab.id" :value="collab.id" v-model="subtaskForm.invitedCollaborators" />
+                        <label class="form-check-label small" :for="'subtask-collab-' + collab.id">{{ collab.fullname }} <span v-if="task.assignTo && task.assignTo.id === collab.id">(Owner)</span></label>
+                      </div>
                     </div>
-                    <div v-if="subtaskErrors.dueDate" class="text-danger small">{{ subtaskErrors.dueDate }}</div>
+                    <div v-else class="text-muted small">No collaborators available to invite.</div>
                   </div>
-                </div>
-
-                <!-- Assign To -->
-                <div class="mb-2">
-                  <label class="form-label small">Assign To</label>
-                  <select
-                    v-model="subtaskForm.assignedTo"
-                    class="form-select form-select-sm"
-                  >
-                    <option :value="props.currentUser.id">Myself</option>
-
-                    <!-- Director can assign to Managers & Employees -->
-                    <option
-                      v-if="props.currentUser.role_id === 1"
-                      v-for="collab in (task.collaborators || []).filter(c => c.role_id === 2 || c.role_id === 3)"
-                      :key="collab.id"
-                      :value="collab.id"
-                    >
-                      {{ collab.fullname }}
-                    </option>
-
-                    <!-- Manager can assign to Employees -->
-                    <option
-                      v-if="props.currentUser.role_id === 2"
-                      v-for="collab in (task.collaborators || []).filter(c => c.role_id === 3)"
-                      :key="collab.id"
-                      :value="collab.id"
-                    >
-                      {{ collab.fullname }} ({{ (collab.role_id) }})
-                    </option>
-
-                    <!-- Employee can only assign to themselves -->
-                    <option v-if="props.currentUser.role_id === 3" disabled>
-                      You can only assign to yourself
-                    </option>
-                  </select>
-                </div>
-
-
-                <!-- ✅ Invite Collaborators -->
-                <div class="mb-3">
-                  <label class="form-label small">Invite Collaborators</label>
-                  <div v-if="task.collaborators && task.collaborators.length">
-                    <div
-                      v-for="collab in (task.collaborators || []).filter(c => c.id !== subtaskForm.assignedTo)"
-                      :key="collab.id"
-                      class="form-check"
-                    >
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        :id="'subtask-collab-' + collab.id"
-                        :value="collab.id"
-                        v-model="subtaskForm.invitedCollaborators"
-                      />
-                      <label class="form-check-label small" :for="'subtask-collab-' + collab.id">
-                        {{ collab.fullname }}
-                        <span v-if="task.assignTo && task.assignTo.id === collab.id">(Owner)</span>
-                      </label>
-                    </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Status</label>
+                    <input v-if="props.currentUser.role_id === 3" type="text" class="form-control form-control-sm" :value="subtaskForm.status" disabled />
+                    <select v-else v-model="subtaskForm.status" class="form-select form-select-sm">
+                      <option value="ongoing">Ongoing</option>
+                      <option v-if="!subtaskForm.assignedTo || subtaskForm.assignedTo === props.currentUser.id" value="unassigned">Unassigned</option>
+                    </select>
                   </div>
-                  <div v-else class="text-muted small">No collaborators available to invite.</div>
+                  <button class="btn btn-sm btn-primary w-100" @click="addSubtask" :disabled="!subtaskForm.title.trim()">Create Subtask</button>
                 </div>
-
-                <!-- Status -->
-                <div class="mb-2">
-                  <label class="form-label small">Status</label>
-
-                  <!-- Employee: no select mounted at all -->
-                  <input
-                    v-if="props.currentUser.role_id === 3"
-                    type="text"
-                    class="form-control form-control-sm"
-                    :value="subtaskForm.status"
-                    disabled
-                  />
-
-                  <!-- Manager/Director: select with both options -->
-                  <select
-                    v-else
-                    v-model="subtaskForm.status"
-                    class="form-select form-select-sm"
-                  >
-                    <option value="ongoing">Ongoing</option>
-                    <option
-                      v-if="!subtaskForm.assignedTo || subtaskForm.assignedTo === props.currentUser.id"
-                      value="unassigned"
-                    >
-                      Unassigned
-                    </option>
-                  </select>
-                </div>
-
-                <button 
-                  class="btn btn-sm btn-primary w-100" 
-                  @click="addSubtask"
-                  :disabled="!subtaskForm.title.trim()"
-                >
-                  Create Subtask
-                </button>
               </div>
             </div>
 
-          <!-- Subtasks List -->
-          <div v-if="subtasks.length > 0" class="list-group">
-            <div 
-              v-for="subtask in subtasks" 
-              :key="subtask.id" 
-              class="list-group-item py-2 px-3" 
-              style="border-radius: 8px; margin-bottom:8px;"
-            >
-              <div class="d-flex justify-content-between align-items-start">
-                <div class="flex-grow-1">
-                  <div class="fw-semibold" style="font-size: 1rem;">{{ subtask.title }}</div>
-                  <div class="mb-1 small text-muted" style="max-width:340px; word-break:break-word;">
-                    {{ subtask.description || "No description" }}
-                  </div>
-                  <div style="display: flex; align-items: center; flex-wrap: wrap;">
-                    <span 
-                      class="badge me-2" 
-                      :class="{
+            <!-- Subtasks List -->
+            <div v-if="subtasks.length > 0" class="list-group">
+              <div v-for="subtask in subtasks" :key="subtask.id" class="list-group-item py-2 px-3" style="border-radius: 8px; margin-bottom:8px;">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div class="flex-grow-1">
+                    <button class="btn btn-link p-0 fw-semibold text-start" style="font-size: 1rem;" @click="$emit('viewSubtask', subtask.id)">{{ subtask.title }}</button>
+                    <div class="mb-1 small text-muted" style="max-width:340px; word-break:break-word;">
+                      {{ subtask.description || "No description" }}
+                    </div>
+                    <div style="display: flex; align-items: center; flex-wrap: wrap;">
+                      <span class="badge me-2" :class="{
                         'bg-success': subtask.status === 'completed',
                         'bg-info': subtask.status === 'under review',
                         'bg-warning text-dark': subtask.status === 'ongoing',
                         'bg-secondary': subtask.status === 'unassigned'
-                      }"
-                    >
-                      {{ subtask.status }}
-                    </span>
-                    <span 
-                      class="badge me-2" 
-                      :class="{
+                      }">{{ subtask.status }}</span>
+                      <span class="badge me-2" :class="{
                         'bg-danger': getPriorityLevel(subtask.priority) === 'high',
                         'bg-warning text-dark': getPriorityLevel(subtask.priority) === 'medium',
                         'bg-secondary': getPriorityLevel(subtask.priority) === 'low'
-                      }"
-                    >
-                      Priority: {{ subtask.priority }}
-                    </span>
-                    <span class="text-muted small">Due: {{ formatDate(subtask.deadline) }}</span>
-                  </div>
-          
-                  <!-- Collaborators (if any) -->
-                  <div class="mt-2" v-if="subtask.collaborators && subtask.collaborators.length">
-                    <span 
-                      v-for="subCollab in subtask.collaborators" 
-                      :key="subCollab.id" 
-                      class="badge bg-secondary me-1"
-                    >
-                      {{ subCollab.fullname || subCollab.name || "Unknown" }}
-                      <span
-                        v-if="canRemoveSubtaskCollaborator(subtask, subCollab)"
-                        style="margin-left:4px; cursor:pointer;"
-                        @click="openSubtaskCollaboratorRemoval(subtask, subCollab)"
-                      >
-                        ×
+                      }">Priority: {{ subtask.priority }}</span>
+                      <span class="text-muted small">Due: {{ formatDate(subtask.deadline) }}</span>
+                    </div>
+                    <div class="mt-2" v-if="subtask.collaborators && subtask.collaborators.length">
+                      <span v-for="subCollab in subtask.collaborators" :key="subCollab.id" class="badge bg-secondary me-1">
+                        {{ subCollab.fullname || subCollab.name || "Unknown" }}
+                        <span v-if="canRemoveSubtaskCollaborator(subtask, subCollab)"
+                          style="cursor:pointer; margin-left:4px;"
+                          @click="openSubtaskCollaboratorRemoval(subtask, subCollab)">×</span>
                       </span>
-                    </span>
-                  </div>           
-                </div> 
-              </div> 
-            </div>
-          </div>
-            
-          <div v-else class="text-muted small">No subtasks added yet.</div>
-          <!-- Remove Subtask Modal -->  
-          <div v-if="showRemoveSubtaskModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
-            <div class="modal-dialog modal-dialog-centered">
-              <div class="modal-content">
-                <div class="modal-header">
-                  <h5 class="modal-title">Remove Collaborator from Subtask</h5>
-                  <button type="button" class="btn-close" @click="closeSubtaskCollaboratorRemoval"></button>
-                </div>
-                <div class="modal-body">
-                  Remove <strong>{{ selectedSubtaskCollaborator?.fullname }}</strong> from subtask: <strong>{{ selectedSubtask?.title }}</strong>?
-                  <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
-                </div>
-                <div class="modal-footer">
-                  <button class="btn btn-secondary" @click="closeSubtaskCollaboratorRemoval">Cancel</button>
-                  <button class="btn btn-danger" @click="removeSubtaskCollaborator">Remove Collaborator</button>
+                    </div>
+                  </div>
+                  <div>
+                    <button
+                      class="btn btn-link text-danger p-0 ms-2"
+                      title="Delete subtask"
+                      @click="deleteSubtask(subtask.id)"
+                    >🗑 Delete</button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        <hr>
-          <h6>Activity History</h6>
-          <div v-if="task.auditLog?.length">
-            <div v-for="entry in task.auditLog" :key="entry.id" class="mb-2 p-2 border-bottom">
-              <strong>{{ entry.userName }}</strong> <span class="text-muted">{{ entry.description }}</span><br>
-              <small class="text-muted">{{ formatDate(entry.timestamp) }}</small>
+            <div v-else class="text-muted small">No subtasks added yet.</div>
             </div>
-          </div>
-          <div v-else class="text-muted">No activity history available.</div>
+            <hr />
+
+            <h6>Activity History</h6>
+            <div v-if="task.auditLog?.length">
+              <div v-for="entry in task.auditLog" :key="entry.id" class="mb-2 p-2 border-bottom">
+                <strong>{{ entry.userName }}</strong> <span class="text-muted">{{ entry.description }}</span><br>
+                <small class="text-muted">{{ formatDate(entry.timestamp) }}</small>
+              </div>
+            </div>
+            <div v-else class="text-muted">No activity history available.</div>
+          </template>
+          <template v-else>
+            <p class="text-center">Loading task details...</p>
+          </template>
         </div>
-        <div class="modal-body" v-else>
-          <p class="text-center">Loading task details...</p>
-        </div>
+
+        <!-- Footer -->
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" @click="$emit('close')">Close</button>
         </div>
@@ -294,13 +184,33 @@
     </div>
   </div>
 
+  <!-- Remove Subtask Collaborator Modal -->
+  <div v-if="showRemoveSubtaskModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Remove Collaborator from Subtask</h5>
+          <button type="button" class="btn-close" @click="closeSubtaskCollaboratorRemoval"></button>
+        </div>
+        <div class="modal-body">
+          Remove <strong>{{ selectedSubtaskCollaborator?.fullname }}</strong> from subtask: <strong>{{ selectedSubtask?.title }}</strong>?
+          <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" @click="closeSubtaskCollaboratorRemoval">Cancel</button>
+          <button class="btn btn-danger" @click="removeSubtaskCollaborator">Remove Collaborator</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Remove Task Collaborator Modal -->
   <div v-if="showRemoveModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title">Remove Collaborator</h5>
-          <button type="button" class="btn-close" @click="closeTaskCollaboratorRemoval"
-></button>
+          <button type="button" class="btn-close" @click="closeTaskCollaboratorRemoval"></button>
         </div>
         <div class="modal-body">
           Are you sure you want to remove <strong>{{ selectedCollaborator?.fullname }}</strong> from this task?<br>
@@ -308,11 +218,10 @@
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" @click="closeTaskCollaboratorRemoval">Cancel</button>
-          <button class="btn btn-danger" @click="removeCollaborator">Remove Collaborator</button>
+          <button class="btn btn-danger" @click="removeTaskCollaborator">Remove Collaborator</button>
         </div>
       </div>
     </div>
-  </div>
   </div>
 </template>
 
@@ -324,7 +233,7 @@ const props = defineProps<{
   taskId: number | null,
   currentUser: { id: string, fullname: string , role_id: number }
 }>()
-const emit = defineEmits(['close', 'collaboratorRemoved'])
+const emit = defineEmits(['close', 'collaboratorRemoved', 'viewSubtask'])
 
 const task = ref<any | null>(null)
 const subtasks = ref<any[]>([])
@@ -370,16 +279,31 @@ const subtaskErrors = reactive({
 onMounted(async () => {
   console.log('TaskDetailsModal mounted with taskId:', props.taskId)
   if (!props.taskId) return
-  
+
   try {
     const res = await axios.get(`http://localhost:5000/api/tasks/${props.taskId}`)
     console.log('Task data received:', res.data.task)
     task.value = res.data.task
-    
+
     // Load subtasks
     await loadSubtasks()
   } catch (err) {
     console.error('Error fetching task details:', err)
+  }
+})
+
+watch(() => props.taskId, async (newId) => {
+  if (newId) {
+    try {
+      const res = await axios.get(`http://localhost:5000/api/tasks/${newId}`)
+      console.log('Task data received for new taskId:', res.data.task)
+      task.value = res.data.task
+
+      // Load subtasks
+      await loadSubtasks()
+    } catch (err) {
+      console.error('Error fetching task details for new taskId:', err)
+    }
   }
 })
 

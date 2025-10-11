@@ -14,6 +14,9 @@ class TaskController {
     this.updateSubtask = this.updateSubtask.bind(this);
     this.deleteTask = this.deleteTask.bind(this);
     this.assignTask = this.assignTask.bind(this);
+    this.getTaskCollaborators = this.getTaskCollaborators.bind(this);
+    this.removeTaskCollaborator = this.removeTaskCollaborator.bind(this);
+    this.handleError = this.handleError.bind(this);
   }
 
   async getTasksIncludingCollaborator(req, res) {
@@ -79,7 +82,12 @@ class TaskController {
   try {
     const parentTaskId = req.params.taskId;
     const subtasks = await this.taskService.getSubtasks(parentTaskId);
-    res.json({ subtasks }); // Always respond with { subtasks: [...] }
+    // Enrich each subtask with collaborators
+    const enrichedSubtasks = await Promise.all(subtasks.map(async (subtask) => {
+      const collaborators = await this.taskService.getCollaboratorsByTaskId(subtask.id);
+      return { ...subtask, collaborators };
+    }));
+    res.json({ subtasks: enrichedSubtasks }); // Always respond with { subtasks: [...] }
   } catch (error) {
     this.handleError(res, error, 400);
   }

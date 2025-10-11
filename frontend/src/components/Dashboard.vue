@@ -1,4 +1,4 @@
-<template>
+e<template>
   <div class="min-vh-100 d-flex flex-column bg-light">
     <HeaderBar :user="user" :activeTab="activeTab" @switchTab="activeTab = $event" />
 
@@ -62,6 +62,7 @@
         :task-id="selectedTaskId"
         :current-user="userProfile"
         @close="closeDetails"
+        @viewSubtask="selectedTaskId = $event; showDetailsModal = true"
     />
 
     <DeleteTaskModal

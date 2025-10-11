@@ -1,0 +1,12 @@
+- [x] Modify `removeTaskCollaborator` in TaskService.js to accept `throwIfNotFound` parameter (default true)
+- [x] Change `.select('', { count: 'exact' })` to `.select('*', { count: 'exact' })` in `removeTaskCollaborator`
+- [x] Update `removeCollaboratorFromSubtasks` to call `removeTaskCollaborator` with `throwIfNotFound: false`
+- [x] Test the fix by running the backend and attempting to remove a collaborator
+- [x] Make subtask details show all task details like task details modal
+- [x] Hide subtask creation section for subtasks
+- [x] Make subtask title clickable to view details
+- [x] Update Dashboard to handle viewSubtask event
+- [x] Fix getByIdEnriched to include assignTo fullname
+- [x] Enrich subtasks with collaborators in getSubtasks
+- [x] Add watcher for taskId changes in TaskDetailsModal
+- [x] Update priority display in TaskDetailsModal to show number and level
