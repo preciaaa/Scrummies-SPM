@@ -204,6 +204,17 @@ class ProjectService {
   async getCollaborators(projectId) {
     console.log('🔍 Fetching collaborators for project:', projectId);
     
+    // Validate project exists first
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('id')
+      .eq('id', projectId)
+      .single();
+    
+    if (projectError || !project) {
+      throw this.createError('Project not found', 404);
+    }
+    
     // First, get all project_collaborator records (without status field for now)
     const { data, error } = await this.supabase
       .from('project_collaborator')
@@ -296,27 +307,57 @@ class ProjectService {
     return data;
   }
 
-  async inviteCollaborator({ project_id, collaborator_id, invited_by }) {
-    console.log('📨 Inviting collaborator:', { project_id, collaborator_id, invited_by });
+  async inviteCollaborator(projectId, userId, invitedBy) {
+    console.log('📨 Inviting collaborator:', { projectId, userId, invitedBy });
+    
+    // Validate inputs
+    if (!projectId) {
+      throw this.createError('Project ID is required', 400);
+    }
+    if (!userId) {
+      throw this.createError('User ID is required', 400);
+    }
+    
+    // Check if project exists
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('*')
+      .eq('id', projectId)
+      .single();
+    
+    if (projectError || !project) {
+      throw this.createError('Project not found', 404);
+    }
+    
+    // Check if user exists (verify collaborator_id exists in profiles)
+    const { data: userProfile, error: userError } = await this.supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', userId)
+      .single();
+    
+    if (userError || !userProfile) {
+      throw this.createError('User not found', 404);
+    }
     
     // Check if collaborator already exists
     const { data: existing } = await this.supabase
       .from('project_collaborator')
       .select('*')
-      .eq('project_id', project_id)
-      .eq('collaborator_id', collaborator_id)
+      .eq('project_id', projectId)
+      .eq('collaborator_id', userId)
       .single();
 
     if (existing) {
-      throw this.createError('User is already a collaborator on this project', 409);
+      throw this.createError('User is already a collaborator or has a pending invitation', 409);
     }
 
     // Add collaborator (without status/invited_at fields since they don't exist in DB yet)
     const { data, error } = await this.supabase
       .from('project_collaborator')
       .insert([{ 
-        project_id, 
-        collaborator_id
+        project_id: projectId, 
+        collaborator_id: userId
       }])
       .select()
       .single();
@@ -328,16 +369,15 @@ class ProjectService {
 
     console.log('✅ Collaborator added:', data);
 
-    // TODO: Create notification for the invited user
-    // This would go to a notifications table
+    // Create notification for the invited user
     try {
       const { error: notifError } = await this.supabase
         .from('notifications')
         .insert([{
-          user_id: collaborator_id,
+          user_id: userId,
           type: 'project_invitation',
           message: `You have been invited to collaborate on a project`,
-          project_id: project_id,
+          project_id: projectId,
           created_at: new Date().toISOString(),
           read: false
         }]);
@@ -352,10 +392,58 @@ class ProjectService {
       console.warn('⚠️ Could not create notification:', notifError);
     }
 
-    return data;
+    return {
+      project_id: projectId,
+      user_id: userId,
+      status: 'pending',
+      invited_by: invitedBy
+    };
   }
 
-  async removeCollaborator(projectId, userId) {
+  async removeCollaborator(projectId, userId, currentUserId) {
+    console.log('🗑️ Removing collaborator:', { projectId, userId, currentUserId });
+    
+    // Validate inputs
+    if (!projectId) {
+      throw this.createError('Project ID is required', 400);
+    }
+    if (!userId) {
+      throw this.createError('User ID is required', 400);
+    }
+    
+    // Check if project exists and get owner
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('*')
+      .eq('id', projectId)
+      .single();
+    
+    if (projectError || !project) {
+      throw this.createError('Project not found', 404);
+    }
+    
+    // Check if current user is the owner
+    if (currentUserId && project.owner !== currentUserId) {
+      throw this.createError('Only the project owner can remove collaborators', 403);
+    }
+    
+    // Prevent owner from removing themselves
+    if (userId === project.owner) {
+      throw this.createError('Project owner cannot be removed from the project', 400);
+    }
+    
+    // Check if user is actually a collaborator
+    const { data: existingCollab } = await this.supabase
+      .from('project_collaborator')
+      .select('*')
+      .eq('project_id', projectId)
+      .eq('collaborator_id', userId)
+      .single();
+    
+    if (!existingCollab) {
+      throw this.createError('Collaborator not found in this project', 404);
+    }
+    
     // Delete the collaborator from project_collaborators
     const { error: deleteError } = await this.supabase
       .from('project_collaborator')
@@ -393,8 +481,9 @@ class ProjectService {
     }
 
     return { 
-      success: true, 
-      message: 'Collaborator removed successfully' 
+      message: 'Collaborator removed successfully',
+      projectId,
+      userId
     };
   }
 }

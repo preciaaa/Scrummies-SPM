@@ -86,18 +86,20 @@ class ProfileController {
     try {
       const { query, projectId, departmentId } = req.query;
       
+      let profiles;
       // If departmentId is provided, use department-specific search
       if (departmentId) {
-        const profiles = await this.profileService.searchProfilesByDepartment(
+        profiles = await this.profileService.searchProfilesByDepartment(
           query, 
           projectId, 
           departmentId
         );
-        res.json({ profiles });
       } else {
-        const profiles = await this.profileService.searchProfiles(query, projectId);
-        res.json({ profiles });
+        profiles = await this.profileService.searchProfiles(query, projectId);
       }
+      
+      // Return wrapped in object for frontend compatibility
+      res.json({ profiles: profiles || [] });
     } catch (error) {
       this.handleError(res, error);
     }
