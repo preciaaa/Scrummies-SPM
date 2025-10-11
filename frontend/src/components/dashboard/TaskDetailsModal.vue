@@ -230,8 +230,35 @@
             </div>
             <div v-else class="text-muted small">No subtasks added yet.</div>
           </div>
-
-          <hr>
+         <div>
+            <span v-for="subCollab in subtask.collaborators" :key="subCollab.id" class="badge bg-secondary me-1">
+              {{ subCollab.fullname || subCollab.name || "Unknown" }}
+              <span
+                v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
+                style="margin-left:3px; cursor:pointer;"
+                @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
+              >×</span>
+            </span>
+          </div>
+          <div v-if="showRemoveSubtaskModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+            <div class="modal-dialog modal-dialog-centered">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title">Remove Collaborator from Subtask</h5>
+                  <button type="button" class="btn-close" @click="closeRemoveSubtaskCollaboratorModal"></button>
+                </div>
+                <div class="modal-body">
+                  Remove <strong>{{ selectedSubtaskCollaborator?.fullname }}</strong> from subtask: <strong>{{ selectedSubtask?.title }}</strong>?
+                  <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
+                </div>
+                <div class="modal-footer">
+                  <button class="btn btn-secondary" @click="closeRemoveSubtaskCollaboratorModal">Cancel</button>
+                  <button class="btn btn-danger" @click="removeSubtaskCollaborator">Remove Collaborator</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        <hr>
           <h6>Activity History</h6>
           <div v-if="task.auditLog?.length">
             <div v-for="entry in task.auditLog" :key="entry.id" class="mb-2 p-2 border-bottom">
@@ -286,6 +313,10 @@ const subtasks = ref<any[]>([])
 const showRemoveModal = ref(false)
 const selectedCollaborator = ref<any | null>(null)
 const showSubtaskForm = ref(false)
+const showRemoveSubtaskModal = ref(false)
+const selectedSubtask = ref<any | null>(null)
+const selectedSubtaskCollaborator = ref<any | null>(null)
+
 
 const subtaskForm = reactive({
   title: "",
@@ -424,7 +455,33 @@ async function deleteSubtask(subtaskId: number) {
     console.error('Error deleting subtask:', err)
   }
 }
-
+function currentUserCanRemoveSubtaskCollaborator(subtask: any, subCollab: any) {
+  // Allow only if currentUser is assignee, or meets your business rule
+  return (subtask.assignTo && subtask.assignTo.fullname === props.currentUser.fullname && 
+    subCollab.fullname !== props.currentUser.fullname)
+}
+function openRemoveSubtaskCollaboratorModal(subtask: any, collab: any) {
+  selectedSubtask.value = subtask
+  selectedSubtaskCollaborator.value = collab
+  showRemoveSubtaskModal.value = true
+}
+function closeRemoveSubtaskCollaboratorModal() {
+  selectedSubtask.value = null
+  selectedSubtaskCollaborator.value = null
+  showRemoveSubtaskModal.value = false
+}
+async function removeSubtaskCollaborator() {
+  try {
+    await axios.delete(`http://localhost:5000/api/tasks/${selectedSubtask.value.id}/collaborators/${selectedSubtaskCollaborator.value.id}`)
+    selectedSubtask.value.collaborators = selectedSubtask.value.collaborators.filter(
+      (c: any) => c.id !== selectedSubtaskCollaborator.value.id
+    )
+    closeRemoveSubtaskCollaboratorModal()
+  } catch (err) {
+    console.error('Error removing collaborator from subtask:', err)
+  }
+}
+  
 function openRemoveCollaboratorModal(collab: any) {
   selectedCollaborator.value = collab
   showRemoveModal.value = true
