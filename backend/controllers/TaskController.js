@@ -123,15 +123,23 @@ class TaskController {
 
   async removeTaskCollaborator(req, res) {
     try {
-      await this.taskService.removeTaskCollaborator(req.params.taskId, req.params.collaboratorId);
+      const { taskId, collaboratorId } = req.params;
+  
+      // Remove collaborator from main task
+      await this.taskService.removeTaskCollaborator(taskId, collaboratorId);
+  
+      // Remove collaborator from subtasks if any
+      await this.taskService.removeCollaboratorFromSubtasks(taskId, collaboratorId);
+  
       res.json({
-        message: `Removed collaborator ${req.params.collaboratorId} from task ${req.params.taskId}`,
+        message: `Removed collaborator ${collaboratorId} from task ${taskId} and its subtasks`,
         success: true
       });
     } catch (error) {
       this.handleError(res, error, 400);
     }
   }
+
   handleError(res, error, defaultStatus = 500) {
     const status = error?.statusCode || error?.status || defaultStatus;
     const payload = { error: error?.message || 'Unexpected error occurred' };
