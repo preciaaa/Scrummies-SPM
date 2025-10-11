@@ -1,5 +1,6 @@
 <template>
-  <div class="modal d-block" style="background: rgba(0,0,0,0.5);">
+  <div>
+    <div class="modal d-block" style="background: rgba(0,0,0,0.5);">
     <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content">
         <div class="modal-header">
@@ -311,6 +312,7 @@
         </div>
       </div>
     </div>
+  </div>
   </div>
 </template>
 
