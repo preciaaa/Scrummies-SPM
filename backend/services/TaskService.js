@@ -173,23 +173,36 @@ async getByIdEnriched(id) {
   }
 
   async validateProjectAccess(projectId, userId) {
-    if (!projectId) {
+    if (!projectId) return;
+
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('id, owner')
+      .eq('id', projectId)
+      .single();
+
+    if (projectError) {
+      throw this.createError('Error fetching project', projectError.status || 500);
+    }
+
+    if (project.owner === userId) {
+      // User is owner → access allowed
       return;
     }
 
-    const { data, error } = await this.supabase
+    const { data: collabData, error: collabError } = await this.supabase
       .from('project_collaborator')
       .select('project_id')
       .eq('project_id', projectId)
       .eq('collaborator_id', userId)
       .maybeSingle();
 
-    if (error) {
-      throw this.createError('Error verifying project access', error.status || 500);
+    if (collabError) {
+      throw this.createError('Error verifying project access', collabError.status || 500);
     }
 
-    if (!data) {
-      throw this.createError('You are not a collaborator of this project', 403);
+    if (!collabData) {
+      throw this.createError('You are not a collaborator or owner of this project', 403);
     }
   }
 
@@ -220,7 +233,7 @@ async getByIdEnriched(id) {
     let recurrenceFlag = false;
     let recurrenceInterval = null;
 
-    if (!parent_task_id && isRecurringTask && parseFloat(setInterval) > 0) {
+    if (!parent_task_id && isRecurringTask) {
       recurrenceFlag = true;
       const intervalNum = parseFloat(setInterval);
       if (isNaN(intervalNum) || intervalNum <= 0) {
@@ -310,9 +323,9 @@ async getByIdEnriched(id) {
         }
       }
     }
-
     return data;
   }
+
   async updateTask(id, updates) {
     const payload = { ...updates, last_updated: new Date().toISOString() };
 

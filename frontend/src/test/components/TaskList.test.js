@@ -8,7 +8,7 @@ const mockTasks = {
     { id: 2, title: 'Unassigned Task 2', owner: '456', status: 'unassigned', priority: '5' }
   ],
   ongoingTasks: [
-    { id: 3, title: 'Ongoing Task 1', owner: '123', status: 'ongoing', deadline: new Date(Date.now() + 7200*1000).toISOString() }
+    { id: 3, title: 'Ongoing Task 1', owner: '123', status: 'ongoing', priority: '8', deadline: new Date(Date.now() + 7200*1000).toISOString() }
   ],
   underReviewTasks: [],
   completedTasks: [
@@ -48,45 +48,48 @@ describe('TaskList.vue', () => {
   })
 
   it('renders tasks with correct badges and priority', async () => {
-  wrapper.vm.tab = 'unassigned'
-  await wrapper.vm.$nextTick() // wait for DOM to update
+    wrapper.vm.tab = 'ongoing'
+    await wrapper.vm.$nextTick()
 
-  const taskItems = wrapper.findAll('li.list-group-item')
-  expect(taskItems.length).toBe(wrapper.vm.visibleUnassignedTasks.length)
+    const taskItems = wrapper.findAll('li.list-group-item')
+    expect(taskItems.length).toBe(wrapper.vm.visibleOngoingTasks.length) // filtered ongoing tasks
 
-  const highPriorityTask = taskItems[0]
-  expect(highPriorityTask.text()).toContain('High Priority')
-  expect(highPriorityTask.find('.bg-primary').exists()).toBe(true)
-})
-
+    const task = taskItems.find(item => item.text().includes('Ongoing Task 1'))
+    expect(task).toBeTruthy()
+    expect(task.text()).toContain('High Priority') // if priority logic applies
+    expect(task.find('.bg-danger').exists()).toBe(true)
+  })
 
   it('emits events on button clicks', async () => {
-    wrapper.vm.tab = 'unassigned'
+    wrapper.vm.tab = 'ongoing'
     await wrapper.vm.$nextTick()
+
     const firstTask = wrapper.find('li.list-group-item')
-    
+
     // View event
     const link = firstTask.find('.task-link')
     await link.trigger('click')
-    expect(wrapper.emitted('view')[0]).toEqual([1])
+    // ongoing task has id 3 in the mock
+    expect(wrapper.emitted('view')[0]).toEqual([3])
 
     // Toggle event
     const toggleBtn = firstTask.find('button.btn-outline-success')
     await toggleBtn.trigger('click')
-    expect(wrapper.emitted('toggle')[0]).toEqual([mockTasks.unassignedTasks[0]])
+    expect(wrapper.emitted('toggle')[0]).toEqual([mockTasks.ongoingTasks[0]])
 
     // Delete event
     const deleteBtn = firstTask.find('button.btn-outline-danger')
     await deleteBtn.trigger('click')
-    expect(wrapper.emitted('delete')[0]).toEqual([mockTasks.unassignedTasks[0]])
+    expect(wrapper.emitted('delete')[0]).toEqual([mockTasks.ongoingTasks[0]])
   })
 
+
   it('opens TaskEditModal on edit button click', async () => {
-    wrapper.vm.tab = 'unassigned'
+    wrapper.vm.tab = 'ongoing'
     await wrapper.vm.$nextTick()
     const editBtn = wrapper.find('button.btn-outline-info')
     await editBtn.trigger('click')
-    expect(wrapper.vm.selectedTask.id).toBe(1)
+    expect(wrapper.vm.selectedTask.id).toBe(3)
   })
 
   it('handles show more / show less toggle', async () => {
@@ -164,31 +167,33 @@ describe('Task helper functions', () => {
 
   it('does not show delete button for collaborator tasks', async () => {
     const wrapper = mount(TaskList, {
-        props: {
-        unassignedTasks: [
-            { id: 1, title: 'Owned Task', owner: '123', status: 'unassigned' },
-            { id: 2, title: 'Collaborator Task', owner: '456', status: 'unassigned' }
+      props: {
+        ongoingTasks: [
+          { id: 1, title: 'Owned Task', owner: '123', status: 'ongoing', priority: '8' },
+          { id: 2, title: 'Collaborator Task', owner: '456', status: 'ongoing', priority: '5' }
         ],
-        ongoingTasks: [],
+        unassignedTasks: [],
         underReviewTasks: [],
         completedTasks: [],
-        userId: '123',  // current user
+        userId: '123',
         roleId: 1
-        },
-        global: {
+      },
+      global: {
         stubs: { TaskEditModal: true }  
-        }
+      }
     })
-    wrapper.vm.tab = 'unassigned'
+
+    wrapper.vm.tab = 'ongoing'
     await wrapper.vm.$nextTick()
+
     const taskItems = wrapper.findAll('li.list-group-item')
+
     const ownedTaskItem = taskItems.find(item => item.text().includes('Owned Task'))
     const ownedDeleteBtn = ownedTaskItem.find('button.btn-outline-danger')
     expect(ownedDeleteBtn.exists()).toBe(true)
 
-    // Find the li corresponding to collaborator task
     const collaboratorTaskItem = taskItems.find(item => item.text().includes('Collaborator Task'))
     const collaboratorDeleteBtn = collaboratorTaskItem.find('button.btn-outline-danger')
     expect(collaboratorDeleteBtn.exists()).toBe(false)
-    })
+  })
 })
