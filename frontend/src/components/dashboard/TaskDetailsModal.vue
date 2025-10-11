@@ -16,12 +16,11 @@
           <p>
             <strong>Collaborators:</strong>
           <span v-for="collab in task.collaborators || []" :key="collab.id" class="badge bg-primary me-1">
-
             {{ collab.fullname || collab.name || "Unknown" }}
             <span
-              v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
+              v-if="canRemoveCollaborator(collab)"
               style="margin-left:4px; cursor:pointer;"
-              @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
+              @click="openRemoveCollaboratorModal(collab)"
             >
               ×
             </span>
@@ -223,18 +222,15 @@
                     <div class="mt-2" v-if="subtask.collaborators && subtask.collaborators.length">
                       <span v-for="subCollab in subtask.collaborators" :key="subCollab.id" class="badge bg-secondary me-1">
                         {{ subCollab.fullname || subCollab.name || "Unknown" }}
+                        <span
+                          v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
+                          style="margin-left:4px; cursor:pointer;"
+                          @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
+                        >
+                          ×
+                        </span>
                       </span>
                     </div>
-                  </div>
-                  <button 
-                    class="btn btn-sm btn-outline-danger ms-2 align-self-center" 
-                    title="Delete subtask"
-                    @click="deleteSubtask(subtask.id)"
-                    style="height:32px;width:32px;display:flex;align-items:center;justify-content:center;"
-                  >
-                    ×
-                  </button>
-                </div>
               </div>
             </div>
             <div v-else class="text-muted small">No subtasks added yet.</div>
@@ -454,12 +450,11 @@ async function deleteSubtask(subtaskId: number) {
     console.error('Error deleting subtask:', err)
   }
 }
-function currentUserCanRemoveSubtaskCollaborator(subtask, subCollab) {
-  // Assignee or creator can remove (but not from themselves)
-  return (
-    (subtask.assignTo && subtask.assignTo.fullname === props.currentUser.fullname && subCollab.fullname !== props.currentUser.fullname) ||
-    (props.currentUser.id === subtask.createdBy && subCollab.id !== props.currentUser.id)
-  );
+function canRemoveCollaborator(collab) {
+  if (!task.value) return false;
+  const isAssignee = task.value.assignTo && task.value.assignTo.fullname === props.currentUser.fullname;
+  const isCreator = props.currentUser.id === task.value.createdBy;
+  return (isAssignee || isCreator) && collab.id !== props.currentUser.id; 
 }
 function openRemoveSubtaskCollaboratorModal(subtask: any, collab: any) {
   selectedSubtask.value = subtask
