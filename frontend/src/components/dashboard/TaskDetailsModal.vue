@@ -15,7 +15,8 @@
           <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
           <p>
             <strong>Collaborators:</strong>
-          <span v-for="collab in task.collaborators" :key="collab.id" class="badge bg-primary me-1">
+          <span v-for="collab in task.collaborators || []" :key="collab.id" class="badge bg-primary me-1">
+
             {{ collab.fullname || collab.name || "Unknown" }}
             <span
               v-if="task.assignTo && task.assignTo.fullname === currentUser.fullname && 
@@ -104,7 +105,7 @@
                     <!-- Director can assign to Managers & Employees -->
                     <option
                       v-if="props.currentUser.role_id === 1"
-                      v-for="collab in task.collaborators.filter(c => c.role_id === 2 || c.role_id === 3)"
+                      v-for="collab in (task.collaborators || []).filter(c => c.role_id === 2 || c.role_id === 3)"
                       :key="collab.id"
                       :value="collab.id"
                     >
@@ -114,7 +115,7 @@
                     <!-- Manager can assign to Employees -->
                     <option
                       v-if="props.currentUser.role_id === 2"
-                      v-for="collab in task.collaborators.filter(c => c.role_id === 3)"
+                      v-for="collab in (task.collaborators || []).filter(c => c.role_id === 3)"
                       :key="collab.id"
                       :value="collab.id"
                     >
@@ -134,7 +135,7 @@
                   <label class="form-label small">Invite Collaborators</label>
                   <div v-if="task.collaborators && task.collaborators.length">
                     <div
-                      v-for="c in task.collaborators.filter(c => c.id !== subtaskForm.assignedTo)"
+                      v-for="collab in (task.collaborators || []).filter(c => c.id !== subtaskForm.assignedTo)"
                       :key="c.id"
                       class="form-check"
                     >
@@ -218,6 +219,16 @@
                       }">Priority: {{ subtask.priority }}</span>
                       <span class="ms-2 text-muted">Due: {{ formatDate(subtask.deadline) }}</span>
                     </div>
+                    <div class="mt-2">
+                      <span v-for="subCollab in subtask.collaborators || []" :key="subCollab.id" class="badge bg-secondary me-1">
+                        {{ subCollab.fullname || subCollab.name || "Unknown" }}
+                        <span
+                          v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
+                          style="margin-left:3px; cursor:pointer;"
+                          @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
+                        >×</span>
+                      </span>
+                    </div>
                   </div>
                   <button 
                     class="btn btn-sm btn-outline-danger" 
@@ -229,16 +240,6 @@
               </div>
             </div>
             <div v-else class="text-muted small">No subtasks added yet.</div>
-          </div>
-         <div>
-            <span v-for="subCollab in subtask.collaborators" :key="subCollab.id" class="badge bg-secondary me-1">
-              {{ subCollab.fullname || subCollab.name || "Unknown" }}
-              <span
-                v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
-                style="margin-left:3px; cursor:pointer;"
-                @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
-              >×</span>
-            </span>
           </div>
           <div v-if="showRemoveSubtaskModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
             <div class="modal-dialog modal-dialog-centered">
