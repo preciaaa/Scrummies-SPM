@@ -544,4 +544,19 @@ async getByIdEnriched(id) {
   }
 }
 
+  // Remove collaborator from all subtasks of a parent task
+  async removeCollaboratorFromSubtasks(parentTaskId, collaboratorId) {
+    if (!parentTaskId) {
+      throw this.createError('Parent task ID required for removing subtask collaborators', 400);
+    }
+    
+    const subtasks = await this.getSubtasks(parentTaskId);
+    
+    for (const subtask of subtasks) {
+      await this.removeTaskCollaborator(subtask.id, collaboratorId);
+    }
+    
+    return { message: `Collaborator removed from ${subtasks.length} subtasks` };
+  }
+
 module.exports = TaskService;
