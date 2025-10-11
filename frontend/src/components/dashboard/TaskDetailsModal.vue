@@ -19,10 +19,9 @@
 
             {{ collab.fullname || collab.name || "Unknown" }}
             <span
-              v-if="task.assignTo && task.assignTo.fullname === currentUser.fullname && 
-              collab && collab.fullname !== currentUser.fullname"
+              v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
               style="margin-left:4px; cursor:pointer;"
-              @click="openRemoveCollaboratorModal(collab)"
+              @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
             >
               ×
             </span>
@@ -455,10 +454,12 @@ async function deleteSubtask(subtaskId: number) {
     console.error('Error deleting subtask:', err)
   }
 }
-function currentUserCanRemoveSubtaskCollaborator(subtask: any, subCollab: any) {
-  // Allow only if currentUser is assignee, or meets your business rule
-  return (subtask.assignTo && subtask.assignTo.fullname === props.currentUser.fullname && 
-    subCollab.fullname !== props.currentUser.fullname)
+function currentUserCanRemoveSubtaskCollaborator(subtask, subCollab) {
+  // Assignee or creator can remove (but not from themselves)
+  return (
+    (subtask.assignTo && subtask.assignTo.fullname === props.currentUser.fullname && subCollab.fullname !== props.currentUser.fullname) ||
+    (props.currentUser.id === subtask.createdBy && subCollab.id !== props.currentUser.id)
+  );
 }
 function openRemoveSubtaskCollaboratorModal(subtask: any, collab: any) {
   selectedSubtask.value = subtask
