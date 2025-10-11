@@ -152,24 +152,39 @@ describe('TaskService', () => {
     });
 
     test('inserts main task and collaborators successfully', async () => {
-      jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
-      const mockInsertTask = createSupabaseMock({ data: { id: 100, title: 'My Task', createdBy: 'u1' } });
-      const mockInsertCollaborators = createSupabaseMock({ data: [] });
+        const newTask = { id: 100, title: 'My Task', createdBy: 'u1' };
 
-      supabaseClient.from
-        .mockReturnValueOnce(createSupabaseMock()) // validateProjectAccess
-        .mockReturnValueOnce(mockInsertTask)
-        .mockReturnValueOnce(mockInsertCollaborators);
+        // Create a fully independent supabase mock
+        const supabaseMock = {
+            from: jest.fn().mockImplementation((tableName) => {
+            if (tableName === 'task') {
+                return {
+                insert: jest.fn().mockReturnValue({
+                    select: jest.fn().mockReturnValue({
+                    single: jest.fn().mockResolvedValue({ data: newTask, error: null }),
+                    }),
+                }),
+                };
+            }
+            if (tableName === 'task_collaborator') {
+                return {
+                insert: jest.fn().mockResolvedValue({ data: [], error: null }),
+                };
+            }
+            return { insert: jest.fn(), select: jest.fn() };
+            }),
+        };
 
-      const result = await service.createTask({
-        title: 'My Task',
-        createdBy: 'u1',
-        project_id: 1,
-        collaborators: ['u2'],
-      });
-
-      expect(result).toEqual({ id: 100, title: 'My Task', createdBy: 'u1' });
-    });
+        const service = new TaskService({ supabase: supabaseMock });
+        jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
+        const result = await service.createTask({
+            title: 'My Task',
+            createdBy: 'u1',
+            project_id: 1,
+            collaborators: ['u2'],
+        });
+        expect(result).toEqual({ id: 100, title: 'My Task', createdBy: 'u1' });
+        });
 
     test('throws 403 if user is not project owner or collaborator', async () => {
       jest.spyOn(service, 'validateProjectAccess').mockRejectedValue(new Error('You are not a collaborator of this project'));
@@ -184,19 +199,44 @@ describe('TaskService', () => {
 
   // -----------------------------------------------
   // updateTask
-  
-  test('updates a task normally', async () => {
-    supabaseClient.from.mockReturnValue(
-        createSupabaseMock({ data: { id: 1, status: 'ongoing', last_updated: new Date() } })
-    );
-    const result = await service.updateTask(1, { status: 'ongoing' });
-    expect(result.status).toBe('ongoing');
-    expect(result.last_updated).toBeDefined();
+  describe('updateTask', () => {
+    test('updates a task normally', async () => {
+        const updatedTask = {id: 1, status: 'confirmed', title: 'Test Task', last_updated: new Date().toISOString(),};
+        // Create a supabase mock that returns the updated task
+        const supabaseMock = {
+        from: jest.fn().mockReturnValue({
+            update: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                select: jest.fn().mockReturnValue({
+                single: jest.fn().mockResolvedValue({ data: updatedTask, error: null }),
+                }),
+            }),
+            }),
+        }),
+        };
+
+        const service = new TaskService({ supabase: supabaseMock });
+        const result = await service.updateTask(1, { status: 'confirmed' });
+        expect(result.status).toBe('confirmed');
+        expect(result.last_updated).toBeDefined();
+        expect(result.id).toBe(1);
     });
 
-  test('throws error if update fails', async () => {
-    supabaseClient.from.mockReturnValue(createSupabaseMock({ error: { message: 'Update failed', status: 400 } }));
-    await expect(service.updateTask(1, {})).rejects.toThrow('Update failed');
+    test('throws error if update fails', async () => {
+        const supabaseMock = {
+        from: jest.fn().mockReturnValue({
+            update: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+                select: jest.fn().mockReturnValue({
+                single: jest.fn().mockResolvedValue({ data: null, error: { message: 'Update failed', status: 400 } }),
+                }),
+            }),
+            }),
+        }),
+        };
+        const service = new TaskService({ supabase: supabaseMock });
+        await expect(service.updateTask(1, {})).rejects.toThrow('Update failed');
+    });
   });
 
   // -----------------------------------------------

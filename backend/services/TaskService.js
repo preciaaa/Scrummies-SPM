@@ -233,7 +233,7 @@ async getByIdEnriched(id) {
     let recurrenceFlag = false;
     let recurrenceInterval = null;
 
-    if (!parent_task_id && isRecurringTask && parseFloat(setInterval) > 0) {
+    if (!parent_task_id && isRecurringTask) {
       recurrenceFlag = true;
       const intervalNum = parseFloat(setInterval);
       if (isNaN(intervalNum) || intervalNum <= 0) {
