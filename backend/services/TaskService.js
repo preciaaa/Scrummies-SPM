@@ -173,23 +173,36 @@ async getByIdEnriched(id) {
   }
 
   async validateProjectAccess(projectId, userId) {
-    if (!projectId) {
+    if (!projectId) return;
+
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('id, owner')
+      .eq('id', projectId)
+      .single();
+
+    if (projectError) {
+      throw this.createError('Error fetching project', projectError.status || 500);
+    }
+
+    if (project.owner === userId) {
+      // User is owner → access allowed
       return;
     }
 
-    const { data, error } = await this.supabase
+    const { data: collabData, error: collabError } = await this.supabase
       .from('project_collaborator')
       .select('project_id')
       .eq('project_id', projectId)
       .eq('collaborator_id', userId)
       .maybeSingle();
 
-    if (error) {
-      throw this.createError('Error verifying project access', error.status || 500);
+    if (collabError) {
+      throw this.createError('Error verifying project access', collabError.status || 500);
     }
 
-    if (!data) {
-      throw this.createError('You are not a collaborator of this project', 403);
+    if (!collabData) {
+      throw this.createError('You are not a collaborator or owner of this project', 403);
     }
   }
 
@@ -205,27 +218,31 @@ async getByIdEnriched(id) {
     collaborators,
     isRecurringTask,
     setInterval,
-    parent_task_id // for subtasks
+    parent_task_id  // 🔹 Add this for subtasks
   }) {
-    // --- Validate title
     if (!title || !title.trim()) {
       throw this.createError('Task title is required', 400);
     }
 
-    // --- Validate recurrence interval for main tasks
-    if (!parent_task_id && isRecurringTask) {
-      const intervalNum = parseFloat(setInterval);
-      if (isNaN(intervalNum) || intervalNum <= 0) {
-        throw this.createError('Invalid recurrence interval', 400);
-      }
-    }
-
-    // --- Validate project access (only for main tasks)
+    // --- 🔹 Validate project access (only if project_id is given and NOT a subtask)
     if (project_id && !parent_task_id) {
       await this.validateProjectAccess(project_id, createdBy);
     }
 
-    // --- Validate deadline
+    // --- 🔹 Handle recurrence logic (not for subtasks)
+    let recurrenceFlag = false;
+    let recurrenceInterval = null;
+
+    if (!parent_task_id && isRecurringTask && parseFloat(setInterval) > 0) {
+      recurrenceFlag = true;
+      const intervalNum = parseFloat(setInterval);
+      if (isNaN(intervalNum) || intervalNum <= 0) {
+        throw this.createError('Invalid recurrence interval. Must be greater than 0 days.', 400);
+      }
+      recurrenceInterval = intervalNum;
+    }
+
+    // --- 🔹 Validate deadline
     let deadlineValue = null;
     if (deadline) {
       const parsedDeadline = new Date(deadline);
@@ -235,10 +252,11 @@ async getByIdEnriched(id) {
       deadlineValue = parsedDeadline.toISOString();
     }
 
-    // --- Prepare task data
-    const now = new Date().toISOString();
+    // --- 🔹 Finalize task fields
     const finalOwner = owner || createdBy;
+    const now = new Date().toISOString();
 
+    // --- 🔹 Prepare task data
     const taskData = {
       title: title.trim(),
       description: description || null,
@@ -252,16 +270,17 @@ async getByIdEnriched(id) {
       last_updated: now
     };
 
-    // --- Add subtask or recurrence fields
+    // Add parent_task_id if this is a subtask
     if (parent_task_id) {
       taskData.parent_task_id = parent_task_id;
-    } else if (isRecurringTask) {
-      taskData.isRecurringTask = true;
-      taskData.setInterval = parseFloat(setInterval);
+    } else {
+      // Only add recurrence fields for main tasks
+      taskData.isRecurringTask = recurrenceFlag;
+      taskData.setInterval = recurrenceInterval;
       taskData.last_recurred_at = now;
     }
 
-    // --- Insert task
+    // --- 🔹 Insert task into Supabase
     const { data, error } = await this.supabase
       .from('task')
       .insert([taskData])
@@ -272,15 +291,21 @@ async getByIdEnriched(id) {
       throw this.createError(error.message, error.status || 400);
     }
 
-    // --- Handle collaborators (main tasks only)
+    // --- 🔹 Handle collaborators (only for main tasks, not subtasks)
     if (!parent_task_id) {
-      const allCollaboratorIds = new Set([String(createdBy)]);
+      const allCollaboratorIds = new Set();
+      allCollaboratorIds.add(String(createdBy));
+
       if (Array.isArray(collaborators)) {
-        collaborators.forEach((id) => id && allCollaboratorIds.add(String(id)));
+        collaborators.forEach((id) => {
+          if (id) allCollaboratorIds.add(String(id));
+        });
       }
 
       if (allCollaboratorIds.size > 0) {
-        const taskId = Number.isNaN(Number(data.id)) ? data.id : Number(data.id);
+        const taskNumericId = Number(data.id);
+        const taskId = Number.isNaN(taskNumericId) ? data.id : taskNumericId;
+
         const collaboratorRows = Array.from(allCollaboratorIds).map((collaboratorId) => ({
           task_id: taskId,
           collaborator_id: collaboratorId,
@@ -291,10 +316,7 @@ async getByIdEnriched(id) {
           .insert(collaboratorRows);
 
         if (collabError) {
-          const detailedError = this.createError(
-            'Task created but failed to add collaborators',
-            500
-          );
+          const detailedError = this.createError('Task created but failed to add collaborators', 500);
           detailedError.details = collabError.message;
           detailedError.task = data;
           throw detailedError;
