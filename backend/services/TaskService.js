@@ -542,7 +542,6 @@ async getByIdEnriched(id) {
 
     return { message: 'Collaborator removed successfully' };
   }
-}
 
   // Remove collaborator from all subtasks of a parent task
   async removeCollaboratorFromSubtasks(parentTaskId, collaboratorId) {
@@ -558,6 +557,6 @@ async getByIdEnriched(id) {
     
     return { message: `Collaborator removed from ${subtasks.length} subtasks` };
   }
-}
+} 
 
 module.exports = TaskService;
