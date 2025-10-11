@@ -199,40 +199,39 @@
               <div 
                 v-for="subtask in subtasks" 
                 :key="subtask.id" 
-                class="list-group-item"
+                class="list-group-item py-2 px-3"
+                style="border-radius: 8px; margin-bottom:8px;"
               >
                 <div class="d-flex justify-content-between align-items-start">
                   <div class="flex-grow-1">
-                    <h6 class="mb-1">{{ subtask.title }}</h6>
-                    <p class="mb-1 small text-muted">{{ subtask.description || "No description" }}</p>
-                    <div class="small">
-                      <span class="badge" :class="{
+                    <div class="fw-semibold" style="font-size: 1rem;">{{ subtask.title }}</div>
+                    <div class="mb-1 small text-muted" style="max-width:340px; word-break:break-word;">{{ subtask.description || "No description" }}</div>
+                    <div style="display: flex; align-items: center; flex-wrap: wrap;">
+                      <span class="badge me-2" :class="{
                         'bg-success': subtask.status === 'completed',
                         'bg-info': subtask.status === 'under review',
                         'bg-warning text-dark': subtask.status === 'ongoing',
                         'bg-secondary': subtask.status === 'unassigned'
                       }">{{ subtask.status }}</span>
-                      <span class="badge ms-1" :class="{
+                      <span class="badge me-2" :class="{
                         'bg-danger': getPriorityLevel(subtask.priority) === 'high',
                         'bg-warning text-dark': getPriorityLevel(subtask.priority) === 'medium',
                         'bg-secondary': getPriorityLevel(subtask.priority) === 'low'
                       }">Priority: {{ subtask.priority }}</span>
-                      <span class="ms-2 text-muted">Due: {{ formatDate(subtask.deadline) }}</span>
+                      <span class="text-muted small">Due: {{ formatDate(subtask.deadline) }}</span>
                     </div>
-                    <div class="mt-2">
-                      <span v-for="subCollab in subtask.collaborators || []" :key="subCollab.id" class="badge bg-secondary me-1">
+                    <!-- Collaborators (if any) -->
+                    <div class="mt-2" v-if="subtask.collaborators && subtask.collaborators.length">
+                      <span v-for="subCollab in subtask.collaborators" :key="subCollab.id" class="badge bg-secondary me-1">
                         {{ subCollab.fullname || subCollab.name || "Unknown" }}
-                        <span
-                          v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
-                          style="margin-left:3px; cursor:pointer;"
-                          @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
-                        >×</span>
                       </span>
                     </div>
                   </div>
                   <button 
-                    class="btn btn-sm btn-outline-danger" 
+                    class="btn btn-sm btn-outline-danger ms-2 align-self-center" 
+                    title="Delete subtask"
                     @click="deleteSubtask(subtask.id)"
+                    style="height:32px;width:32px;display:flex;align-items:center;justify-content:center;"
                   >
                     ×
                   </button>
