@@ -136,19 +136,19 @@
                   <div v-if="task.collaborators && task.collaborators.length">
                     <div
                       v-for="collab in (task.collaborators || []).filter(c => c.id !== subtaskForm.assignedTo)"
-                      :key="c.id"
+                      :key="collab.id"
                       class="form-check"
                     >
                       <input
                         class="form-check-input"
                         type="checkbox"
-                        :id="'subtask-collab-' + c.id"
-                        :value="c.id"
+                        :id="'subtask-collab-' + collab.id"
+                        :value="collab.id"
                         v-model="subtaskForm.invitedCollaborators"
                       />
-                      <label class="form-check-label small" :for="'subtask-collab-' + c.id">
-                        {{ c.fullname }}
-                        <span v-if="task.assignTo && task.assignTo.id === c.id">(Owner)</span>
+                      <label class="form-check-label small" :for="'subtask-collab-' + collab.id">
+                        {{ collab.fullname }}
+                        <span v-if="task.assignTo && task.assignTo.id === collab.id">(Owner)</span>
                       </label>
                     </div>
                   </div>
