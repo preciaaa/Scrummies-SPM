@@ -20,7 +20,7 @@
             <span
               v-if="canRemoveCollaborator(collab)"
               style="margin-left:4px; cursor:pointer;"
-              @click="openRemoveCollaboratorModal(collab)"
+              @click="openTaskCollaboratorRemoval(collab)"
             >
               ×
             </span>
@@ -240,9 +240,9 @@
                     >
                       {{ subCollab.fullname || subCollab.name || "Unknown" }}
                       <span
-                        v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
+                        v-if="canRemoveSubtaskCollaborator(subtask, subCollab)"
                         style="margin-left:4px; cursor:pointer;"
-                        @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
+                        @click="openSubtaskCollaboratorRemoval(subtask, subCollab)"
                       >
                         ×
                       </span>
@@ -260,14 +260,14 @@
               <div class="modal-content">
                 <div class="modal-header">
                   <h5 class="modal-title">Remove Collaborator from Subtask</h5>
-                  <button type="button" class="btn-close" @click="closeRemoveSubtaskCollaboratorModal"></button>
+                  <button type="button" class="btn-close" @click="closeSubtaskCollaboratorRemoval"></button>
                 </div>
                 <div class="modal-body">
                   Remove <strong>{{ selectedSubtaskCollaborator?.fullname }}</strong> from subtask: <strong>{{ selectedSubtask?.title }}</strong>?
                   <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
                 </div>
                 <div class="modal-footer">
-                  <button class="btn btn-secondary" @click="closeRemoveSubtaskCollaboratorModal">Cancel</button>
+                  <button class="btn btn-secondary" @click="closeSubtaskCollaboratorRemoval">Cancel</button>
                   <button class="btn btn-danger" @click="removeSubtaskCollaborator">Remove Collaborator</button>
                 </div>
               </div>
@@ -298,14 +298,15 @@
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title">Remove Collaborator</h5>
-          <button type="button" class="btn-close" @click="closeRemoveCollaboratorModal"></button>
+          <button type="button" class="btn-close" @click="closeTaskCollaboratorRemoval"
+></button>
         </div>
         <div class="modal-body">
           Are you sure you want to remove <strong>{{ selectedCollaborator?.fullname }}</strong> from this task?<br>
           <div class="alert alert-warning mt-2">Warning: This action cannot be undone.</div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" @click="closeRemoveCollaboratorModal">Cancel</button>
+          <button class="btn btn-secondary" @click="closeTaskCollaboratorRemoval">Cancel</button>
           <button class="btn btn-danger" @click="removeCollaborator">Remove Collaborator</button>
         </div>
       </div>
