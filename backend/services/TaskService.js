@@ -205,31 +205,27 @@ async getByIdEnriched(id) {
     collaborators,
     isRecurringTask,
     setInterval,
-    parent_task_id  // 🔹 Add this for subtasks
+    parent_task_id // for subtasks
   }) {
+    // --- Validate title
     if (!title || !title.trim()) {
       throw this.createError('Task title is required', 400);
     }
 
-    // --- 🔹 Validate project access (only if project_id is given and NOT a subtask)
+    // --- Validate recurrence interval for main tasks
+    if (!parent_task_id && isRecurringTask) {
+      const intervalNum = parseFloat(setInterval);
+      if (isNaN(intervalNum) || intervalNum <= 0) {
+        throw this.createError('Invalid recurrence interval', 400);
+      }
+    }
+
+    // --- Validate project access (only for main tasks)
     if (project_id && !parent_task_id) {
       await this.validateProjectAccess(project_id, createdBy);
     }
 
-    // --- 🔹 Handle recurrence logic (not for subtasks)
-    let recurrenceFlag = false;
-    let recurrenceInterval = null;
-
-    if (!parent_task_id && isRecurringTask && parseFloat(setInterval) > 0) {
-      recurrenceFlag = true;
-      const intervalNum = parseFloat(setInterval);
-      if (isNaN(intervalNum) || intervalNum <= 0) {
-        throw this.createError('Invalid recurrence interval. Must be greater than 0 days.', 400);
-      }
-      recurrenceInterval = intervalNum;
-    }
-
-    // --- 🔹 Validate deadline
+    // --- Validate deadline
     let deadlineValue = null;
     if (deadline) {
       const parsedDeadline = new Date(deadline);
@@ -239,11 +235,10 @@ async getByIdEnriched(id) {
       deadlineValue = parsedDeadline.toISOString();
     }
 
-    // --- 🔹 Finalize task fields
-    const finalOwner = owner || createdBy;
+    // --- Prepare task data
     const now = new Date().toISOString();
+    const finalOwner = owner || createdBy;
 
-    // --- 🔹 Prepare task data
     const taskData = {
       title: title.trim(),
       description: description || null,
@@ -257,17 +252,16 @@ async getByIdEnriched(id) {
       last_updated: now
     };
 
-    // Add parent_task_id if this is a subtask
+    // --- Add subtask or recurrence fields
     if (parent_task_id) {
       taskData.parent_task_id = parent_task_id;
-    } else {
-      // Only add recurrence fields for main tasks
-      taskData.isRecurringTask = recurrenceFlag;
-      taskData.setInterval = recurrenceInterval;
+    } else if (isRecurringTask) {
+      taskData.isRecurringTask = true;
+      taskData.setInterval = parseFloat(setInterval);
       taskData.last_recurred_at = now;
     }
 
-    // --- 🔹 Insert task into Supabase
+    // --- Insert task
     const { data, error } = await this.supabase
       .from('task')
       .insert([taskData])
@@ -278,21 +272,15 @@ async getByIdEnriched(id) {
       throw this.createError(error.message, error.status || 400);
     }
 
-    // --- 🔹 Handle collaborators (only for main tasks, not subtasks)
+    // --- Handle collaborators (main tasks only)
     if (!parent_task_id) {
-      const allCollaboratorIds = new Set();
-      allCollaboratorIds.add(String(createdBy));
-
+      const allCollaboratorIds = new Set([String(createdBy)]);
       if (Array.isArray(collaborators)) {
-        collaborators.forEach((id) => {
-          if (id) allCollaboratorIds.add(String(id));
-        });
+        collaborators.forEach((id) => id && allCollaboratorIds.add(String(id)));
       }
 
       if (allCollaboratorIds.size > 0) {
-        const taskNumericId = Number(data.id);
-        const taskId = Number.isNaN(taskNumericId) ? data.id : taskNumericId;
-
+        const taskId = Number.isNaN(Number(data.id)) ? data.id : Number(data.id);
         const collaboratorRows = Array.from(allCollaboratorIds).map((collaboratorId) => ({
           task_id: taskId,
           collaborator_id: collaboratorId,
@@ -303,16 +291,19 @@ async getByIdEnriched(id) {
           .insert(collaboratorRows);
 
         if (collabError) {
-          const detailedError = this.createError('Task created but failed to add collaborators', 500);
+          const detailedError = this.createError(
+            'Task created but failed to add collaborators',
+            500
+          );
           detailedError.details = collabError.message;
           detailedError.task = data;
           throw detailedError;
         }
       }
     }
-
     return data;
   }
+
   async updateTask(id, updates) {
     const payload = { ...updates, last_updated: new Date().toISOString() };
 
