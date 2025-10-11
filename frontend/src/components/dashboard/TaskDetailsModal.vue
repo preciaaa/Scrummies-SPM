@@ -192,67 +192,69 @@
               </div>
             </div>
 
-            <!-- Subtasks List -->
-            <div v-if="subtasks.length > 0" class="list-group">
-              <div 
-                v-for="subtask in subtasks" 
-                :key="subtask.id" 
-                class="list-group-item py-2 px-3" 
-                style="border-radius: 8px; margin-bottom:8px;"
-              >
-                <div class="d-flex justify-content-between align-items-start">
-                  <div class="flex-grow-1">
-                    <div class="fw-semibold" style="font-size: 1rem;">{{ subtask.title }}</div>
-                    <div class="mb-1 small text-muted" style="max-width:340px; word-break:break-word;">
-                      {{ subtask.description || "No description" }}
-                    </div>
-                    <div style="display: flex; align-items: center; flex-wrap: wrap;">
-                      <span 
-                        class="badge me-2" 
-                        :class="{
-                          'bg-success': subtask.status === 'completed',
-                          'bg-info': subtask.status === 'under review',
-                          'bg-warning text-dark': subtask.status === 'ongoing',
-                          'bg-secondary': subtask.status === 'unassigned'
-                        }"
+          <!-- Subtasks List -->
+          <div v-if="subtasks.length > 0" class="list-group">
+            <div 
+              v-for="subtask in subtasks" 
+              :key="subtask.id" 
+              class="list-group-item py-2 px-3" 
+              style="border-radius: 8px; margin-bottom:8px;"
+            >
+              <div class="d-flex justify-content-between align-items-start">
+                <div class="flex-grow-1">
+                  <div class="fw-semibold" style="font-size: 1rem;">{{ subtask.title }}</div>
+                  <div class="mb-1 small text-muted" style="max-width:340px; word-break:break-word;">
+                    {{ subtask.description || "No description" }}
+                  </div>
+                  <div style="display: flex; align-items: center; flex-wrap: wrap;">
+                    <span 
+                      class="badge me-2" 
+                      :class="{
+                        'bg-success': subtask.status === 'completed',
+                        'bg-info': subtask.status === 'under review',
+                        'bg-warning text-dark': subtask.status === 'ongoing',
+                        'bg-secondary': subtask.status === 'unassigned'
+                      }"
+                    >
+                      {{ subtask.status }}
+                    </span>
+                    <span 
+                      class="badge me-2" 
+                      :class="{
+                        'bg-danger': getPriorityLevel(subtask.priority) === 'high',
+                        'bg-warning text-dark': getPriorityLevel(subtask.priority) === 'medium',
+                        'bg-secondary': getPriorityLevel(subtask.priority) === 'low'
+                      }"
+                    >
+                      Priority: {{ subtask.priority }}
+                    </span>
+                    <span class="text-muted small">Due: {{ formatDate(subtask.deadline) }}</span>
+                  </div>
+          
+                  <!-- Collaborators (if any) -->
+                  <div class="mt-2" v-if="subtask.collaborators && subtask.collaborators.length">
+                    <span 
+                      v-for="subCollab in subtask.collaborators" 
+                      :key="subCollab.id" 
+                      class="badge bg-secondary me-1"
+                    >
+                      {{ subCollab.fullname || subCollab.name || "Unknown" }}
+                      <span
+                        v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
+                        style="margin-left:4px; cursor:pointer;"
+                        @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
                       >
-                        {{ subtask.status }}
+                        ×
                       </span>
-                      <span 
-                        class="badge me-2" 
-                        :class="{
-                          'bg-danger': getPriorityLevel(subtask.priority) === 'high',
-                          'bg-warning text-dark': getPriorityLevel(subtask.priority) === 'medium',
-                          'bg-secondary': getPriorityLevel(subtask.priority) === 'low'
-                        }"
-                      >
-                        Priority: {{ subtask.priority }}
-                      </span>
-                      <span class="text-muted small">Due: {{ formatDate(subtask.deadline) }}</span>
-                    </div>
-            
-                    <!-- Collaborators (if any) -->
-                    <div class="mt-2" v-if="subtask.collaborators && subtask.collaborators.length">
-                      <span 
-                        v-for="subCollab in subtask.collaborators" 
-                        :key="subCollab.id" 
-                        class="badge bg-secondary me-1"
-                      >
-                        {{ subCollab.fullname || subCollab.name || "Unknown" }}
-                        <span
-                          v-if="currentUserCanRemoveSubtaskCollaborator(subtask, subCollab)"
-                          style="margin-left:4px; cursor:pointer;"
-                          @click="openRemoveSubtaskCollaboratorModal(subtask, subCollab)"
-                        >
-                          ×
-                        </span>
-                      </span>
-                    </div>           
-                  </div> 
+                    </span>
+                  </div>           
                 </div> 
               </div> 
-            </div>
-            <div v-else class="text-muted small">No subtasks added yet.</div>
+            </div> 
+          </div>
+            
+          <div v-else class="text-muted small">No subtasks added yet.</div>
+          <!-- Remove Subtask Modal -->  
           <div v-if="showRemoveSubtaskModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
             <div class="modal-dialog modal-dialog-centered">
               <div class="modal-content">
