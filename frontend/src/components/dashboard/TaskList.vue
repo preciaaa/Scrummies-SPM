@@ -3,44 +3,44 @@
     <div class="card-header"><h6 class="mb-0">My Tasks</h6></div>
     <div class="card-body">
       <!-- Tabs -->
-        <ul class="nav nav-tabs mb-3">
-            <li class="nav-item" v-if="[1, 2].includes(props.roleId)">
-                <button
-                class="nav-link"
-                :class="{ active: tab === 'unassigned', 'tab-active-primary': tab === 'unassigned' }"
-                @click="tab = 'unassigned'"
-                >
-                Unassigned ({{ unassignedTasks.length }})
-                </button>
-            </li>
-            <li class="nav-item">
-                <button
-                class="nav-link"
-                :class="{ active: tab === 'ongoing', 'tab-active-warning': tab === 'ongoing' }"
-                @click="tab = 'ongoing'"
-                >
-                Ongoing ({{ ongoingTasks.length }})
-                </button>
-            </li>
-            <li class="nav-item">
-                <button
-                class="nav-link"
-                :class="{ active: tab === 'underReview', 'tab-active-info': tab === 'underReview' }"
-                @click="tab = 'underReview'"
-                >
-                Under Review ({{ underReviewTasks.length }})
-                </button>
-            </li>
-            <li class="nav-item">
-                <button
-                class="nav-link"
-                :class="{ active: tab === 'completed', 'tab-active-success': tab === 'completed' }"
-                @click="tab = 'completed'"
-                >
-                Completed ({{ completedTasks.length }})
-                </button>
-            </li>
-        </ul>
+      <ul class="nav nav-tabs mb-3">
+        <li class="nav-item" v-if="[1, 2].includes(props.roleId)">
+          <button
+            class="nav-link"
+            :class="{ active: tab === 'unassigned', 'tab-active-primary': tab === 'unassigned' }"
+            @click="tab = 'unassigned'"
+            >
+            Unassigned ({{ unassignedTasks.length }})
+          </button>
+        </li>
+        <li class="nav-item">
+          <button
+            class="nav-link"
+            :class="{ active: tab === 'ongoing', 'tab-active-warning': tab === 'ongoing' }"
+            @click="tab = 'ongoing'"
+            >
+            Ongoing ({{ ongoingTasks.length }})
+          </button>
+        </li>
+        <li class="nav-item">
+          <button
+            class="nav-link"
+            :class="{ active: tab === 'underReview', 'tab-active-info': tab === 'underReview' }"
+            @click="tab = 'underReview'"
+            >
+            Under Review ({{ underReviewTasks.length }})
+          </button>
+        </li>
+        <li class="nav-item">
+          <button
+            class="nav-link"
+            :class="{ active: tab === 'completed', 'tab-active-success': tab === 'completed' }"
+            @click="tab = 'completed'"
+            >
+            Completed ({{ completedTasks.length }})
+          </button>
+        </li>
+      </ul>
 
       <!-- Unassigned Tasks -->
       <div v-if="tab === 'unassigned'">
@@ -96,7 +96,8 @@
 
         <ul v-else class="list-group list-group-flush">
             <li v-for="t in visibleOngoingTasks" :key="t.id"
-            class="list-group-item d-flex justify-content-between align-items-start">
+            class="list-group-item d-flex justify-content-between align-items-start"
+            :class="{ 'list-group-item-danger': isOverdue(t), 'list-group-item-warning': isDueSoon(t) }">
             <div>
                 <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
                   <strong>{{ t.title }}</strong>
@@ -132,7 +133,8 @@
 
         <ul v-else class="list-group list-group-flush">
             <li v-for="t in visibleUnderReviewTasks" :key="t.id"
-                class="list-group-item d-flex justify-content-between align-items-start">
+                class="list-group-item d-flex justify-content-between align-items-start"
+                :class="{ 'list-group-item-danger': isOverdue(t), 'list-group-item-warning': isDueSoon(t) }">
             <div>
                 <a href="#" class="task-link" @click.prevent="onView(t.id)" @keydown.enter.prevent="onView(t.id)" role="button" tabindex="0">
                   <strong>{{ t.title }}</strong>
