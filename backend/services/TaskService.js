@@ -1,4 +1,4 @@
-﻿const { supabaseClient } = require('../lib/supabaseClient');
+﻿import { supabaseClient } from '../lib/supabaseClient.js';
 
 class TaskService {
   constructor({ supabase = supabaseClient } = {}) {
@@ -535,4 +535,4 @@ async getByIdEnriched(id) {
   }
 }
 
-module.exports = TaskService;
+export default TaskService;

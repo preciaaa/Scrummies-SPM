@@ -1,5 +1,5 @@
-﻿const { supabaseClient } = require('../lib/supabaseClient');
-const AuthService = require('./AuthService');
+﻿import { supabaseClient } from '../lib/supabaseClient.js';
+import AuthService from './AuthService.js';
 
 class ProfileService {
   constructor({ supabase = supabaseClient, authService = new AuthService({ supabase }) } = {}) {
@@ -324,4 +324,4 @@ class ProfileService {
   }
 }
 
-module.exports = ProfileService;
+export default ProfileService;
