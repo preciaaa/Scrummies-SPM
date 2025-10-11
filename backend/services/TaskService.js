@@ -90,6 +90,7 @@ class TaskService {
 
     return data;
   }
+  
 
   // Get collaborators for a given task
 async getCollaboratorsByTaskId(taskId) {
@@ -273,10 +274,17 @@ async getByIdEnriched(id) {
       .insert([taskData])
       .select()
       .single();
-
+    
     if (error) {
       throw this.createError(error.message, error.status || 400);
     }
+    
+    const isMainTask = !parent_task_id;
+    
+    // Add collaborators for main and subtasks separately using the new method
+    await this.addCollaboratorsToTask(data.id, collaborators, isMainTask, createdBy);
+    
+    return data;
 
     // --- 🔹 Handle collaborators (only for main tasks, not subtasks)
     if (!parent_task_id) {
@@ -496,27 +504,28 @@ async getByIdEnriched(id) {
   }
 
   // Add collaborators to task
-  async addTaskCollaborators(taskId, collaboratorIds) {
-    if (!collaboratorIds || !Array.isArray(collaboratorIds) || collaboratorIds.length === 0) {
-      throw this.createError('Collaborators array is required', 400);
+  async addCollaboratorsToTask(taskId, collaborators = [], isMainTask = false, createdBy = null) {
+    if (!Array.isArray(collaborators) || collaborators.length === 0) {
+      return;
     }
-
-    // Prepare collaborator records
-    const collaboratorRecords = collaboratorIds.map(collaboratorId => ({
+  
+    const allCollaboratorIds = new Set(collaborators.map(String));
+    if (isMainTask && createdBy) {
+      allCollaboratorIds.add(String(createdBy));
+    }
+  
+    const collaboratorRows = Array.from(allCollaboratorIds).map(collaboratorId => ({
       task_id: parseInt(taskId),
-      collaborator_id: String(collaboratorId)
+      collaborator_id: collaboratorId
     }));
-
-    const { data, error } = await this.supabase
+  
+    const { error } = await this.supabase
       .from('task_collaborator')
-      .insert(collaboratorRecords)
-      .select();
-
+      .insert(collaboratorRows);
+  
     if (error) {
-      throw this.createError(error.message, error.status || 500);
+      throw this.createError('Failed adding collaborators', 500);
     }
-
-    return data;
   }
 
   // Remove collaborator from task
