@@ -103,8 +103,8 @@ class TaskController {
 
   async getTaskCollaborators(req, res) {
     try {
-      // TODO: implement this later
-      res.json({ message: 'Get collaborators for task ' + req.params.taskId });
+      const collaborators = await this.taskService.getTaskCollaborators(req.params.taskId);
+      res.json({ collaborators });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -112,15 +112,15 @@ class TaskController {
 
   async removeTaskCollaborator(req, res) {
     try {
-      // TODO: implement this later
+      await this.taskService.removeTaskCollaborator(req.params.taskId, req.params.collaboratorId);
       res.json({
-        message: `Removed collaborator ${req.params.collaboratorId} from task ${req.params.taskId}`
+        message: `Removed collaborator ${req.params.collaboratorId} from task ${req.params.taskId}`,
+        success: true
       });
     } catch (error) {
       this.handleError(res, error, 400);
     }
   }
-
   handleError(res, error, defaultStatus = 500) {
     const status = error?.statusCode || error?.status || defaultStatus;
     const payload = { error: error?.message || 'Unexpected error occurred' };
