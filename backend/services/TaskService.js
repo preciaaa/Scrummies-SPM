@@ -558,5 +558,6 @@ async getByIdEnriched(id) {
     
     return { message: `Collaborator removed from ${subtasks.length} subtasks` };
   }
+}
 
 module.exports = TaskService;
