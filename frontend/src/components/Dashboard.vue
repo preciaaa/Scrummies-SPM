@@ -1,4 +1,4 @@
-e<template>
+<template>
   <div class="min-vh-100 d-flex flex-column bg-light">
     <HeaderBar :user="user" :activeTab="activeTab" @switchTab="activeTab = $event" />
 
