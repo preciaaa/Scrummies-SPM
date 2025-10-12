@@ -2,9 +2,9 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [main, develop, precia]
+    branches: [main, develop, precia, yunlin-22-06-2025]
   pull_request:
-    branches: [main, develop, precia]
+    branches: [main, develop, precia, yunlin-22-06-2025]
 
 jobs:
   backend-tests:
@@ -30,6 +30,9 @@ jobs:
 
       - name: Run backend tests
         working-directory: ./backend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npm test
 
   frontend-tests:
