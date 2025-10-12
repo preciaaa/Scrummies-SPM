@@ -152,11 +152,13 @@ like this?
                   </div>
                   <div class="d-flex align-items-center">
                     <button class="btn btn-sm btn-outline-primary me-2"
+                      v-if="props.currentUser.id==subtask.owner"
                       @click="openEditSubtask(subtask)">
                       ✏️ Edit
                     </button>
                     <button
                       class="btn btn-link text-danger p-0 ms-2"
+                      v-if="props.currentUser.id==subtask.owner"
                       title="Delete subtask"
                       @click="deleteSubtask(subtask.id)"
                     >🗑 Delete</button>
@@ -185,6 +187,9 @@ like this?
               <div class="mb-3">
                 <label class="form-label">Title</label>
                 <input v-model="selectedSubtaskForEdit.title" class="form-control" required />
+                <div v-if="editSubtaskErrors.title" class="text-danger small mt-1">
+                  {{ editSubtaskErrors.title }}
+                </div>
               </div>
               <div class="mb-3">
                 <label class="form-label">Description</label>
@@ -199,6 +204,9 @@ like this?
               <div class="mb-3">
                 <label class="form-label">Deadline</label>
                 <input type="date" v-model="selectedSubtaskForEdit.deadline" class="form-control" />
+                <div v-if="editSubtaskErrors.deadline" class="text-danger small mt-1">
+                  {{ editSubtaskErrors.deadline }}
+                </div>
               </div>
               <div class="mb-3">
                 <label class="form-label">Status</label>
@@ -276,7 +284,6 @@ like this?
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch, toRef } from 'vue'
-import SubtaskEditModal from '@/components/dashboard/SubTaskEditModal.vue'
 import axios from 'axios'
 
 const props = defineProps<{ 
@@ -328,6 +335,12 @@ const subtaskErrors = reactive({
   title: "",
   dueDate: ""
 })
+
+const editSubtaskErrors = reactive({
+  title: "",
+  deadline: ""
+})
+
 
 onMounted(async () => {
   console.log('TaskDetailsModal mounted with taskId:', props.taskId)
@@ -392,6 +405,31 @@ function validateSubtask(): boolean {
 
   return !subtaskErrors.title && !subtaskErrors.dueDate
 }
+
+watch(() => selectedSubtaskForEdit.value?.deadline, (newVal) => {
+  if (!newVal) {
+    editSubtaskErrors.deadline = ""
+    return
+  }
+
+  const chosenDate = new Date(newVal)
+  if (isNaN(chosenDate.getTime())) {
+    editSubtaskErrors.deadline = "Invalid date format."
+  } else if (chosenDate < new Date(new Date().toDateString())) { // Compare only date part
+    editSubtaskErrors.deadline = "Deadline cannot be in the past."
+  } else {
+    editSubtaskErrors.deadline = ""
+  }
+})
+
+watch(() => selectedSubtaskForEdit.value?.title, (newVal) => {
+  if (!newVal || !newVal.trim()) {
+    editSubtaskErrors.title = "Title cannot be empty."
+  } else {
+    editSubtaskErrors.title = ""
+  }
+})
+
 
 async function addSubtask() {
   if (!validateSubtask()) return
@@ -563,6 +601,10 @@ function goBackToTask() {
 
 async function saveEditedSubtask() {
   if (!selectedSubtaskForEdit.value?.id) return
+  if (editSubtaskErrors.title || editSubtaskErrors.deadline) {
+    showToast("❌ Please fix errors before saving.")
+    return
+  }
 
   const original = subtasks.value.find(s => s.id === selectedSubtaskForEdit.value.id)
   if (!original) return
@@ -571,7 +613,7 @@ async function saveEditedSubtask() {
 
   const payload = {
     id: selectedSubtaskForEdit.value.id,
-    title: selectedSubtaskForEdit.value.title,
+    title: selectedSubtaskForEdit.value.title.trim(),
     description: selectedSubtaskForEdit.value.description,
     priority: selectedSubtaskForEdit.value.priority,
     status: selectedSubtaskForEdit.value.status,
@@ -585,7 +627,6 @@ async function saveEditedSubtask() {
     handleSubtaskSave(updatedSubtask)
     goBackToTask()
 
-    // Show toast with changed fields
     if (changedFields.length) {
       showToast(`✅ Subtask updated successfully.<br>Changed: ${changedFields.join(', ')}`)
     } else {
@@ -596,7 +637,6 @@ async function saveEditedSubtask() {
     showToast('❌ Failed to update subtask')
   }
 }
-
 
 function handleSubtaskSave(updatedSubtask) {
   // Replace the old subtask with the updated one in your subtasks list
