@@ -264,6 +264,14 @@ like this?
       </div>
     </div>
   </div>
+  <div class="position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 1055">
+    <div v-if="toastMessage" class="toast show align-items-center text-bg-success border-0" role="alert">
+      <div class="d-flex">
+       <div class="toast-body text-center" v-html="toastMessage"></div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" @click="toastMessage = ''"></button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -287,6 +295,7 @@ const selectedSubtask = ref<any | null>(null)
 const selectedSubtaskCollaborator = ref<any | null>(null)
 const currentView = ref<'task' | 'editSubtask'>('task')
 const selectedSubtaskForEdit = ref(null)
+const toastMessage = ref('')
 
 
 const subtaskForm = reactive({
@@ -554,7 +563,12 @@ function goBackToTask() {
 
 async function saveEditedSubtask() {
   if (!selectedSubtaskForEdit.value?.id) return
-  
+
+  const original = subtasks.value.find(s => s.id === selectedSubtaskForEdit.value.id)
+  if (!original) return
+
+  const changedFields = getChangedFields(original, selectedSubtaskForEdit.value)
+
   const payload = {
     id: selectedSubtaskForEdit.value.id,
     title: selectedSubtaskForEdit.value.title,
@@ -566,18 +580,20 @@ async function saveEditedSubtask() {
   }
 
   try {
-    const res = await axios.patch(
-      `http://localhost:5000/api/tasks/subtask/${payload.id}`,
-      payload
-    )
+    const res = await axios.patch(`http://localhost:5000/api/tasks/subtask/${payload.id}`, payload)
     const updatedSubtask = res.data.subtask || payload
     handleSubtaskSave(updatedSubtask)
     goBackToTask()
-    alert('✅ Subtask updated successfully')
+
+    // Show toast with changed fields
+    if (changedFields.length) {
+      showToast(`✅ Subtask updated successfully.<br>Changed: ${changedFields.join(', ')}`)
+    } else {
+      showToast('✅ Subtask updated successfully. No changes detected.')
+    }
   } catch (err) {
-    console.log(payload.deadline)
     console.error('Error updating subtask:', err)
-    alert('❌ Failed to update subtask')
+    showToast('❌ Failed to update subtask')
   }
 }
 
@@ -599,6 +615,33 @@ function formatDateForBackend(dateStr: string | null | undefined): string | null
   const year = d.getFullYear()
   return `${year}-${month}-${day}`
 }
+
+function showToast(message: string, duration = 3000) {
+  toastMessage.value = message
+  setTimeout(() => toastMessage.value = '', duration)
+}
+
+function getChangedFields(original: any, edited: any) {
+  const fieldsToCheck = ['title', 'description', 'priority', 'status', 'deadline']
+  const changed: string[] = []
+
+  fieldsToCheck.forEach(field => {
+    let oldVal = original[field] ?? ''
+    let newVal = edited[field] ?? ''
+
+    if (field === 'deadline') {
+      oldVal = oldVal ? formatDate(oldVal) : ''
+      newVal = newVal ? formatDate(newVal) : ''
+    }
+
+    if (oldVal !== newVal) {
+      changed.push(field)
+    }
+  })
+
+  return changed
+}
+
 
 </script>
 
