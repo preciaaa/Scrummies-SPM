@@ -10,6 +10,12 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   },
+  test: {
+    environment: 'jsdom', // critical for DOM-based Vue tests
+    globals: true,         // allows using expect, describe, it without imports
+    setupFiles: './src/test/setup.js',
+    include: ['src/**/*.test.{js,ts,vue}'],
+  },
   server: {
     port: 5173,
     proxy: {

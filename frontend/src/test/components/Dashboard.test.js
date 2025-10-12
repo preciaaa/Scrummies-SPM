@@ -5,10 +5,11 @@ import axios from 'axios'
 
 vi.mock('axios')
 
+// Mock data
 const mockUser = {
-  id: 123,
+  id: '123',            // string
   role_id: 1,
-  department_id: 5,
+  department_id: 5,     // number (Dashboard.vue expects number)
   fullname: 'John Doe'
 }
 
@@ -18,27 +19,30 @@ const mockTasks = [
   { id: 3, title: 'Task 3', status: 'completed', priority: 10, auditLog: [] }
 ]
 
+// Axios mock implementation
+axios.get.mockImplementation((url) => {
+  if (url.includes('userTasksIncludingCollaborator')) {
+    return Promise.resolve({ data: { task: mockTasks } })
+  }
+  if (url.includes('projects/user')) {
+    return Promise.resolve({ data: { projects: [{ id: 1, owner: '123' }] } })
+  }
+  if (url.includes('projects/') && url.includes('collaborators')) {
+    return Promise.resolve({ data: { collaborators: [{ id: '456', fullname: 'Alice' }] } })
+  }
+  if (url.includes('profiles/123')) {
+    return Promise.resolve({ data: { profile: { id: '123', role_id: 1, department_id: 5, fullname: 'John Doe' } } })
+  }
+  if (url.includes('/profiles')) {
+    return Promise.resolve({ data: { profiles: [] } })
+  }
+  return Promise.resolve({ data: {} })
+})
+
 describe('Dashboard.vue', () => {
   let wrapper
 
   beforeEach(async () => {
-    // mock axios responses
-    axios.get.mockImplementation((url) => {
-      if (url.includes('userTasksIncludingCollaborator')) {
-        return Promise.resolve({ data: { task: mockTasks } })
-      }
-      if (url.includes('projects')) {
-        return Promise.resolve({ data: { projects: [{ id: 1, owner: 123 }] } })
-      }
-      if (url.includes('collaborators')) {
-        return Promise.resolve({ data: { collaborators: [{ id: '456', fullname: 'Alice' }] } })
-      }
-      if (url.includes('profiles')) {
-        return Promise.resolve({ data: { profile: { role_id: 1, department_id: 5 } } })
-      }
-      return Promise.resolve({ data: {} })
-    })
-
     wrapper = mount(Dashboard, {
       props: { user: { ...mockUser } },
       global: {
@@ -56,8 +60,9 @@ describe('Dashboard.vue', () => {
       }
     })
 
-    // wait for onMounted async calls
+    // Wait for Dashboard's onMounted hooks to finish
     await wrapper.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 0)) // wait for all async fetches
   })
 
   it('renders Dashboard and sets activeTab default', () => {
@@ -91,7 +96,7 @@ describe('Dashboard.vue', () => {
   })
 
   it('filters showTeamTasks correctly', () => {
-    expect(wrapper.vm.showTeamTasks).toBe(true) // user role_id=1, department_id=5
+    expect(wrapper.vm.showTeamTasks).toBe(true)
   })
 
   it('updates task on moveTask', () => {
@@ -106,5 +111,4 @@ describe('Dashboard.vue', () => {
     wrapper.vm.updateTask({ id: 1, title: 'Updated Task 1' })
     expect(wrapper.vm.tasks.find(t => t.id === 1).title).toBe('Updated Task 1')
   })
-  
 })
