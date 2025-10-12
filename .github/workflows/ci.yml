@@ -28,14 +28,11 @@ jobs:
         working-directory: ./backend
         run: npm ci
 
-      - shell: pwsh
-        env:
-          SUPER_SECRET: ${{ secrets.SuperSecret }}
-        run: |
-          example-command "$env:SUPER_SECRET"
-
       - name: Run backend tests
         working-directory: ./backend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: npm test
 
   frontend-tests:
