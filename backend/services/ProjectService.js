@@ -1,5 +1,5 @@
-const { supabaseClient } = require('../lib/supabaseClient');
-const AuthService = require('./AuthService');
+import { supabaseClient } from '../lib/supabaseClient.js';
+import AuthService from './AuthService.js';
 
 class ProjectService {
   constructor({ supabase = supabaseClient, authService = new AuthService({ supabase }) } = {}) {
@@ -399,4 +399,4 @@ class ProjectService {
   }
 }
 
-module.exports = ProjectService;
+export default ProjectService;

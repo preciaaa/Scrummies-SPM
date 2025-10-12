@@ -1,5 +1,5 @@
-﻿const express = require('express');
-const ProfileController = require('../controllers/ProfileController');
+﻿import express from 'express';
+import ProfileController from '../controllers/ProfileController.js';
 
 const router = express.Router();
 const controller = new ProfileController();
@@ -18,4 +18,4 @@ router.post('/', controller.createProfile);
 router.put('/:id', controller.updateProfile);
 router.delete('/:id', controller.deleteProfile);
 
-module.exports = router;
+export default router;

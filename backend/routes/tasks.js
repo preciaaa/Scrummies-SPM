@@ -1,5 +1,5 @@
-const express = require('express');
-const TaskController = require('../controllers/TaskController');
+import express from 'express';
+import TaskController from '../controllers/TaskController.js';
 
 const router = express.Router();
 const controller = new TaskController();
@@ -17,4 +17,4 @@ router.patch('/:id', controller.updateTask);
 router.patch('/subtask/:id', controller.updateSubtask);
 router.delete('/:id', controller.deleteTask);
 
-module.exports = router;
+export default router;

@@ -1,5 +1,5 @@
-﻿const express = require('express');
-const ProjectController = require('../controllers/ProjectController');
+﻿import express from 'express';
+import ProjectController from '../controllers/ProjectController.js';
 
 const router = express.Router();
 const controller = new ProjectController();
@@ -25,4 +25,4 @@ router.patch('/:id', controller.updateProject);
 router.delete('/:id', controller.deleteProject);
 router.delete('/:projectId/collaborators/:userId', controller.removeCollaborator);
 
-module.exports = router;
+export default router;
