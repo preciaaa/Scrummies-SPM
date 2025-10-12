@@ -62,6 +62,7 @@
         :task-id="selectedTaskId"
         :current-user="userProfile"
         @close="closeDetails"
+        @viewSubtask="selectedTaskId = $event; showDetailsModal = true"
     />
 
     <DeleteTaskModal

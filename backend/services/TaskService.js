@@ -90,6 +90,7 @@ class TaskService {
 
     return data;
   }
+  
 
   // Get collaborators for a given task
 async getCollaboratorsByTaskId(taskId) {
@@ -134,13 +135,22 @@ async getByIdEnriched(id) {
     .single();
   if (error) throw this.createError(error.message, error.status || 404);
 
-  const [collaborators, project] = await Promise.all([
+  const [collaborators, project, owner] = await Promise.all([
     this.getCollaboratorsByTaskId(task.id),
-    this.getProjectDetails(task.project_id)
+    this.getProjectDetails(task.project_id),
+    this.supabase
+      .from('profiles')
+      .select('id, fullname')
+      .eq('id', task.owner)
+      .single()
+      .then(({ data, error }) => {
+        if (error) throw this.createError('Owner profile not found', 404);
+        return data;
+      })
   ]);
 
   // Attach extra fields
-  return { ...task, collaborators, project };
+  return { ...task, assignTo: owner, collaborators, project };
 }
 
   async getById(id) {
@@ -286,10 +296,17 @@ async getByIdEnriched(id) {
       .insert([taskData])
       .select()
       .single();
-
+    
     if (error) {
       throw this.createError(error.message, error.status || 400);
     }
+    
+    const isMainTask = !parent_task_id;
+    
+    // Add collaborators for main and subtasks separately using the new method
+    await this.addCollaboratorsToTask(data.id, collaborators, isMainTask, createdBy);
+    
+    return data;
 
     // --- 🔹 Handle collaborators (only for main tasks, not subtasks)
     if (!parent_task_id) {
@@ -509,43 +526,62 @@ async getByIdEnriched(id) {
   }
 
   // Add collaborators to task
-  async addTaskCollaborators(taskId, collaboratorIds) {
-    if (!collaboratorIds || !Array.isArray(collaboratorIds) || collaboratorIds.length === 0) {
-      throw this.createError('Collaborators array is required', 400);
+  async addCollaboratorsToTask(taskId, collaborators = [], isMainTask = false, createdBy = null) {
+    if (!Array.isArray(collaborators) || collaborators.length === 0) {
+      return;
     }
-
-    // Prepare collaborator records
-    const collaboratorRecords = collaboratorIds.map(collaboratorId => ({
+  
+    const allCollaboratorIds = new Set(collaborators.map(String));
+    if (isMainTask && createdBy) {
+      allCollaboratorIds.add(String(createdBy));
+    }
+  
+    const collaboratorRows = Array.from(allCollaboratorIds).map(collaboratorId => ({
       task_id: parseInt(taskId),
-      collaborator_id: String(collaboratorId)
+      collaborator_id: collaboratorId
     }));
-
-    const { data, error } = await this.supabase
+  
+    const { error } = await this.supabase
       .from('task_collaborator')
-      .insert(collaboratorRecords)
-      .select();
-
+      .insert(collaboratorRows);
+  
     if (error) {
-      throw this.createError(error.message, error.status || 500);
+      throw this.createError('Failed adding collaborators', 500);
     }
-
-    return data;
   }
 
   // Remove collaborator from task
-  async removeTaskCollaborator(taskId, collaboratorId) {
-    const { error } = await this.supabase
+  async removeTaskCollaborator(taskId, collaboratorId, throwIfNotFound = true) {
+    const { error, count } = await this.supabase
       .from('task_collaborator')
       .delete()
       .eq('task_id', parseInt(taskId))
-      .eq('collaborator_id', collaboratorId);
+      .eq('collaborator_id', collaboratorId)
+      .select('*', { count: 'exact' });
 
     if (error) {
       throw this.createError(error.message, error.status || 500);
     }
-
+    if (count === 0 && throwIfNotFound) {
+      throw this.createError('Collaborator is not part of this task.', 404);
+    }
     return { message: 'Collaborator removed successfully' };
+    }
+
+  // Remove collaborator from all subtasks of a parent task
+  async removeCollaboratorFromSubtasks(parentTaskId, collaboratorId) {
+    if (!parentTaskId) {
+      throw this.createError('Parent task ID required for removing subtask collaborators', 400);
+    }
+
+    const subtasks = await this.getSubtasks(parentTaskId);
+
+    for (const subtask of subtasks) {
+      await this.removeTaskCollaborator(subtask.id, collaboratorId, false);
+    }
+
+    return { message: `Collaborator removed from ${subtasks.length} subtasks` };
   }
-}
+} 
 
 module.exports = TaskService;

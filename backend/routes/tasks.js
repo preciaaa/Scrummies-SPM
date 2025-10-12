@@ -10,6 +10,7 @@ router.get('/userTaskByProject', controller.getUserTasksByProject);
 router.post('/assign', controller.assignTask);
 router.get('/:taskId/collaborators', controller.getTaskCollaborators);
 router.delete('/:taskId/collaborators/:collaboratorId', controller.removeTaskCollaborator);
+router.get('/:taskId/subtasks', controller.getSubtasks);
 router.get('/:id', controller.getTask);
 router.post('/', controller.createTask);
 router.patch('/:id', controller.updateTask);
