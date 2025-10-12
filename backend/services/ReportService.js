@@ -118,16 +118,53 @@ class ReportService {
    */
   async fetchEmployeeTasks(employeeId, filters) {
     try {
-      let url = `${this.supabaseUrl}/rest/v1/tasks?or=(owner.eq.${employeeId},assignees.cs.{${employeeId}})&select=*`;
+      // Fetch tasks where employee is the owner
+      let ownerUrl = `${this.supabaseUrl}/rest/v1/task?owner=eq.${employeeId}&select=*`;
 
-      const response = await axios.get(url, {
+      const ownerResponse = await axios.get(ownerUrl, {
         headers: {
           'apikey': this.supabaseKey,
           'Authorization': `Bearer ${this.supabaseKey}`
         }
       });
 
-      let tasks = response.data || [];
+      let ownerTasks = ownerResponse.data || [];
+
+      // Fetch tasks where employee is a collaborator
+      const collaboratorUrl = `${this.supabaseUrl}/rest/v1/task_collaborator?collaborator_id=eq.${employeeId}&select=task_id`;
+
+      const collaboratorResponse = await axios.get(collaboratorUrl, {
+        headers: {
+          'apikey': this.supabaseKey,
+          'Authorization': `Bearer ${this.supabaseKey}`
+        }
+      });
+
+      const collaboratorRecords = collaboratorResponse.data || [];
+      const taskIds = collaboratorRecords.map(record => record.task_id);
+
+      let collaboratorTasks = [];
+      if (taskIds.length > 0) {
+        // Fetch the actual tasks for these IDs
+        const tasksUrl = `${this.supabaseUrl}/rest/v1/task?id=in.(${taskIds.join(',')})&select=*`;
+        
+        const tasksResponse = await axios.get(tasksUrl, {
+          headers: {
+            'apikey': this.supabaseKey,
+            'Authorization': `Bearer ${this.supabaseKey}`
+          }
+        });
+
+        collaboratorTasks = tasksResponse.data || [];
+      }
+
+      // Combine and deduplicate tasks
+      const tasksById = new Map();
+      [...ownerTasks, ...collaboratorTasks].forEach(task => {
+        tasksById.set(task.id, task);
+      });
+
+      let tasks = Array.from(tasksById.values());
 
       // Apply date filters
       if (filters.startDate || filters.endDate) {
@@ -177,13 +214,14 @@ class ReportService {
     tasks.forEach(task => {
       const status = task.status?.toLowerCase() || '';
 
-      if (status === 'to do' || status === 'todo' || status === 'pending' || status === 'not started') {
+      // Match the actual status values used in the application
+      if (status === 'unassigned') {
         categories.projected.push(task);
-      } else if (status === 'in progress' || status === 'in-progress' || status === 'ongoing') {
+      } else if (status === 'ongoing') {
         categories.inProgress.push(task);
-      } else if (status === 'under review' || status === 'review' || status === 'in review') {
+      } else if (status === 'under review') {
         categories.underReview.push(task);
-      } else if (status === 'completed' || status === 'done' || status === 'finished') {
+      } else if (status === 'completed') {
         categories.completed.push(task);
       } else {
         // Default to projected for unknown status

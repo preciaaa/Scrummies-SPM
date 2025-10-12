@@ -142,7 +142,7 @@ class ProfileService {
 
     console.log('🔍 Searching profiles with term:', searchTerm, 'for project:', projectId);
 
-    // Get all profiles matching the search term
+    // Get all profiles matching the search term (by name)
     const { data: profiles, error: searchError } = await this.supabase
       .from('profiles')
       .select('id, fullname, role_id, department_id')
@@ -153,13 +153,48 @@ class ProfileService {
       throw this.createError(searchError.message, searchError.status || 500);
     }
 
-    console.log('📦 Found profiles:', profiles?.length || 0);
+    console.log('📦 Found profiles by name:', profiles?.length || 0);
 
-    // Add placeholder email for now (can be enhanced later)
-    const profilesWithEmail = (profiles || []).map(profile => ({
-      ...profile,
-      email: null // Email can be added from auth.users if needed
+    // Fetch emails from auth.users for the profiles
+    const profilesWithEmail = await Promise.all((profiles || []).map(async (profile) => {
+      const { data: authData } = await this.supabase.auth.admin.getUserById(profile.id);
+      return {
+        ...profile,
+        email: authData?.user?.email || null
+      };
     }));
+
+    // Also search by email in auth.users
+    const { data: { users: usersByEmail }, error: emailSearchError } = await this.supabase.auth.admin.listUsers();
+    
+    if (!emailSearchError && usersByEmail) {
+      const matchingUsers = usersByEmail.filter(user => 
+        user.email && user.email.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+      
+      console.log('📧 Found users by email:', matchingUsers.length);
+      
+      // Fetch profiles for users found by email
+      for (const user of matchingUsers) {
+        // Check if already in results
+        if (!profilesWithEmail.find(p => p.id === user.id)) {
+          const { data: profile, error: profileError } = await this.supabase
+            .from('profiles')
+            .select('id, fullname, role_id, department_id')
+            .eq('id', user.id)
+            .single();
+          
+          if (!profileError && profile) {
+            profilesWithEmail.push({
+              ...profile,
+              email: user.email
+            });
+          }
+        }
+      }
+    }
+
+    console.log('📦 Total profiles found:', profilesWithEmail.length);
 
     // If projectId is provided, exclude users who are already collaborators
     if (projectId) {
@@ -210,7 +245,7 @@ class ProfileService {
 
     console.log('🔍 Searching profiles in department:', departmentId, 'with term:', searchTerm, 'for project:', projectId);
 
-    // Get all profiles matching the search term in the same department
+    // Get all profiles matching the search term in the same department (by name)
     const { data: profiles, error: searchError } = await this.supabase
       .from('profiles')
       .select('id, fullname, role_id, department_id')
@@ -222,13 +257,49 @@ class ProfileService {
       throw this.createError(searchError.message, searchError.status || 500);
     }
 
-    console.log('📦 Found profiles in department:', profiles?.length || 0);
+    console.log('📦 Found profiles in department by name:', profiles?.length || 0);
 
-    // Add placeholder email for now
-    const profilesWithEmail = (profiles || []).map(profile => ({
-      ...profile,
-      email: null
+    // Fetch emails from auth.users for the profiles
+    const profilesWithEmail = await Promise.all((profiles || []).map(async (profile) => {
+      const { data: authData } = await this.supabase.auth.admin.getUserById(profile.id);
+      return {
+        ...profile,
+        email: authData?.user?.email || null
+      };
     }));
+
+    // Also search by email in auth.users
+    const { data: { users: usersByEmail }, error: emailSearchError } = await this.supabase.auth.admin.listUsers();
+    
+    if (!emailSearchError && usersByEmail) {
+      const matchingUsers = usersByEmail.filter(user => 
+        user.email && user.email.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+      
+      console.log('📧 Found users by email:', matchingUsers.length);
+      
+      // Fetch profiles for users found by email
+      for (const user of matchingUsers) {
+        // Check if already in results
+        if (!profilesWithEmail.find(p => p.id === user.id)) {
+          const { data: profile, error: profileError } = await this.supabase
+            .from('profiles')
+            .select('id, fullname, role_id, department_id')
+            .eq('id', user.id)
+            .eq('department_id', departmentId)
+            .single();
+          
+          if (!profileError && profile) {
+            profilesWithEmail.push({
+              ...profile,
+              email: user.email
+            });
+          }
+        }
+      }
+    }
+
+    console.log('📦 Total profiles found in department:', profilesWithEmail.length);
 
     // If projectId is provided, exclude users who are already collaborators
     if (projectId) {
