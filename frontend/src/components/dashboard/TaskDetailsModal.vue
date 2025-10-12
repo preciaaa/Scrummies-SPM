@@ -1,3 +1,5 @@
+like this?
+
 <template>
   <!-- Main Task Details Modal -->
   <div class="modal d-block" style="background: rgba(0,0,0,0.5);">
@@ -12,7 +14,7 @@
 
         <!-- Body -->
         <div class="modal-body">
-          <template v-if="task">
+          <template v-if="currentView === 'task' && task">
             <h6 class="mb-2">{{ task.title }}</h6>
             <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
             <p><strong>Project:</strong> {{ task.project?.title || task.project?.name || "—" }}</p>
@@ -148,9 +150,15 @@
                       </span>
                     </div>
                   </div>
-                  <div>
+                  <div class="d-flex align-items-center">
+                    <button class="btn btn-sm btn-outline-primary me-2"
+                      v-if="props.currentUser.id==subtask.owner"
+                      @click="openEditSubtask(subtask)">
+                      ✏️ Edit
+                    </button>
                     <button
                       class="btn btn-link text-danger p-0 ms-2"
+                      v-if="props.currentUser.id==subtask.owner"
                       title="Delete subtask"
                       @click="deleteSubtask(subtask.id)"
                     >🗑 Delete</button>
@@ -170,6 +178,47 @@
               </div>
             </div>
             <div v-else class="text-muted">No activity history available.</div>
+          </template>
+          <template v-else-if="currentView === 'editSubtask' && selectedSubtaskForEdit">
+            <button class="btn btn-link p-0 mb-3" @click="goBackToTask">← Back</button>
+            <h5>Edit Subtask</h5>
+
+            <form @submit.prevent="saveEditedSubtask">
+              <div class="mb-3">
+                <label class="form-label">Title</label>
+                <input v-model="selectedSubtaskForEdit.title" class="form-control" required />
+                <div v-if="editSubtaskErrors.title" class="text-danger small mt-1">
+                  {{ editSubtaskErrors.title }}
+                </div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Description</label>
+                <textarea v-model="selectedSubtaskForEdit.description" class="form-control"></textarea>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Priority</label>
+                <select v-model="selectedSubtaskForEdit.priority" class="form-select">
+                  <option v-for="i in 10" :key="i" :value="String(i)">{{ i }}</option>
+                </select>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Deadline</label>
+                <input type="date" v-model="selectedSubtaskForEdit.deadline" class="form-control" />
+                <div v-if="editSubtaskErrors.deadline" class="text-danger small mt-1">
+                  {{ editSubtaskErrors.deadline }}
+                </div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Status</label>
+                <select v-model="selectedSubtaskForEdit.status" class="form-select">
+                  <option value="unassigned">Unassigned</option>
+                  <option value="ongoing">Ongoing</option>
+                  <option value="under review">Under Review</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary">Save Changes</button>
+            </form>
           </template>
           <template v-else>
             <p class="text-center">Loading task details...</p>
@@ -223,6 +272,14 @@
       </div>
     </div>
   </div>
+  <div class="position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 1055">
+    <div v-if="toastMessage" class="toast show align-items-center text-bg-success border-0" role="alert">
+      <div class="d-flex">
+       <div class="toast-body text-center" v-html="toastMessage"></div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" @click="toastMessage = ''"></button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -243,6 +300,9 @@ const showSubtaskForm = ref(false)
 const showRemoveSubtaskModal = ref(false)
 const selectedSubtask = ref<any | null>(null)
 const selectedSubtaskCollaborator = ref<any | null>(null)
+const currentView = ref<'task' | 'editSubtask'>('task')
+const selectedSubtaskForEdit = ref(null)
+const toastMessage = ref('')
 
 
 const subtaskForm = reactive({
@@ -275,6 +335,12 @@ const subtaskErrors = reactive({
   title: "",
   dueDate: ""
 })
+
+const editSubtaskErrors = reactive({
+  title: "",
+  deadline: ""
+})
+
 
 onMounted(async () => {
   console.log('TaskDetailsModal mounted with taskId:', props.taskId)
@@ -340,6 +406,31 @@ function validateSubtask(): boolean {
   return !subtaskErrors.title && !subtaskErrors.dueDate
 }
 
+watch(() => selectedSubtaskForEdit.value?.deadline, (newVal) => {
+  if (!newVal) {
+    editSubtaskErrors.deadline = ""
+    return
+  }
+
+  const chosenDate = new Date(newVal)
+  if (isNaN(chosenDate.getTime())) {
+    editSubtaskErrors.deadline = "Invalid date format."
+  } else if (chosenDate < new Date(new Date().toDateString())) { // Compare only date part
+    editSubtaskErrors.deadline = "Deadline cannot be in the past."
+  } else {
+    editSubtaskErrors.deadline = ""
+  }
+})
+
+watch(() => selectedSubtaskForEdit.value?.title, (newVal) => {
+  if (!newVal || !newVal.trim()) {
+    editSubtaskErrors.title = "Title cannot be empty."
+  } else {
+    editSubtaskErrors.title = ""
+  }
+})
+
+
 async function addSubtask() {
   if (!validateSubtask()) return
 
@@ -359,7 +450,16 @@ async function addSubtask() {
     description: subtaskForm.description.trim() || null,
     priority: parseInt(subtaskForm.priority),
     status: subtaskForm.status,
-    deadline: subtaskForm.dueDate || null,
+    deadline: subtaskForm.dueDate 
+    ? (() => {
+        const d = new Date(subtaskForm.dueDate);
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const year = d.getFullYear();
+        return `${year}-${month}-${day}`;
+      })()
+    : null,
+
     parent_task_id: props.taskId,
     project_id: task.value.project_id || null,
     createdBy: props.currentUser.id,
@@ -479,6 +579,109 @@ function formatDate(d: string | null | undefined) {
   const date = new Date(d)
   return isNaN(date.getTime()) ? '—' : date.toLocaleDateString()
 }
+
+function openEditSubtask(subtask) {
+  const cloned = { ...subtask };
+
+  // Format deadline to "yyyy-MM-dd" for the date input
+  if (cloned.deadline) {
+    const d = new Date(cloned.deadline);
+    cloned.deadline = d.toISOString().split('T')[0]; // "2025-10-16"
+  }
+
+  selectedSubtaskForEdit.value = cloned;
+  currentView.value = 'editSubtask';
+}
+
+
+function goBackToTask() {
+  selectedSubtaskForEdit.value = null
+  currentView.value = 'task'
+}
+
+async function saveEditedSubtask() {
+  if (!selectedSubtaskForEdit.value?.id) return
+  if (editSubtaskErrors.title || editSubtaskErrors.deadline) {
+    showToast("❌ Please fix errors before saving.")
+    return
+  }
+
+  const original = subtasks.value.find(s => s.id === selectedSubtaskForEdit.value.id)
+  if (!original) return
+
+  const changedFields = getChangedFields(original, selectedSubtaskForEdit.value)
+
+  const payload = {
+    id: selectedSubtaskForEdit.value.id,
+    title: selectedSubtaskForEdit.value.title.trim(),
+    description: selectedSubtaskForEdit.value.description,
+    priority: selectedSubtaskForEdit.value.priority,
+    status: selectedSubtaskForEdit.value.status,
+    deadline: formatDateForBackend(selectedSubtaskForEdit.value.deadline),
+    owner: selectedSubtaskForEdit.value.owner || props.currentUser.id
+  }
+
+  try {
+    const res = await axios.patch(`http://localhost:5000/api/tasks/subtask/${payload.id}`, payload)
+    const updatedSubtask = res.data.subtask || payload
+    handleSubtaskSave(updatedSubtask)
+    goBackToTask()
+
+    if (changedFields.length) {
+      showToast(`✅ Subtask updated successfully.<br>Changed: ${changedFields.join(', ')}`)
+    } else {
+      showToast('✅ Subtask updated successfully. No changes detected.')
+    }
+  } catch (err) {
+    console.error('Error updating subtask:', err)
+    showToast('❌ Failed to update subtask')
+  }
+}
+
+function handleSubtaskSave(updatedSubtask) {
+  // Replace the old subtask with the updated one in your subtasks list
+  const index = subtasks.value.findIndex((s) => s.id === updatedSubtask.id)
+  if (index !== -1) {
+    subtasks.value[index] = updatedSubtask
+  }
+}
+
+function formatDateForBackend(dateStr: string | null | undefined): string | null {
+  if (!dateStr) return null
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return null
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const year = d.getFullYear()
+  return `${year}-${month}-${day}`
+}
+
+function showToast(message: string, duration = 3000) {
+  toastMessage.value = message
+  setTimeout(() => toastMessage.value = '', duration)
+}
+
+function getChangedFields(original: any, edited: any) {
+  const fieldsToCheck = ['title', 'description', 'priority', 'status', 'deadline']
+  const changed: string[] = []
+
+  fieldsToCheck.forEach(field => {
+    let oldVal = original[field] ?? ''
+    let newVal = edited[field] ?? ''
+
+    if (field === 'deadline') {
+      oldVal = oldVal ? formatDate(oldVal) : ''
+      newVal = newVal ? formatDate(newVal) : ''
+    }
+
+    if (oldVal !== newVal) {
+      changed.push(field)
+    }
+  })
+
+  return changed
+}
+
 
 </script>
 
