@@ -10,9 +10,13 @@ class TaskController {
     this.getTask = this.getTask.bind(this);
     this.createTask = this.createTask.bind(this);
     this.updateTask = this.updateTask.bind(this);
+    this.getSubtasks = this.getSubtasks.bind(this);
     this.updateSubtask = this.updateSubtask.bind(this);
     this.deleteTask = this.deleteTask.bind(this);
     this.assignTask = this.assignTask.bind(this);
+    this.getTaskCollaborators = this.getTaskCollaborators.bind(this);
+    this.removeTaskCollaborator = this.removeTaskCollaborator.bind(this);
+    this.handleError = this.handleError.bind(this);
   }
 
   async getTasksIncludingCollaborator(req, res) {
@@ -74,6 +78,21 @@ class TaskController {
     }
   }
 
+  async getSubtasks(req, res) {
+  try {
+    const parentTaskId = req.params.taskId;
+    const subtasks = await this.taskService.getSubtasks(parentTaskId);
+    // Enrich each subtask with collaborators
+    const enrichedSubtasks = await Promise.all(subtasks.map(async (subtask) => {
+      const collaborators = await this.taskService.getCollaboratorsByTaskId(subtask.id);
+      return { ...subtask, collaborators };
+    }));
+    res.json({ subtasks: enrichedSubtasks }); // Always respond with { subtasks: [...] }
+  } catch (error) {
+    this.handleError(res, error, 400);
+  }
+}
+
   async updateSubtask(req, res) {
     try {
       const subtask = await this.taskService.updateSubtask(req.params.id, req.body);
@@ -103,8 +122,8 @@ class TaskController {
 
   async getTaskCollaborators(req, res) {
     try {
-      // TODO: implement this later
-      res.json({ message: 'Get collaborators for task ' + req.params.taskId });
+      const collaborators = await this.taskService.getTaskCollaborators(req.params.taskId);
+      res.json({ collaborators });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -112,9 +131,17 @@ class TaskController {
 
   async removeTaskCollaborator(req, res) {
     try {
-      // TODO: implement this later
+      const { taskId, collaboratorId } = req.params;
+  
+      // Remove collaborator from main task
+      await this.taskService.removeTaskCollaborator(taskId, collaboratorId);
+  
+      // Remove collaborator from subtasks if any
+      await this.taskService.removeCollaboratorFromSubtasks(taskId, collaboratorId);
+  
       res.json({
-        message: `Removed collaborator ${req.params.collaboratorId} from task ${req.params.taskId}`
+        message: `Removed collaborator ${collaboratorId} from task ${taskId} and its subtasks`,
+        success: true
       });
     } catch (error) {
       this.handleError(res, error, 400);

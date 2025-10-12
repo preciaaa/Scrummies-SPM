@@ -1,0 +1,1 @@
+globalThis.fetch = globalThis.fetch || (() => Promise.resolve({ json: () => ({}) }));

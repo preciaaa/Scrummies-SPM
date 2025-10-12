@@ -40,8 +40,8 @@
               :ongoing-tasks="ongoingTasks"
               :under-review-tasks="underReviewTasks"
               :completed-tasks="completedTasks"
-              :user-id="props.user.id"
-              :role-id="props.user.role_id"
+              :user-id="userProfile.id"
+              :role-id="userProfile.role_id"
               :all-profiles="allProfiles"
               @view="viewTaskDetails"
               @toggle="toggleComplete"
@@ -62,6 +62,7 @@
         :task-id="selectedTaskId"
         :current-user="userProfile"
         @close="closeDetails"
+        @viewSubtask="selectedTaskId = $event; showDetailsModal = true"
     />
 
     <DeleteTaskModal
@@ -309,7 +310,7 @@ const completedTasks = computed(() =>
   (filteredTasks.value || []).filter((t) => t.status === "completed")
 )
 const highPriorityTasks = computed(() =>
-  ongoingTasks.value.filter((t) => t.priority>9)
+  ongoingTasks.value.filter((t) => t.priority>7)
 )
 
 const userProjects = computed(() =>
