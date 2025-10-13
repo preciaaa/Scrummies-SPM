@@ -377,8 +377,6 @@ async function updateTaskStatus(taskId: number, newStatus: string) {
   }
 }
 
-const projectsList = ref<Array<{ id: string, title: string }>>([])
-
 const projects = ref<Array<{ id: string, title: string }>>([])
 
 async function loadProjects() {

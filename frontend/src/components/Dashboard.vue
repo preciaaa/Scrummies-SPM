@@ -51,8 +51,6 @@
             />
           </div>
         </div>
-
-        <ProjectsList :projects="userProjects" :getEmployeeName="getEmployeeName" />
       </div>
     </main>
 
@@ -85,7 +83,6 @@ import TeamTasks from "@/components/dashboard/TeamTasks.vue"
 import TaskStats from "@/components/dashboard/TaskStats.vue"
 import TaskForm from "@/components/dashboard/TaskForm.vue"
 import TaskList from "@/components/dashboard/TaskList.vue"
-import ProjectsList from "@/components/dashboard/ProjectsList.vue"
 import TaskDetailsModal from "@/components/dashboard/TaskDetailsModal.vue"
 import DeleteTaskModal from "@/components/dashboard/DeleteTaskModal.vue"
 

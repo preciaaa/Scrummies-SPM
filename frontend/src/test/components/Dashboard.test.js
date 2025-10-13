@@ -53,7 +53,6 @@ describe('Dashboard.vue', () => {
           TaskStats: true,
           TaskForm: true,
           TaskList: true,
-          ProjectsList: true,
           TaskDetailsModal: true,
           DeleteTaskModal: true
         }
