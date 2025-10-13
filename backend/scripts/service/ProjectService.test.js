@@ -1,0 +1,303 @@
+/**
+ * @file ProjectService.test.js
+ * Unit tests for ProjectService.js
+ */
+
+import { jest } from '@jest/globals';
+import ProjectService from '../../services/ProjectService';
+
+// Create a mock supabase client
+const supabaseClient = {
+  from: jest.fn(),
+};
+
+function createSupabaseMock({ data = null, error = null } = {}) {
+  const chain = {
+    select: jest.fn(() => chain),
+    eq: jest.fn(() => chain),
+    in: jest.fn(() => chain),
+    insert: jest.fn(() => chain),
+    update: jest.fn(() => chain),
+    delete: jest.fn(() => chain),
+    single: jest.fn(() => ({ data, error })),
+    maybeSingle: jest.fn(() => ({ data, error })),
+    order: jest.fn(() => chain),
+    limit: jest.fn(() => chain),
+    ilike: jest.fn(() => chain),
+  };
+
+  // allow `.then()` style (for async/await)
+  chain.then = jest.fn((cb) => cb({ data, error }));
+
+  return chain;
+}
+
+describe('ProjectService', () => {
+  let supabase;
+  let service;
+
+  beforeEach(() => {
+    supabase = { from: jest.fn() };
+    service = new ProjectService({ supabase });
+    jest.clearAllMocks();
+  });
+
+  // ---------------------------------------------------
+  // getAll()
+  // ---------------------------------------------------
+  test('getAll() returns data when no error', async () => {
+    const mockData = [{ id: 1, title: 'A' }];
+    const mockChain = createSupabaseMock({ data: mockData });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.getAll();
+
+    expect(supabase.from).toHaveBeenCalledWith('project');
+    expect(result).toEqual(mockData);
+  });
+
+  test('getAll() throws on error', async () => {
+    const mockChain = createSupabaseMock({ error: { message: 'fail', status: 400 } });
+    supabase.from.mockReturnValue(mockChain);
+
+    await expect(service.getAll()).rejects.toThrow('fail');
+  });
+
+  // ---------------------------------------------------
+  // checkNameExists()
+  // ---------------------------------------------------
+  test('checkNameExists() throws if title missing', async () => {
+    await expect(service.checkNameExists('')).rejects.toThrow('Project name is required');
+  });
+
+  test('checkNameExists() returns true if project exists', async () => {
+    const mockData = [{ id: 1 }];
+    const mockChain = createSupabaseMock({ data: mockData });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.checkNameExists('Existing');
+    expect(result).toBe(true);
+  });
+
+  test('checkNameExists() returns false if project not found', async () => {
+    const mockChain = createSupabaseMock({ data: [] });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.checkNameExists('New');
+    expect(result).toBe(false);
+  });
+
+  // ---------------------------------------------------
+  // create()
+  // ---------------------------------------------------
+  test('create() throws if no title', async () => {
+    await expect(service.create({ title: ' ' })).rejects.toThrow('Project title is required');
+  });
+
+  test('create() inserts new project', async () => {
+    const mockInsertChain = createSupabaseMock({
+      data: { id: 1, title: 'My Project' },
+    });
+
+    // Mock supabase.from().insert().select().single()
+    const mockChain = {
+      select: jest.fn(() => mockInsertChain),
+      insert: jest.fn(() => mockInsertChain),
+      single: jest.fn(() => mockInsertChain),
+    };
+    supabase.from.mockReturnValue(mockChain);
+
+    // Mock checkNameExists() to return false
+    jest.spyOn(service, 'checkNameExists').mockResolvedValue(false);
+
+    const result = await service.create({ title: 'My Project', owner: 'user123' });
+    expect(result).toEqual({ id: 1, title: 'My Project' });
+  });
+
+  // ---------------------------------------------------
+  // getById()
+  // ---------------------------------------------------
+  test('getById() returns project data', async () => {
+    const mockData = { id: 5, title: 'Proj' };
+    const mockChain = createSupabaseMock({ data: mockData });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.getById(5);
+    expect(result).toEqual(mockData);
+  });
+
+  test('getById() throws 404 on error', async () => {
+    const mockChain = createSupabaseMock({ error: { message: 'Not found', status: 406 } });
+    supabase.from.mockReturnValue(mockChain);
+    await expect(service.getById(1)).rejects.toThrow('Not found');
+  });
+
+  // ---------------------------------------------------
+  // update()
+  // ---------------------------------------------------
+  test('update() updates title and description', async () => {
+    const mockData = { id: 1, title: 'Updated', description: 'Desc' };
+    const mockChain = createSupabaseMock({ data: mockData });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.update(1, { title: 'Updated', description: 'Desc' });
+    expect(result).toEqual(mockData);
+  });
+
+  // ---------------------------------------------------
+  // delete()
+  // ---------------------------------------------------
+  test('delete() removes project', async () => {
+    const mockChain = createSupabaseMock({ data: null, error: null });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.delete(1);
+    expect(result.message).toMatch(/deleted/);
+  });
+
+  test('delete() throws if supabase error', async () => {
+    const mockChain = createSupabaseMock({ error: { message: 'Bad', status: 400 } });
+    supabase.from.mockReturnValue(mockChain);
+    await expect(service.delete(99)).rejects.toThrow('Bad');
+  });
+
+    // ---------------------------------------------------
+  // getUserProjects()
+  // ---------------------------------------------------
+  test('getUserProjects() throws if userId missing', async () => {
+    await expect(service.getUserProjects()).rejects.toThrow('userId parameter is required');
+  });
+
+  test('getUserProjects() filters by owner and teamMembers', async () => {
+    const mockData = [
+      { id: 1, owner: 'u1', teamMembers: ['u2'] },
+      { id: 2, owner: 'u2', teamMembers: ['u1'] },
+      { id: 3, owner: 'u3', teamMembers: [] },
+    ];
+    const mockChain = createSupabaseMock({ data: mockData });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.getUserProjects('u1');
+
+    // Project 1 (owner=u1) and 2 (team includes u1)
+    expect(result.map(p => p.id)).toEqual(expect.arrayContaining([1, 2]));
+  });
+
+  // ---------------------------------------------------
+  // getAllUserProjects()
+  // ---------------------------------------------------
+  test('getAllUserProjects() combines owned and collaborator projects', async () => {
+    const owned = [{ id: 1, title: 'Owned' }];
+    const collab = [{ project: { id: 2, title: 'Collab' } }];
+
+    const fromMock = jest.fn()
+      .mockReturnValueOnce(createSupabaseMock({ data: owned })) // owned
+      .mockReturnValueOnce(createSupabaseMock({ data: collab })); // collaborator
+
+    supabase.from = fromMock;
+
+    const result = await service.getAllUserProjects('user1');
+    expect(result).toHaveLength(2);
+    expect(result.map(p => p.id)).toEqual(expect.arrayContaining([1, 2]));
+  });
+
+  // ---------------------------------------------------
+  // getCollaboratorProjects()
+  // ---------------------------------------------------
+  test('getCollaboratorProjects() merges owned + collab', async () => {
+    const collab = [{ project: { id: 2, title: 'From collab' } }];
+    const owned = [{ id: 1, title: 'From owned' }];
+    const fromMock = jest.fn()
+      .mockReturnValueOnce(createSupabaseMock({ data: collab })) // collab
+      .mockReturnValueOnce(createSupabaseMock({ data: owned })); // owned
+    supabase.from = fromMock;
+
+    const result = await service.getCollaboratorProjects('user1');
+    expect(result.map(p => p.id)).toEqual(expect.arrayContaining([1, 2]));
+  });
+
+  // ---------------------------------------------------
+  // addCollaborator()
+  // ---------------------------------------------------
+  test('addCollaborator() inserts collaborator and returns data', async () => {
+    const mockData = { id: 1, project_id: 1, collaborator_id: 'u2' };
+    const mockChain = createSupabaseMock({ data: mockData });
+    supabase.from.mockReturnValue(mockChain);
+
+    const result = await service.addCollaborator({ project_id: 1, collaborator_id: 'u2' });
+    expect(result).toEqual(mockData);
+  });
+
+  // ---------------------------------------------------
+  // inviteCollaborator()
+  // ---------------------------------------------------
+  test('inviteCollaborator() throws if user already collaborator', async () => {
+    // existing collaborator found
+    const existing = { id: 1 };
+    const fromMock = jest.fn()
+      .mockReturnValueOnce(createSupabaseMock({ data: existing })) // existing check
+      .mockReturnValueOnce(createSupabaseMock()); // insert
+    supabase.from = fromMock;
+
+    await expect(
+      service.inviteCollaborator({ project_id: 1, collaborator_id: 'u2', invited_by: 'u1' })
+    ).rejects.toThrow('already a collaborator');
+  });
+
+  test('inviteCollaborator() inserts new collaborator and creates notification', async () => {
+    // First call: check existing (none)
+    // Second: insert collaborator
+    // Third: insert notification
+    const fromMock = jest.fn()
+      .mockReturnValueOnce(createSupabaseMock({ data: null })) // existing check
+      .mockReturnValueOnce(createSupabaseMock({ data: { id: 5 } })) // insert collaborator
+      .mockReturnValueOnce(createSupabaseMock({ data: null })); // insert notification
+    supabase.from = fromMock;
+
+    const result = await service.inviteCollaborator({ project_id: 1, collaborator_id: 'u2', invited_by: 'u1' });
+    expect(result).toEqual({ id: 5 });
+  });
+
+  // ---------------------------------------------------
+  // getCollaborators()
+  // ---------------------------------------------------
+  test('getCollaborators() returns list of collaborators', async () => {
+    // Mock project_collaborator and profiles
+    const collaboratorData = [{ collaborator_id: 'u2' }];
+    const profileData = [{ id: 'u2', fullname: 'Jane Doe', role_id: 'admin' }];
+
+    const fromMock = jest.fn()
+      .mockReturnValueOnce(createSupabaseMock({ data: collaboratorData })) // collaborators
+      .mockReturnValueOnce(createSupabaseMock({ data: profileData })); // profiles
+
+    supabase.from = fromMock;
+
+    const result = await service.getCollaborators(1);
+    expect(result).toEqual([
+      { id: 'u2', fullname: 'Jane Doe', role_id: 'admin', status: 'active' },
+    ]);
+  });
+
+  test('getCollaborators() returns [] if none found', async () => {
+    const fromMock = jest.fn().mockReturnValueOnce(createSupabaseMock({ data: [] }));
+    supabase.from = fromMock;
+    const result = await service.getCollaborators(123);
+    expect(result).toEqual([]);
+  });
+
+  // ---------------------------------------------------
+  // removeCollaborator()
+  // ---------------------------------------------------
+  test('removeCollaborator() deletes collaborator and task assignments', async () => {
+    // Mock deletes and selects
+    const fromMock = jest.fn()
+      .mockReturnValueOnce(createSupabaseMock({ data: null })) // delete collaborator
+      .mockReturnValueOnce(createSupabaseMock({ data: [{ id: 10 }] })) // fetch tasks
+      .mockReturnValueOnce(createSupabaseMock({ data: null })); // delete assignments
+
+    supabase.from = fromMock;
+
+    const result = await service.removeCollaborator(1, 'u1');
+    expect(result.success).toBe(true);
+  });
+});
