@@ -1,4 +1,4 @@
-﻿const ProfileService = require('../services/ProfileService');
+﻿import ProfileService from '../services/ProfileService.js';
 
 class ProfileController {
   constructor({ profileService = new ProfileService() } = {}) {
@@ -155,4 +155,4 @@ class ProfileController {
   }
 }
 
-module.exports = ProfileController;
+export default ProfileController;

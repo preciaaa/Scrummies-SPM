@@ -1,4 +1,4 @@
-﻿const ProjectService = require('../services/ProjectService');
+﻿import ProjectService from '../services/ProjectService.js';
 
 class ProjectController {
   constructor({ projectService = new ProjectService() } = {}) {
@@ -143,4 +143,4 @@ class ProjectController {
   }
 }
 
-module.exports = ProjectController;
+export default ProjectController;

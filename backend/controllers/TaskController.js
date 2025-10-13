@@ -1,4 +1,4 @@
-﻿const TaskService = require('../services/TaskService');
+﻿import TaskService from '../services/TaskService.js';
 
 class TaskController {
   constructor({ taskService = new TaskService() } = {}) {
@@ -164,4 +164,4 @@ class TaskController {
   }
 }
 
-module.exports = TaskController;
+export default TaskController;
