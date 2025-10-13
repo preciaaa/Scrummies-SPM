@@ -3,15 +3,13 @@
  * Unit tests for TaskService.js
  */
 
-const TaskService = require('../../services/TaskService');
-const { supabaseClient } = require('../../lib/supabaseClient');
+import { jest } from '@jest/globals';
+import TaskService from '../../services/TaskService.js';
 
-// Mock the Supabase client
-jest.mock('../../lib/supabaseClient', () => ({
-  supabaseClient: {
-    from: jest.fn(),
-  },
-}));
+// Create a mock supabase client
+const supabaseClient = {
+  from: jest.fn(),
+};
 
 describe('TaskService', () => {
   let service;

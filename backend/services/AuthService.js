@@ -1,4 +1,4 @@
-﻿const { supabaseClient } = require('../lib/supabaseClient');
+﻿import { supabaseClient } from '../lib/supabaseClient.js';
 
 class AuthService {
   constructor({ supabase = supabaseClient } = {}) {
@@ -64,4 +64,4 @@ class AuthService {
   }
 }
 
-module.exports = AuthService;
+export default AuthService;
