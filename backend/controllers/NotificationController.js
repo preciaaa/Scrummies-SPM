@@ -21,14 +21,16 @@ class NotificationController {
   async updateNotificationStatus(req, res) {
     try {
       const { id } = req.params;
-      const { status } = req.body;
+      const { read_status } = req.body;
+      if (typeof read_status !== 'boolean') throw new Error('read_status must be boolean');
 
-      const notification = await this.notificationService.updateNotificationStatus(id, status);
+      const notification = await this.notificationService.updateNotificationStatus(id, read_status);
       res.status(201).json({ notification });
     } catch (error) {
       this.handleError(res, error, 400);
     }
   }
+
 
   handleError(res, error, defaultStatus = 500) {
     const status = error?.statusCode || error?.status || defaultStatus;

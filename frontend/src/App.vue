@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './services/authStore.js'
+import Notification from '@/components/notification/Notification.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -175,6 +176,7 @@ async function handleLogout() {
                     </router-link>
                     <router-link to="/role-test" class="test-link">🧪 Role Test</router-link>
                     <span v-if="userProfile" class="user-greeting">Welcome, {{ userProfile.fullname }}!</span>
+                    <Notification :user-id="userProfile.id" />
                     <a href="#" @click.prevent="handleLogout">Logout</a>
                 </nav>
             </div>

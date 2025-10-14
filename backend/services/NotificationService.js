@@ -26,13 +26,13 @@ class NotificationService {
     return data || [];
   }
 
-  async updateNotificationStatus(id, status) {
+  async updateNotificationStatus(id, readStatus) {
     if (!id) throw this.createError('Notification ID is required', 400);
-    if (typeof status !== 'string') throw this.createError('Status must be a string', 400);
+    if (typeof readStatus !== 'boolean') throw this.createError('readStatus must be boolean', 400);
 
     const { data, error } = await this.supabase
       .from('notification')
-      .update({ status })
+      .update({ read_status: readStatus })
       .eq('id', id)
       .select(); 
 
