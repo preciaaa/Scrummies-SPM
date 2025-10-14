@@ -77,12 +77,18 @@
             <!-- Status -->
             <div class="mb-3">
               <label class="form-label">Status</label>
-              <select v-model="form.status" class="form-select">
+              <select v-model="form.status" class="form-select" @change="onStatusChange">
                 <option value="unassigned">Unassigned</option>
                 <option value="ongoing">Ongoing</option>
                 <option value="under review">Under Review</option>
                 <option value="completed">Completed</option>
               </select>
+              
+              <!-- Warning when marking task as completed with subtasks -->
+              <div v-if="showSubtaskWarning" class="alert alert-warning mt-2 py-2 small">
+                <i class="bi bi-exclamation-triangle"></i>
+                <strong>Note:</strong> Marking this task as completed will automatically complete all {{ subtaskCount }} subtask(s) under it.
+              </div>
             </div>
             
             <!-- Collaborators - Only editable by owner -->
@@ -190,6 +196,8 @@ const projectCollaborators = ref<Collaborator[]>([])
 const selectedCollaboratorIds = ref<Set<string>>(new Set())
 const collaboratorsToAdd = ref<string[]>([])
 const collaboratorsToRemove = ref<string[]>([])
+const subtaskCount = ref(0)
+const showSubtaskWarning = ref(false)
 
 const isOwner = computed(() => {
   if (!props.task || !props.currentUserId) return false
@@ -270,6 +278,39 @@ async function loadProjectCollaborators(projectId: string | number) {
   }
 }
 
+// Load subtasks count
+async function loadSubtasksCount(taskId: string | number) {
+  try {
+    const res = await fetch(`http://localhost:5000/api/tasks/${taskId}/subtasks`)
+    
+    if (!res.ok) {
+      if (res.status === 404) {
+        console.warn('Subtasks endpoint not found (404). Skipping subtask load.')
+        subtaskCount.value = 0
+        return
+      }
+      throw new Error(`HTTP error! status: ${res.status}`)
+    }
+    
+    const data = await res.json()
+    const subtasks = data.subtasks || []
+    subtaskCount.value = subtasks.length
+    console.log(`Loaded ${subtaskCount.value} subtask(s)`)
+  } catch (err) {
+    console.error('Failed to load subtasks:', err)
+    subtaskCount.value = 0
+  }
+}
+
+// Handle status change to show/hide warning
+function onStatusChange() {
+  if (form.status === 'completed' && originalStatus.value !== 'completed' && subtaskCount.value > 0) {
+    showSubtaskWarning.value = true
+  } else {
+    showSubtaskWarning.value = false
+  }
+}
+
 // Check if a collaborator is selected
 function isCollaboratorSelected(collaboratorId: string): boolean {
   return selectedCollaboratorIds.value.has(collaboratorId)
@@ -337,15 +378,17 @@ watch(
       // Load collaborators if task has a project
       if (t.id) {
         loadTaskCollaborators(t.id)
+        loadSubtasksCount(t.id)
       }
       
       if (t.project_id) {
         loadProjectCollaborators(t.project_id)
       }
       
-      // Reset tracking arrays
+      // Reset tracking arrays and warning
       collaboratorsToAdd.value = []
       collaboratorsToRemove.value = []
+      showSubtaskWarning.value = false
     } else {
       form.title = ""
       form.description = ""
@@ -358,6 +401,8 @@ watch(
       selectedCollaboratorIds.value.clear()
       collaboratorsToAdd.value = []
       collaboratorsToRemove.value = []
+      subtaskCount.value = 0
+      showSubtaskWarning.value = false
     }
   },
   { immediate: true }
@@ -378,6 +423,18 @@ async function save() {
     console.error("No task ID provided")
     alert("❌ Error: No task ID provided")
     return
+  }
+
+  // Additional confirmation if completing task with subtasks
+  if (form.status === 'completed' && originalStatus.value !== 'completed' && subtaskCount.value > 0) {
+    const confirmed = confirm(
+      `⚠️ This task has ${subtaskCount.value} subtask(s).\n\n` +
+      `Marking it as completed will automatically complete all subtasks.\n\n` +
+      `Do you want to continue?`
+    )
+    if (!confirmed) {
+      return
+    }
   }
 
   try {
@@ -436,7 +493,13 @@ async function save() {
     emit("save", savedTask)
     if (statusChanged) emit("statusChanged", savedTask)
 
-    alert("✅ Task updated successfully")
+    // Show success message with subtask info if applicable
+    if (form.status === 'completed' && subtaskCount.value > 0) {
+      alert(`✅ Task updated successfully!\n${subtaskCount.value} subtask(s) have been marked as completed.`)
+    } else {
+      alert("✅ Task updated successfully")
+    }
+    
     close()
   } catch (err) {
     console.error("Save error:", err)
@@ -469,3 +532,9 @@ async function updateCollaborators(taskId: string | number) {
   }
 }
 </script>
+
+<style scoped>
+.user-select-none {
+  user-select: none;
+}
+</style>

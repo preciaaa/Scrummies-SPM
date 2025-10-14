@@ -26,7 +26,7 @@
           <div class="col-lg-5">
             <TaskForm 
               :collaborators="collaborators"
-              :user="{ id: user.id, role_id: user.role_id }"
+              :user="{ id: userProfile.id, role_id: userProfile.role_id , fullname: userProfile.fullname}"
               :projects="projects"
               :project-id="currentProjectId"
               @add-task="addTask"
@@ -236,7 +236,12 @@ async function addTask(task: any) {
     const res = await axios.post("http://localhost:5000/api/tasks", payload)
     tasks.value.push(res.data.task)
   } catch (err) {
-    console.error("Error creating task:", err)
+     console.error('Task creation error:', {
+        message: error.message,
+        statusCode: error.statusCode,
+        details: error.details,
+        stack: error.stack
+      });
   }
 }
 

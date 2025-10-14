@@ -90,68 +90,68 @@ class TaskService {
 
     return data;
   }
-  
+
 
   // Get collaborators for a given task
-async getCollaboratorsByTaskId(taskId) {
-  const { data, error } = await this.supabase
-    .from('task_collaborator')
-    .select('collaborator_id')
-    .eq('task_id', taskId);
+  async getCollaboratorsByTaskId(taskId) {
+    const { data, error } = await this.supabase
+      .from('task_collaborator')
+      .select('collaborator_id')
+      .eq('task_id', taskId);
 
-  if (error) throw this.createError(error.message, error.status || 500);
+    if (error) throw this.createError(error.message, error.status || 500);
 
-  const collaboratorIds = (data || []).map(d => d.collaborator_id);
-  if (collaboratorIds.length === 0) return [];
-  
-  const { data: profiles, error: profErr } = await this.supabase
-    .from('profiles')
-    .select('*')
-    .in('id', collaboratorIds);
+    const collaboratorIds = (data || []).map(d => d.collaborator_id);
+    if (collaboratorIds.length === 0) return [];
 
-  if (profErr) throw this.createError(profErr.message, profErr.status || 500);
-
-  return profiles; 
-}
-
-// Get project details
-async getProjectDetails(projectId) {
-  if (!projectId) return null;
-  const { data, error } = await this.supabase
-    .from('project')
-    .select('*')
-    .eq('id', projectId)
-    .single();
-  if (error) throw this.createError(error.message, error.status || 500);
-  return data;
-}
-
-async getByIdEnriched(id) {
-  // Get the base task first
-  const { data: task, error } = await this.supabase
-    .from('task')
-    .select('*')
-    .eq('id', id)
-    .single();
-  if (error) throw this.createError(error.message, error.status || 404);
-
-  const [collaborators, project, owner] = await Promise.all([
-    this.getCollaboratorsByTaskId(task.id),
-    this.getProjectDetails(task.project_id),
-    this.supabase
+    const { data: profiles, error: profErr } = await this.supabase
       .from('profiles')
-      .select('id, fullname')
-      .eq('id', task.owner)
-      .single()
-      .then(({ data, error }) => {
-        if (error) throw this.createError('Owner profile not found', 404);
-        return data;
-      })
-  ]);
+      .select('*')
+      .in('id', collaboratorIds);
 
-  // Attach extra fields
-  return { ...task, assignTo: owner, collaborators, project };
-}
+    if (profErr) throw this.createError(profErr.message, profErr.status || 500);
+
+    return profiles;
+  }
+
+  // Get project details
+  async getProjectDetails(projectId) {
+    if (!projectId) return null;
+    const { data, error } = await this.supabase
+      .from('project')
+      .select('*')
+      .eq('id', projectId)
+      .single();
+    if (error) throw this.createError(error.message, error.status || 500);
+    return data;
+  }
+
+  async getByIdEnriched(id) {
+    // Get the base task first
+    const { data: task, error } = await this.supabase
+      .from('task')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (error) throw this.createError(error.message, error.status || 404);
+
+    const [collaborators, project, owner] = await Promise.all([
+      this.getCollaboratorsByTaskId(task.id),
+      this.getProjectDetails(task.project_id),
+      this.supabase
+        .from('profiles')
+        .select('id, fullname')
+        .eq('id', task.owner)
+        .single()
+        .then(({ data, error }) => {
+          if (error) throw this.createError('Owner profile not found', 404);
+          return data;
+        })
+    ]);
+
+    // Attach extra fields
+    return { ...task, assignTo: owner, collaborators, project };
+  }
 
   async getById(id) {
     const { data, error } = await this.supabase
@@ -215,7 +215,6 @@ async getByIdEnriched(id) {
       throw this.createError('You are not a collaborator or owner of this project', 403);
     }
   }
-
   async createTask({
     title,
     description,
@@ -228,31 +227,48 @@ async getByIdEnriched(id) {
     collaborators,
     isRecurringTask,
     setInterval,
-    parent_task_id  // 🔹 Add this for subtasks
+    parent_task_id
   }) {
     if (!title || !title.trim()) {
       throw this.createError('Task title is required', 400);
     }
 
-    // --- 🔹 Validate project access (only if project_id is given and NOT a subtask)
+    // Validate project access (only for main tasks)
     if (project_id && !parent_task_id) {
       await this.validateProjectAccess(project_id, createdBy);
     }
 
-    // --- 🔹 Handle recurrence logic (not for subtasks)
     let recurrenceFlag = false;
     let recurrenceInterval = null;
+    let lastRecurredAt = null;
 
-    if (!parent_task_id && isRecurringTask) {
+    // If creating a subtask, inherit recurrence from parent
+    if (parent_task_id) {
+      const { data: parentTask, error: parentError } = await this.supabase
+        .from('task')
+        .select('isRecurringTask, setInterval, last_recurred_at')
+        .eq('id', parent_task_id)
+        .single();
+
+      if (parentError) {
+        throw this.createError('Parent task not found', 404);
+      }
+
+      recurrenceFlag = parentTask?.isRecurringTask || false;
+      recurrenceInterval = parentTask?.setInterval || null;
+      lastRecurredAt = parentTask?.last_recurred_at || null;
+    } else if (isRecurringTask) {
+      // Main task recurrence
       recurrenceFlag = true;
       const intervalNum = parseFloat(setInterval);
       if (isNaN(intervalNum) || intervalNum <= 0) {
         throw this.createError('Invalid recurrence interval. Must be greater than 0 days.', 400);
       }
       recurrenceInterval = intervalNum;
+      lastRecurredAt = new Date().toISOString();
     }
 
-    // --- 🔹 Validate deadline
+    // Validate deadline
     let deadlineValue = null;
     if (deadline) {
       const parsedDeadline = new Date(deadline);
@@ -262,11 +278,9 @@ async getByIdEnriched(id) {
       deadlineValue = parsedDeadline.toISOString();
     }
 
-    // --- 🔹 Finalize task fields
-    const finalOwner = owner || createdBy;
     const now = new Date().toISOString();
+    const finalOwner = owner || createdBy;
 
-    // --- 🔹 Prepare task data
     const taskData = {
       title: title.trim(),
       description: description || null,
@@ -277,95 +291,109 @@ async getByIdEnriched(id) {
       createdBy,
       owner: finalOwner,
       created_at: now,
-      last_updated: now
+      last_updated: now,
+      parent_task_id: parent_task_id || null,
+      isRecurringTask: recurrenceFlag,
+      setInterval: recurrenceInterval,
+      last_recurred_at: lastRecurredAt
     };
 
-    // Add parent_task_id if this is a subtask
-    if (parent_task_id) {
-      taskData.parent_task_id = parent_task_id;
-    } else {
-      // Only add recurrence fields for main tasks
-      taskData.isRecurringTask = recurrenceFlag;
-      taskData.setInterval = recurrenceInterval;
-      taskData.last_recurred_at = now;
-    }
-
-    // --- 🔹 Insert task into Supabase
     const { data, error } = await this.supabase
       .from('task')
       .insert([taskData])
       .select()
       .single();
-    
+
     if (error) {
       throw this.createError(error.message, error.status || 400);
     }
-    
+
+    // Add collaborators only for main tasks or if explicitly passed
     const isMainTask = !parent_task_id;
-    
-    // Add collaborators for main and subtasks separately using the new method
-    await this.addCollaboratorsToTask(data.id, collaborators, isMainTask, createdBy);
-    
-    return data;
-
-    // --- 🔹 Handle collaborators (only for main tasks, not subtasks)
-    if (!parent_task_id) {
-      const allCollaboratorIds = new Set();
-      allCollaboratorIds.add(String(createdBy));
-
-      if (Array.isArray(collaborators)) {
-        collaborators.forEach((id) => {
-          if (id) allCollaboratorIds.add(String(id));
-        });
-      }
-
-      if (allCollaboratorIds.size > 0) {
-        const taskNumericId = Number(data.id);
-        const taskId = Number.isNaN(taskNumericId) ? data.id : taskNumericId;
-
-        const collaboratorRows = Array.from(allCollaboratorIds).map((collaboratorId) => ({
-          task_id: taskId,
-          collaborator_id: collaboratorId,
-        }));
-
-        const { error: collabError } = await this.supabase
-          .from('task_collaborator')
-          .insert(collaboratorRows);
-
-        if (collabError) {
-          const detailedError = this.createError('Task created but failed to add collaborators', 500);
-          detailedError.details = collabError.message;
-          detailedError.task = data;
-          throw detailedError;
-        }
+    if (collaborators?.length > 0 || isMainTask) {
+      try {
+        await this.addCollaboratorsToTask(data.id, collaborators, isMainTask, createdBy);
+      } catch (collabError) {
+        console.error('Failed to add collaborators:', collabError);
       }
     }
+
     return data;
   }
 
-  async updateTask(id, updates) {
-    const payload = { ...updates, last_updated: new Date().toISOString() };
 
+  async updateTask(taskId, updates) {
+    const payload = { ...updates, last_updated: new Date().toISOString() }
+
+    // Update completed_datetime if needed
     if (payload.status === 'completed') {
-      payload.completed_datetime = new Date().toISOString();
+      payload.completed_datetime = new Date().toISOString()
     } else if (payload.status && payload.status !== 'completed') {
-      payload.completed_datetime = null;
+      payload.completed_datetime = null
     }
 
+    // Update main task
     const { data, error } = await this.supabase
-      .from('task')
+      .from('task') // the same table as main tasks
       .update(payload)
-      .eq('id', id)
+      .eq('id', taskId)
       .select()
-      .single();
+      .single()
 
-    if (error) {
-      throw this.createError(error.message, error.status || 400);
+    if (error) throw this.createError(error.message, error.status || 400)
+
+    // ✅ Update all subtasks if parent task completed
+    if (payload.status === 'completed') {
+      const { error: subtaskError } = await this.supabase
+        .from('task') // same table
+        .update({
+          status: 'completed',
+          completed_datetime: new Date().toISOString(),
+          last_updated: new Date().toISOString()
+        })
+        .eq('parent_task_id', taskId)
+
+      if (subtaskError) {
+        console.error('Failed to complete subtasks:', subtaskError)
+        // optional: do not fail main task update if subtasks fail
+      }
     }
 
-    return data;
+    return data
   }
+  async completeAllSubtasks(parentTaskId) {
+    try {
+      const subtasks = await this.getSubtasks(parentTaskId);
 
+      if (subtasks.length === 0) {
+        return { message: 'No subtasks to complete', count: 0 };
+      }
+
+      const now = new Date().toISOString();
+      const subtaskIds = subtasks.map(st => st.id);
+
+      const { error } = await this.supabase
+        .from('task')
+        .update({
+          status: 'completed',
+          completed_datetime: now,
+          last_updated: now
+        })
+        .in('id', subtaskIds);
+
+      if (error) {
+        console.error('Failed to complete subtasks:', error);
+        throw this.createError('Failed to complete subtasks', 500);
+      }
+
+      console.log(`✅ Completed ${subtasks.length} subtask(s) for parent task ${parentTaskId}`);
+      return { message: `Completed ${subtasks.length} subtask(s)`, count: subtasks.length };
+    } catch (err) {
+      console.error('Error completing subtasks:', err);
+      // Don't throw - we don't want to fail parent task update if subtask completion fails
+      return { message: 'Error completing subtasks', count: 0, error: err.message };
+    }
+  }
   async deleteTask(id) {
     const { error } = await this.supabase
       .from('task')
@@ -530,21 +558,21 @@ async getByIdEnriched(id) {
     if (!Array.isArray(collaborators) || collaborators.length === 0) {
       return;
     }
-  
+
     const allCollaboratorIds = new Set(collaborators.map(String));
     if (isMainTask && createdBy) {
       allCollaboratorIds.add(String(createdBy));
     }
-  
+
     const collaboratorRows = Array.from(allCollaboratorIds).map(collaboratorId => ({
       task_id: parseInt(taskId),
       collaborator_id: collaboratorId
     }));
-  
+
     const { error } = await this.supabase
       .from('task_collaborator')
       .insert(collaboratorRows);
-  
+
     if (error) {
       throw this.createError('Failed adding collaborators', 500);
     }
@@ -566,7 +594,7 @@ async getByIdEnriched(id) {
       throw this.createError('Collaborator is not part of this task.', 404);
     }
     return { message: 'Collaborator removed successfully' };
-    }
+  }
 
   // Remove collaborator from all subtasks of a parent task
   async removeCollaboratorFromSubtasks(parentTaskId, collaboratorId) {
@@ -641,7 +669,6 @@ async getByIdEnriched(id) {
       throw this.createError(error.message, error.status || 500);
     }
 
-    // Flatten author data
     return {
       id: data.id,
       content: data.content,

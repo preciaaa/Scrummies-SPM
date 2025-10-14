@@ -10,6 +10,120 @@ import TaskService from '../../services/TaskService.js';
 const supabaseClient = {
   from: jest.fn(),
 };
+// -----------------------------------------------
+// Helper to mock Supabase chains
+function createSupabaseMock({ data = [], error = null } = {}) {
+  const chain = {};
+  chain.select = jest.fn(() => chain);
+  chain.eq = jest.fn(() => chain);
+  chain.in = jest.fn(() => chain);
+  chain.maybeSingle = jest.fn(() => chain);
+  chain.single = jest.fn(() => chain);
+  chain.order = jest.fn(() => chain);
+  chain.insert = jest.fn(() => chain);
+  chain.update = jest.fn(() => chain);
+  chain.delete = jest.fn(() => chain);
+  chain.then = jest.fn((callback) => callback({ data, error }));
+  return chain;
+}
+
+// -----------------------------------------------
+// Recurring Task Tests
+describe('Recurring Task Operations', () => {
+  let service;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service = new TaskService({ supabase: supabaseClient });
+  });
+
+  test('creates a recurring main task successfully', async () => {
+    const newTask = { id: 101, title: 'Recurring Task', createdBy: 'u1', isRecurringTask: true, setInterval: 3 };
+
+    // Mock supabase insert
+    const supabaseMock = {
+      from: jest.fn().mockImplementation((tableName) => {
+        if (tableName === 'task') {
+          return {
+            insert: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
+                single: jest.fn().mockResolvedValue({ data: newTask, error: null }),
+              }),
+            }),
+          };
+        }
+        if (tableName === 'task_collaborator') {
+          return { insert: jest.fn().mockResolvedValue({ data: [], error: null }) };
+        }
+        return { insert: jest.fn(), select: jest.fn() };
+      }),
+    };
+
+    const service = new TaskService({ supabase: supabaseMock });
+    jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
+
+    const result = await service.createTask({
+      title: 'Recurring Task',
+      createdBy: 'u1',
+      project_id: 1,
+      isRecurringTask: true,
+      setInterval: 3,
+      collaborators: ['u2'],
+    });
+
+    expect(result).toEqual(newTask);
+  });
+
+  test('throws error for recurring task with invalid interval', async () => {
+    jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
+
+    await expect(service.createTask({
+      title: 'Bad Recurring Task',
+      createdBy: 'u1',
+      project_id: 1,
+      isRecurringTask: true,
+      setInterval: -5,
+    })).rejects.toThrow('Invalid recurrence interval');
+
+    await expect(service.createTask({
+      title: 'Bad Recurring Task',
+      createdBy: 'u1',
+      project_id: 1,
+      isRecurringTask: true,
+      setInterval: 'abc',
+    })).rejects.toThrow('Invalid recurrence interval');
+  });
+
+  test('subtask inherits recurrence from parent', async () => {
+    // First call: fetch parent task
+    const mockParentTask = createSupabaseMock({
+      data: { id: 10, isRecurringTask: true, setInterval: 7, last_recurred_at: '2025-10-14T00:00:00Z' },
+    });
+    // Second call: insert subtask
+    const mockInsertSubtask = createSupabaseMock({
+      data: { id: 11, title: 'Inherited Subtask', parent_task_id: 10, createdBy: 'u1' },
+    });
+
+    supabaseClient.from
+      .mockReturnValueOnce(mockParentTask)   // fetch parent
+      .mockReturnValueOnce(mockInsertSubtask); // insert subtask
+
+    const result = await service.createTask({
+      title: 'Inherited Subtask',
+      createdBy: 'u1',
+      parent_task_id: 10,
+      owner: 'u1',
+    });
+
+    expect(result).toEqual({
+      id: 11,
+      title: 'Inherited Subtask',
+      parent_task_id: 10,
+      createdBy: 'u1',
+    });
+    expect(supabaseClient.from).toHaveBeenCalledWith('task');
+  });
+});
 
 describe('TaskService', () => {
   let service;
@@ -18,24 +132,6 @@ describe('TaskService', () => {
     jest.clearAllMocks();
     service = new TaskService({ supabase: supabaseClient });
   });
-
-  // -----------------------------------------------
-  // Mock Supabase
-  function createSupabaseMock({ data = [], error = null } = {}) {
-    const chain = {};
-    chain.select = jest.fn(() => chain);
-    chain.eq = jest.fn(() => chain);
-    chain.in = jest.fn(() => chain);
-    chain.maybeSingle = jest.fn(() => chain);
-    chain.single = jest.fn(() => chain);
-    chain.order = jest.fn(() => chain);
-    chain.insert = jest.fn(() => chain);
-    chain.update = jest.fn(() => chain);
-    chain.delete = jest.fn(() => chain);
-    chain.then = jest.fn((callback) => callback({ data, error })); // for async/await
-    return chain;
-    }
-
   // -----------------------------------------------
   // getTasksIncludingCollaborator
   test('throws error if userId not provided', async () => {
@@ -150,39 +246,39 @@ describe('TaskService', () => {
     });
 
     test('inserts main task and collaborators successfully', async () => {
-        const newTask = { id: 100, title: 'My Task', createdBy: 'u1' };
+      const newTask = { id: 100, title: 'My Task', createdBy: 'u1' };
 
-        // Create a fully independent supabase mock
-        const supabaseMock = {
-            from: jest.fn().mockImplementation((tableName) => {
-            if (tableName === 'task') {
-                return {
-                insert: jest.fn().mockReturnValue({
-                    select: jest.fn().mockReturnValue({
-                    single: jest.fn().mockResolvedValue({ data: newTask, error: null }),
-                    }),
+      // Create a fully independent supabase mock
+      const supabaseMock = {
+        from: jest.fn().mockImplementation((tableName) => {
+          if (tableName === 'task') {
+            return {
+              insert: jest.fn().mockReturnValue({
+                select: jest.fn().mockReturnValue({
+                  single: jest.fn().mockResolvedValue({ data: newTask, error: null }),
                 }),
-                };
-            }
-            if (tableName === 'task_collaborator') {
-                return {
-                insert: jest.fn().mockResolvedValue({ data: [], error: null }),
-                };
-            }
-            return { insert: jest.fn(), select: jest.fn() };
-            }),
-        };
+              }),
+            };
+          }
+          if (tableName === 'task_collaborator') {
+            return {
+              insert: jest.fn().mockResolvedValue({ data: [], error: null }),
+            };
+          }
+          return { insert: jest.fn(), select: jest.fn() };
+        }),
+      };
 
-        const service = new TaskService({ supabase: supabaseMock });
-        jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
-        const result = await service.createTask({
-            title: 'My Task',
-            createdBy: 'u1',
-            project_id: 1,
-            collaborators: ['u2'],
-        });
-        expect(result).toEqual({ id: 100, title: 'My Task', createdBy: 'u1' });
-        });
+      const service = new TaskService({ supabase: supabaseMock });
+      jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
+      const result = await service.createTask({
+        title: 'My Task',
+        createdBy: 'u1',
+        project_id: 1,
+        collaborators: ['u2'],
+      });
+      expect(result).toEqual({ id: 100, title: 'My Task', createdBy: 'u1' });
+    });
 
     test('throws 403 if user is not project owner or collaborator', async () => {
       jest.spyOn(service, 'validateProjectAccess').mockRejectedValue(new Error('You are not a collaborator of this project'));
@@ -199,41 +295,41 @@ describe('TaskService', () => {
   // updateTask
   describe('updateTask', () => {
     test('updates a task normally', async () => {
-        const updatedTask = {id: 1, status: 'confirmed', title: 'Test Task', last_updated: new Date().toISOString(),};
-        // Create a supabase mock that returns the updated task
-        const supabaseMock = {
+      const updatedTask = { id: 1, status: 'confirmed', title: 'Test Task', last_updated: new Date().toISOString(), };
+      // Create a supabase mock that returns the updated task
+      const supabaseMock = {
         from: jest.fn().mockReturnValue({
-            update: jest.fn().mockReturnValue({
+          update: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-                select: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
                 single: jest.fn().mockResolvedValue({ data: updatedTask, error: null }),
-                }),
+              }),
             }),
-            }),
+          }),
         }),
-        };
+      };
 
-        const service = new TaskService({ supabase: supabaseMock });
-        const result = await service.updateTask(1, { status: 'confirmed' });
-        expect(result.status).toBe('confirmed');
-        expect(result.last_updated).toBeDefined();
-        expect(result.id).toBe(1);
+      const service = new TaskService({ supabase: supabaseMock });
+      const result = await service.updateTask(1, { status: 'confirmed' });
+      expect(result.status).toBe('confirmed');
+      expect(result.last_updated).toBeDefined();
+      expect(result.id).toBe(1);
     });
 
     test('throws error if update fails', async () => {
-        const supabaseMock = {
+      const supabaseMock = {
         from: jest.fn().mockReturnValue({
-            update: jest.fn().mockReturnValue({
+          update: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-                select: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
                 single: jest.fn().mockResolvedValue({ data: null, error: { message: 'Update failed', status: 400 } }),
-                }),
+              }),
             }),
-            }),
+          }),
         }),
-        };
-        const service = new TaskService({ supabase: supabaseMock });
-        await expect(service.updateTask(1, {})).rejects.toThrow('Update failed');
+      };
+      const service = new TaskService({ supabase: supabaseMock });
+      await expect(service.updateTask(1, {})).rejects.toThrow('Update failed');
     });
   });
 
@@ -271,10 +367,19 @@ describe('TaskService', () => {
     });
 
     test('creates a subtask successfully without adding collaborators', async () => {
+      // First call: fetch parent task
+      const mockParentTask = createSupabaseMock({
+        data: { id: 1, isRecurringTask: false, setInterval: null, last_recurred_at: null },
+      });
+
+      // Second call: insert subtask
       const mockInsertSubtask = createSupabaseMock({
         data: { id: 5, title: 'Subtask Alpha', parent_task_id: 1, createdBy: 'u1' },
       });
-      supabaseClient.from.mockReturnValueOnce(mockInsertSubtask);
+
+      supabaseClient.from
+        .mockReturnValueOnce(mockParentTask)   // fetch parent
+        .mockReturnValueOnce(mockInsertSubtask); // insert subtask
 
       const result = await service.createTask({
         title: 'Subtask Alpha',
