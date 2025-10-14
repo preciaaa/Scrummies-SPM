@@ -209,33 +209,21 @@ describe('ReportService', () => {
         id: 'p1',
         title: 'Project Alpha',
         description: 'First project',
-        status: 'Active',
-        owner: 'u1',
-        created_at: '2024-01-01',
-        deadline: '2024-12-31',
-        profiles: {
-          id: 'u1',
-          fullname: 'Alice',
-          role: { name: 'Manager' },
-          department: { name: 'IT' }
-        }
+        owner: 'u1'
       },
       {
         id: 'p2',
         title: 'Project Beta',
         description: 'Second project',
-        status: 'Active',
-        owner: 'u2',
-        created_at: '2024-02-01',
-        deadline: '2024-11-30',
-        profiles: {
-          id: 'u2',
-          fullname: 'Bob',
-          role: { name: 'Director' },
-          department: { name: 'IT' }
-        }
+        owner: 'u2'
       }
     ];
+
+    const mockProfile1 = { id: 'u1', fullname: 'Alice', role_id: 2, department_id: 1 };
+    const mockProfile2 = { id: 'u2', fullname: 'Bob', role_id: 1, department_id: 1 };
+    const mockRole1 = { name: 'Manager' };
+    const mockRole2 = { name: 'Director' };
+    const mockDept = { name: 'IT' };
 
     const mockTasksP1 = [
       { id: 't1', status: 'completed', deadline: '2024-03-01' },
@@ -248,10 +236,18 @@ describe('ReportService', () => {
       { id: 't5', status: 'ongoing', deadline: '2023-11-01' } // overdue
     ];
 
-    // Mock the supabase calls
+    // Mock the supabase calls - sequential queries for profiles, roles, departments, and tasks
     supabase.from
       .mockReturnValueOnce(createSupabaseMock({ data: mockProjects })) // projects query
+      // For project 1:
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile1 })) // profile
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole1 })) // role
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept })) // department
       .mockReturnValueOnce(createSupabaseMock({ data: mockTasksP1 })) // tasks for p1
+      // For project 2:
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile2 })) // profile
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole2 })) // role
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept })) // department
       .mockReturnValueOnce(createSupabaseMock({ data: mockTasksP2 })); // tasks for p2
 
     const result = await service.generateProjectsOverviewReport();
@@ -289,12 +285,13 @@ describe('ReportService', () => {
       {
         id: 'p1',
         title: 'Test Project',
-        status: 'Active',
-        owner: 'u1',
-        created_at: '2024-01-01',
-        profiles: { fullname: 'Alice', role: { name: 'Manager' }, department: { name: 'IT' } }
+        owner: 'u1'
       }
     ];
+
+    const mockProfile = { id: 'u1', fullname: 'Alice', role_id: 2, department_id: 1 };
+    const mockRole = { name: 'Manager' };
+    const mockDept = { name: 'IT' };
 
     const today = new Date();
     const yesterday = new Date(today);
@@ -310,6 +307,9 @@ describe('ReportService', () => {
 
     supabase.from
       .mockReturnValueOnce(createSupabaseMock({ data: mockProjects }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept }))
       .mockReturnValueOnce(createSupabaseMock({ data: mockTasks }));
 
     const result = await service.generateProjectsOverviewReport();
@@ -323,15 +323,19 @@ describe('ReportService', () => {
       {
         id: 'p1',
         title: 'Empty Project',
-        status: 'Planning',
-        owner: 'u1',
-        created_at: '2024-01-01',
-        profiles: { fullname: 'Alice', role: { name: 'Manager' }, department: { name: 'IT' } }
+        owner: 'u1'
       }
     ];
 
+    const mockProfile = { id: 'u1', fullname: 'Alice', role_id: 2, department_id: 1 };
+    const mockRole = { name: 'Manager' };
+    const mockDept = { name: 'IT' };
+
     supabase.from
       .mockReturnValueOnce(createSupabaseMock({ data: mockProjects }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept }))
       .mockReturnValueOnce(createSupabaseMock({ data: [] })); // no tasks
 
     const result = await service.generateProjectsOverviewReport();
@@ -347,33 +351,43 @@ describe('ReportService', () => {
       {
         id: 'p1',
         title: 'Project 1',
-        status: 'Active',
-        owner: 'u1',
-        created_at: '2024-01-01',
-        profiles: { fullname: 'Alice', role: { name: 'Manager' }, department: { name: 'IT' } }
+        owner: 'u1'
       },
       {
         id: 'p2',
         title: 'Project 2',
-        status: 'Active',
-        owner: 'u2',
-        created_at: '2024-02-01',
-        profiles: { fullname: 'Bob', role: { name: 'Director' }, department: { name: 'IT' } }
+        owner: 'u2'
       }
     ];
 
+    const mockProfile1 = { id: 'u1', fullname: 'Alice', role_id: 2, department_id: 1 };
+    const mockProfile2 = { id: 'u2', fullname: 'Bob', role_id: 1, department_id: 1 };
+    const mockRole1 = { name: 'Manager' };
+    const mockRole2 = { name: 'Director' };
+    const mockDept = { name: 'IT' };
     const mockTasks = [{ id: 't1', status: 'completed' }];
 
     supabase.from
       .mockReturnValueOnce(createSupabaseMock({ data: mockProjects }))
-      .mockReturnValueOnce(createSupabaseMock({ error: new Error('DB error') })) // error for p1
-      .mockReturnValueOnce(createSupabaseMock({ data: mockTasks })); // success for p2
+      // For project 1:
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile1 }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole1 }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept }))
+      .mockReturnValueOnce(createSupabaseMock({ error: new Error('DB error') })) // error for p1 tasks
+      // For project 2:
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile2 }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole2 }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockTasks })); // success for p2 tasks
 
     const result = await service.generateProjectsOverviewReport();
 
-    // Should only have p2 since p1 had an error
-    expect(result.projects).toHaveLength(1);
-    expect(result.projects[0].projectTitle).toBe('Project 2');
+    // Should have both projects, but p1 will have 0 tasks due to error
+    expect(result.projects).toHaveLength(2);
+    expect(result.projects[0].projectTitle).toBe('Project 1');
+    expect(result.projects[0].totalTasks).toBe(0); // Error, so 0 tasks
+    expect(result.projects[1].projectTitle).toBe('Project 2');
+    expect(result.projects[1].totalTasks).toBe(1); // Success
   });
 
   test('generateProjectsOverviewReport() throws error when project fetch fails', async () => {
@@ -388,12 +402,13 @@ describe('ReportService', () => {
       {
         id: 'p1',
         title: 'Project',
-        status: 'Active',
-        owner: 'u1',
-        created_at: '2024-01-01',
-        profiles: { fullname: 'Alice', role: { name: 'Manager' }, department: { name: 'IT' } }
+        owner: 'u1'
       }
     ];
+
+    const mockProfile = { id: 'u1', fullname: 'Alice', role_id: 2, department_id: 1 };
+    const mockRole = { name: 'Manager' };
+    const mockDept = { name: 'IT' };
 
     const mockTasks = [
       { id: 't1', status: 'completed' },
@@ -404,6 +419,9 @@ describe('ReportService', () => {
 
     supabase.from
       .mockReturnValueOnce(createSupabaseMock({ data: mockProjects }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept }))
       .mockReturnValueOnce(createSupabaseMock({ data: mockTasks }));
 
     const result = await service.generateProjectsOverviewReport();
@@ -417,12 +435,13 @@ describe('ReportService', () => {
       {
         id: 'p1',
         title: 'Project',
-        status: 'Active',
-        owner: 'u1',
-        created_at: '2024-01-01',
-        profiles: { fullname: 'Alice', role: { name: 'Manager' }, department: { name: 'IT' } }
+        owner: 'u1'
       }
     ];
+
+    const mockProfile = { id: 'u1', fullname: 'Alice', role_id: 2, department_id: 1 };
+    const mockRole = { name: 'Manager' };
+    const mockDept = { name: 'IT' };
 
     const mockTasks = [
       { id: 't1', status: 'completed' },
@@ -432,6 +451,9 @@ describe('ReportService', () => {
 
     supabase.from
       .mockReturnValueOnce(createSupabaseMock({ data: mockProjects }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockProfile }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockRole }))
+      .mockReturnValueOnce(createSupabaseMock({ data: mockDept }))
       .mockReturnValueOnce(createSupabaseMock({ data: mockTasks }));
 
     const result = await service.generateProjectsOverviewReport();
