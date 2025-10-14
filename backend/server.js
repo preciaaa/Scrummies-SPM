@@ -9,6 +9,7 @@ import userRoutes from './routes/profiles.js';
 import taskRoutes from './routes/tasks.js';
 import projectRoutes from './routes/projects.js';
 import reportRoutes from './routes/reports.js';
+import commentRoutes from './routes/comments.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -26,6 +27,7 @@ app.use('/api/profiles', userRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/comments', commentRoutes);
 
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);

@@ -17,8 +17,6 @@ class TaskController {
     this.getTaskCollaborators = this.getTaskCollaborators.bind(this);
     this.addCollaborators = this.addCollaborators.bind(this);
     this.removeTaskCollaborator = this.removeTaskCollaborator.bind(this);
-    this.getComments = this.getComments.bind(this);
-    this.addComment = this.addComment.bind(this);
     this.handleError = this.handleError.bind(this);
   }
 
@@ -178,27 +176,6 @@ class TaskController {
     }
   }
 
-  async getComments(req, res) {
-    try {
-      const comments = await this.taskService.getComments(req.params.taskId);
-      res.json({ comments });
-    } catch (error) {
-      this.handleError(res, error, 400);
-    }
-  }
-
-  async addComment(req, res) {
-    try {
-      const { content } = req.body;
-      if (!content || !content.trim()) {
-        throw this.taskService.createError('Comment cannot be blank', 400);
-      }
-      const comment = await this.taskService.addComment(req.params.taskId, req.body.author_id, content.trim());
-      res.status(201).json({ comment });
-    } catch (error) {
-      this.handleError(res, error, 400);
-    }
-  }
 
   handleError(res, error, defaultStatus = 500) {
     const status = error?.statusCode || error?.status || defaultStatus;
