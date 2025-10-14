@@ -178,6 +178,43 @@ like this?
               </div>
             </div>
             <div v-else class="text-muted">No activity history available.</div>
+            <hr />
+
+            <!-- Comments Section -->
+            <h6>Comments</h6>
+            <div v-if="comments.length > 0" class="mb-3">
+              <div v-for="comment in comments" :key="comment.id" class="mb-3 p-2 border rounded">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div>
+                    <strong>{{ comment.author.fullname }}</strong>
+                    <small class="text-muted ms-2">{{ formatDate(comment.created_at) }}</small>
+                  </div>
+                </div>
+                <p class="mt-2 mb-0">{{ comment.content }}</p>
+              </div>
+            </div>
+            <div v-else class="text-muted small mb-3">No comments yet.</div>
+
+            <!-- Add Comment Form -->
+            <div class="mb-3">
+              <label class="form-label small">Add a Comment</label>
+              <textarea
+                v-model="newComment"
+                class="form-control form-control-sm"
+                rows="3"
+                placeholder="Write your comment here..."
+                :disabled="isSubmittingComment"
+              ></textarea>
+              <div v-if="commentError" class="text-danger small mt-1">{{ commentError }}</div>
+              <button
+                class="btn btn-sm btn-primary mt-2"
+                @click="addComment"
+                :disabled="!newComment.trim() || isSubmittingComment"
+              >
+                <span v-if="isSubmittingComment">Posting...</span>
+                <span v-else>Add Comment</span>
+              </button>
+            </div>
           </template>
           <template v-else-if="currentView === 'editSubtask' && selectedSubtaskForEdit">
             <button class="btn btn-link p-0 mb-3" @click="goBackToTask">← Back</button>
@@ -294,6 +331,7 @@ const emit = defineEmits(['close', 'collaboratorRemoved', 'viewSubtask'])
 
 const task = ref<any | null>(null)
 const subtasks = ref<any[]>([])
+const comments = ref<any[]>([])
 const showRemoveModal = ref(false)
 const selectedCollaborator = ref<any | null>(null)
 const showSubtaskForm = ref(false)
@@ -303,6 +341,9 @@ const selectedSubtaskCollaborator = ref<any | null>(null)
 const currentView = ref<'task' | 'editSubtask'>('task')
 const selectedSubtaskForEdit = ref(null)
 const toastMessage = ref('')
+const newComment = ref('')
+const commentError = ref('')
+const isSubmittingComment = ref(false)
 
 
 const subtaskForm = reactive({
@@ -353,6 +394,9 @@ onMounted(async () => {
 
     // Load subtasks
     await loadSubtasks()
+
+    // Load comments
+    await loadComments()
   } catch (err) {
     console.error('Error fetching task details:', err)
   }
@@ -367,6 +411,9 @@ watch(() => props.taskId, async (newId) => {
 
       // Load subtasks
       await loadSubtasks()
+
+      // Load comments
+      await loadComments()
     } catch (err) {
       console.error('Error fetching task details for new taskId:', err)
     }
@@ -380,6 +427,41 @@ async function loadSubtasks() {
     console.log('Loaded subtasks:', subtasks.value)
   } catch (err) {
     console.error('Error loading subtasks:', err)
+  }
+}
+
+async function loadComments() {
+  try {
+    const res = await axios.get(`http://localhost:5000/api/tasks/${props.taskId}/comments`)
+    comments.value = res.data.comments || []
+    console.log('Loaded comments:', comments.value)
+  } catch (err) {
+    console.error('Error loading comments:', err)
+  }
+}
+
+async function addComment() {
+  if (!newComment.value.trim()) {
+    commentError.value = 'Comment cannot be blank.'
+    return
+  }
+
+  isSubmittingComment.value = true
+  commentError.value = ''
+
+  try {
+    const res = await axios.post(`http://localhost:5000/api/tasks/${props.taskId}/comments`, {
+      content: newComment.value.trim(),
+      author_id: props.currentUser.id
+    })
+    comments.value.push(res.data.comment)
+    newComment.value = ''
+    showToast('✅ Comment added successfully!')
+  } catch (err) {
+    console.error('Error adding comment:', err)
+    commentError.value = err.response?.data?.error || 'Failed to add comment.'
+  } finally {
+    isSubmittingComment.value = false
   }
 }
 
