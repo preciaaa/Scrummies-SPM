@@ -66,6 +66,10 @@
           :class="{ 'bg-light': isAssignmentDisabled }"
         >
           <option value="">Unassigned</option>
+
+          <!-- Add 'Myself' option -->
+          <option :value="props.user.id">{{ props.user.fullname }} (You)</option>
+
           <option v-for="c in filteredCollaborators" :key="c.id" :value="c.id">
             {{ c.fullname }}
             <span v-if="props.user.role_id === 1">({{ getRoleName(c.role_id) }})</span>
@@ -85,9 +89,9 @@
         <div v-if="!form.projectId" class="text-muted small">
           <i class="bi bi-info-circle"></i> Select a project to invite collaborators
         </div>
-        <div v-else-if="projectCollaborators.length > 0">
+        <div v-else-if="allCollaboratorsWithUser.length > 0">
           <div 
-            v-for="c in projectCollaborators" 
+            v-for="c in allCollaboratorsWithUser" 
             :key="c.id" 
             class="form-check"
           >
@@ -97,9 +101,12 @@
               :id="'collab-' + c.id"
               :value="c.id"
               v-model="form.invitedCollaborators"
+              :checked="c.id === props.user.id"
+              :disabled="c.id === props.user.id && form.assignedTo === props.user.id"
             />
             <label class="form-check-label" :for="'collab-' + c.id">
               {{ c.fullname }} ({{ getRoleName(c.role_id) }})
+              <span v-if="c.id === props.user.id"> - You</span>
             </label>
           </div>
         </div>
@@ -336,7 +343,24 @@ function validate(): boolean {
   return !errors.title && !errors.dueDate
 }
 const projectCollaborators = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
+const allCollaboratorsWithUser = computed(() => {
+  // Always include current user in collaborator list with real name
+  const user = { id: props.user.id, fullname: props.user.fullname, role_id: props.user.role_id }
+  const existing = projectCollaborators.value || []
 
+  // Avoid duplicate if already exists
+  const exists = existing.some(c => c.id === user.id)
+  return exists ? existing : [user, ...existing]
+})
+function mapRoleStringToId(role: string | undefined): number | undefined {
+      if (!role) return undefined
+      const normalized = role.toLowerCase()
+      if (normalized.includes("director")) return 1
+      if (normalized.includes("manager")) return 2
+      if (normalized.includes("employee")) return 3
+      if (normalized.includes("intern")) return 4
+      return undefined
+}
 async function loadProjectCollaborators(projectId: string) {
   try {
     if (!projectId) {
@@ -346,7 +370,12 @@ async function loadProjectCollaborators(projectId: string) {
     }
     const res = await fetch(`/api/projects/${projectId}/collaborators`)
     const { collaborators } = await res.json()
-    projectCollaborators.value = collaborators
+   
+    projectCollaborators.value = collaborators.map(c => ({
+      id: c.id,
+      fullname: c.fullname || c.name || c.email || "Unknown User",  // ✅ fallback to email/name
+      role_id: c.role_id || c.roleId || mapRoleStringToId(c.role)
+    }))
     form.invitedCollaborators = [] // Clear selected collaborators when project changes
   } catch (err) {
     console.error("Failed to load project collaborators:", err)

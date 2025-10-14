@@ -15,6 +15,7 @@ class TaskController {
     this.deleteTask = this.deleteTask.bind(this);
     this.assignTask = this.assignTask.bind(this);
     this.getTaskCollaborators = this.getTaskCollaborators.bind(this);
+    this.addCollaborators = this.addCollaborators.bind(this);
     this.removeTaskCollaborator = this.removeTaskCollaborator.bind(this);
     this.handleError = this.handleError.bind(this);
   }
@@ -79,19 +80,23 @@ class TaskController {
   }
 
   async getSubtasks(req, res) {
-  try {
-    const parentTaskId = req.params.taskId;
-    const subtasks = await this.taskService.getSubtasks(parentTaskId);
-    // Enrich each subtask with collaborators
-    const enrichedSubtasks = await Promise.all(subtasks.map(async (subtask) => {
-      const collaborators = await this.taskService.getCollaboratorsByTaskId(subtask.id);
-      return { ...subtask, collaborators };
-    }));
-    res.json({ subtasks: enrichedSubtasks }); // Always respond with { subtasks: [...] }
-  } catch (error) {
-    this.handleError(res, error, 400);
+    try {
+      const parentTaskId = req.params.taskId || req.params.id;
+      const subtasks = await this.taskService.getSubtasks(parentTaskId);
+      
+      // Enrich each subtask with collaborators
+      const enrichedSubtasks = await Promise.all(
+        subtasks.map(async (subtask) => {
+          const collaborators = await this.taskService.getCollaboratorsByTaskId(subtask.id);
+          return { ...subtask, collaborators };
+        })
+      );
+      
+      res.json({ subtasks: enrichedSubtasks, count: enrichedSubtasks.length });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
   }
-}
 
   async updateSubtask(req, res) {
     try {
@@ -129,16 +134,39 @@ class TaskController {
     }
   }
 
+  async addCollaborators(req, res) {
+    try {
+      const { taskId } = req.params;
+      const { collaborators } = req.body;
+
+      if (!Array.isArray(collaborators) || collaborators.length === 0) {
+        return res.status(400).json({ 
+          error: 'Collaborators array is required and must not be empty' 
+        });
+      }
+
+      await this.taskService.addCollaboratorsToTask(taskId, collaborators, false, null);
+      
+      res.json({ 
+        message: 'Collaborators added successfully',
+        success: true,
+        count: collaborators.length
+      });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
   async removeTaskCollaborator(req, res) {
     try {
       const { taskId, collaboratorId } = req.params;
-  
+
       // Remove collaborator from main task
       await this.taskService.removeTaskCollaborator(taskId, collaboratorId);
-  
+
       // Remove collaborator from subtasks if any
       await this.taskService.removeCollaboratorFromSubtasks(taskId, collaboratorId);
-  
+
       res.json({
         message: `Removed collaborator ${collaboratorId} from task ${taskId} and its subtasks`,
         success: true

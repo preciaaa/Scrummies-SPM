@@ -5,7 +5,7 @@ import { supabaseClient as supabase } from "./supabaseClient.js";
 console.log("🚀 Recurrence scheduler starting...");
 
 // Runs every 30 minutes
-cron.schedule("*/30 * * * *", async () => {
+cron.schedule("* * * * *", async () => {
   console.log("🔁 Checking recurring tasks...");
 
   try {
