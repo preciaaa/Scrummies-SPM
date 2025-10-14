@@ -582,6 +582,76 @@ async getByIdEnriched(id) {
 
     return { message: `Collaborator removed from ${subtasks.length} subtasks` };
   }
-} 
+
+  async getComments(taskId) {
+    const { data, error } = await this.supabase
+      .from('comment')
+      .select(`
+        id,
+        content,
+        created_at,
+        author_id,
+        profiles:author_id (
+          id,
+          fullname
+        )
+      `)
+      .eq('task_id', taskId)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    // Flatten author data
+    const comments = (data || []).map(comment => ({
+      id: comment.id,
+      content: comment.content,
+      created_at: comment.created_at,
+      author: {
+        id: comment.profiles.id,
+        fullname: comment.profiles.fullname
+      }
+    }));
+
+    return comments;
+  }
+
+  async addComment(taskId, authorId, content) {
+    const { data, error } = await this.supabase
+      .from('comment')
+      .insert([{
+        task_id: taskId,
+        author_id: authorId,
+        content: content
+      }])
+      .select(`
+        id,
+        content,
+        created_at,
+        author_id,
+        profiles:author_id (
+          id,
+          fullname
+        )
+      `)
+      .single();
+
+    if (error) {
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    // Flatten author data
+    return {
+      id: data.id,
+      content: data.content,
+      created_at: data.created_at,
+      author: {
+        id: data.profiles.id,
+        fullname: data.profiles.fullname
+      }
+    };
+  }
+}
 
 export default TaskService;
