@@ -24,4 +24,13 @@ router.get('/employees/:employeeId/tasks', (req, res) => {
   reportController.getEmployeeTasksSummary(req, res);
 });
 
+/**
+ * @route   GET /api/reports/projects
+ * @desc    Get all-projects overview report with task statistics
+ * @access  Director only (role_id = 1)
+ */
+router.get('/projects', (req, res) => {
+  reportController.getProjectsOverviewReport(req, res);
+});
+
 export default router;

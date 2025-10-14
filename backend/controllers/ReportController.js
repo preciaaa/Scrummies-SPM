@@ -67,6 +67,29 @@ class ReportController {
       });
     }
   }
+
+  /**
+   * Generate all-projects overview report
+   * GET /api/reports/projects
+   * Access: Directors only (role_id = 1)
+   */
+  async getProjectsOverviewReport(req, res) {
+    try {
+      const reportData = await this.reportService.generateProjectsOverviewReport();
+
+      res.status(200).json({
+        success: true,
+        data: reportData,
+        message: 'Projects overview report generated successfully'
+      });
+    } catch (error) {
+      console.error('Error generating projects overview report:', error);
+      res.status(500).json({
+        success: false,
+        message: error.message || 'Failed to generate projects overview report'
+      });
+    }
+  }
 }
 
 export default ReportController;
