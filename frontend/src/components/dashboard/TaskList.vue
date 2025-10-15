@@ -284,11 +284,10 @@ const visibleUnassignedTasks = computed(() => {
 const allProfiles = computed(() => props.allProfiles)
 
 const visibleOngoingTasks = computed(() => {
-  const tasks = showAllOngoing.value
-    ? props.ongoingTasks
-    : props.ongoingTasks.slice(0, sliceLimit)
-  return sortTasks(tasks)
+  const sorted = sortTasks(props.ongoingTasks)
+  return showAllOngoing.value ? sorted : sorted.slice(0, sliceLimit)
 })
+
 
 const visibleUnderReviewTasks = computed(() => {
   const tasks = showAllUnderReview.value
@@ -318,18 +317,19 @@ function isDueSoon(task: any) {
 
 function sortTasks(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) => {
-    const aPriority = a.priority ? parseInt(a.priority) : 10
-    const bPriority = b.priority ? parseInt(b.priority) : 10
+    const aPriority = a.priority ? parseInt(a.priority) : 0
+    const bPriority = b.priority ? parseInt(b.priority) : 0
+
     if (aPriority !== bPriority) return bPriority - aPriority
 
     const aOverdue = isOverdue(a)
     const bOverdue = isOverdue(b)
-    if (aOverdue && !bOverdue) return -1
-    if (!aOverdue && bOverdue) return 1
+    if (aOverdue !== bOverdue) return aOverdue ? -1 : 1
 
     return a.title.localeCompare(b.title)
   })
 }
+
 
 function getPriorityLabel(task: Task) {
   if (!task.priority) return ''

@@ -12,8 +12,18 @@
         <!-- Title -->
         <div class="mb-3">
           <label class="form-label">Title</label>
-          <input v-model="form.title" type="text" class="form-control" required />
+          <input
+            v-model="form.title"
+            type="text"
+            class="form-control"
+            :class="{ 'bg-light': !isOwner, 'is-invalid': titleError }"
+            required
+          />
         </div>
+        <div v-if="titleError" class="text-danger small mt-1">
+          {{ titleError }}
+        </div>
+
 
         <!-- Description -->
         <div class="mb-3">
@@ -51,11 +61,15 @@
           </label>
           <input
             v-model="form.deadline"
+            data-test="deadline-input"
             type="date"
             class="form-control"
             :disabled="!isOwner"
-            :class="{ 'bg-light': !isOwner }"
+            :class="{ 'bg-light': !isOwner, 'is-invalid': deadlineError }"
           />
+          <div v-if="deadlineError" class="text-danger small mt-1">
+            {{ deadlineError }}
+          </div>
           <div v-if="!isOwner" class="text-muted small mt-1">
             <i class="bi bi-info-circle"></i> Only the task owner can change the deadline
           </div>
@@ -93,6 +107,7 @@
             >
               <input
                 class="form-check-input"
+                data-test="checkbox"
                 type="checkbox"
                 :id="`collab-${collab.id}`"
                 :value="collab.id"
@@ -182,6 +197,8 @@ const collaboratorsToRemove = ref<string[]>([])
 const subtaskCount = ref(0)
 const showSubtaskWarning = ref(false)
 const isSubtask = computed(() => props.type === 'subtask')
+const deadlineError = ref<string | null>(null)
+const titleError = ref<string | null>(null)
 
 const isOwner = computed(() => {
   if (!props.task || !props.currentUserId) return false
@@ -408,14 +425,41 @@ watch(
   { immediate: true }
 )
 
+watch(() => form.deadline, (newDeadline) => {
+  if (!newDeadline) {
+    deadlineError.value = null
+    return
+  }
+
+  const today = new Date()
+  today.setHours(0, 0, 0, 0) // ignore time
+
+  const selectedDate = new Date(newDeadline)
+  
+  if (selectedDate < today) {
+    deadlineError.value = "⚠️ Deadline cannot be in the past"
+  } else {
+    deadlineError.value = null
+  }
+})
+
+
+watch(() => form.title, (newTitle) => {
+  if (!newTitle || newTitle.trim() === "") {
+    titleError.value = "⚠️ Title cannot be empty"
+  } else {
+    titleError.value = null
+  }
+})
+
 function close() {
   emit("close")
 }
 
 async function save() {
-  // Validation: ensure required fields are filled
-  if (!form.title.trim()) {
-    alert("⚠️ Please enter a task title.")
+  // Validation
+  if (titleError.value || deadlineError.value) {
+    alert("⚠️ Please fix the errors before saving.")
     return
   }
 
@@ -489,6 +533,41 @@ async function save() {
     if (isOwner.value && (collaboratorsToAdd.value.length > 0 || collaboratorsToRemove.value.length > 0)) {
       await updateCollaborators(props.task.id)
     }
+
+    // Notify collaborators in batch (excluding current user)
+    if (form.status === 'completed' && originalStatus.value !== 'completed') {
+      try {
+        // Use the UI's selected collaborator IDs as the source of truth.
+        // This reflects the final selection after the user made changes.
+        const finalCollaboratorIds = Array.from(selectedCollaboratorIds.value).map(String);
+
+        // Remove current user from notify list
+        const notifyIds = finalCollaboratorIds.filter(id => String(id) !== String(props.currentUserId));
+
+        console.log('Notifying these collaborator IDs:', notifyIds);
+
+        for (const receivedBy of notifyIds) {
+          try {
+            console.log(`Sending notification to: ${receivedBy}`);
+            await fetch('http://localhost:5000/api/notifications', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                notification: `Task "${form.title}" has been completed.`,
+                type: 'task update',
+                received_by: receivedBy,    // make sure backend expects this field name
+                read_status: false
+              })
+            });
+          } catch (err) {
+            console.error(`Failed to send notification to ${receivedBy}:`, err);
+          }
+        }
+      } catch (err) {
+        console.error('Error preparing notifications:', err);
+      }
+    }
+
 
     emit("save", savedTask)
     if (statusChanged) emit("statusChanged", savedTask)
