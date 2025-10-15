@@ -432,7 +432,7 @@ async function loadSubtasks() {
 
 async function loadComments() {
   try {
-    const res = await axios.get(`http://localhost:5000/api/tasks/${props.taskId}/comments`)
+    const res = await axios.get(`http://localhost:5000/api/comments/${props.taskId}`)
     comments.value = res.data.comments || []
     console.log('Loaded comments:', comments.value)
   } catch (err) {
@@ -450,7 +450,7 @@ async function addComment() {
   commentError.value = ''
 
   try {
-    const res = await axios.post(`http://localhost:5000/api/tasks/${props.taskId}/comments`, {
+    const res = await axios.post(`http://localhost:5000/api/comments/${props.taskId}`, {
       content: newComment.value.trim(),
       author_id: props.currentUser.id
     })
