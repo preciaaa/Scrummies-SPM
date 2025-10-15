@@ -1,0 +1,155 @@
+<template>
+  <div class="notification-dropdown" ref="dropdown">
+    <!-- Bell icon -->
+    <button class="btn position-relative" @click="toggleDropdown">
+      <i class="bi bi-bell fs-4 text-dark"></i>
+      <span
+        v-if="unreadCount > 0"
+        class="badge bg-danger position-absolute top-0 start-100 translate-middle rounded-pill"
+      >
+        {{ unreadCount }}
+      </span>
+    </button>
+
+    <!-- Dropdown menu -->
+    <div
+      v-if="isOpen"
+      class="dropdown-menu show notification-panel p-0 shadow-lg"
+    >
+      <div class="notification-header d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+        <strong>Notifications</strong>
+        <button class="btn btn-link btn-sm" @click="markAllRead">Mark all read</button>
+      </div>
+
+      <div class="notification-list overflow-auto">
+        <div
+          v-for="(notification, index) in notifications"
+          :key="index"
+          :class="['d-flex justify-content-between align-items-start py-2 px-3', { 'bg-light': !notification.read_status }]"
+        >
+          <div class="d-flex align-items-start gap-2">
+            <!-- Mark as read/unread circle -->
+            <div
+              class="read-indicator"
+              :class="{ unread: !notification.read_status }"
+              @click="toggleRead(notification)"
+              :notification="notification.read_status ? 'Mark unread' : 'Mark read'"
+            ></div>
+            <div>
+              <p class="mb-1">{{ notification.notification }}</p>
+              <small class="text-muted">{{ formatDate(notification.date) }}</small>
+              <small v-if="notification.type" class="text-info ms-1">({{ notification.type }})</small>
+            </div>
+          </div>
+        </div>
+        <p v-if="notifications.length === 0" class="text-center text-muted my-3">No notifications</p>
+      </div>
+
+      <div class="notification-footer text-center py-2 border-top">
+        <button class="btn btn-link btn-sm">View all</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+
+const isOpen = ref(false)
+const notifications = ref([])
+const unreadCount = computed(() => notifications.value.filter(n => !n.read_status).length)
+
+const props = defineProps({
+  userId: { type: String, required: true }
+})
+
+function toggleDropdown() {
+  isOpen.value = !isOpen.value
+  if (isOpen.value && notifications.value.length === 0) {
+    fetchNotifications()
+  }
+}
+
+// Fetch notifications from API
+async function fetchNotifications() {
+  try {
+    const res = await fetch(`http://localhost:5000/api/notifications/${props.userId}`)
+    if (!res.ok) throw new Error('Failed to fetch notifications')
+    const data = await res.json()
+    // Map API data to component format
+    notifications.value = data.notifications.map(n => ({
+      id: n.id,
+      notification: n.notification || 'No title',
+      read_status: !!n.read_status,
+      type: n.type,
+      date: new Date(n.created_at || n.date)
+    }))
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+// Toggle read/unread status
+async function toggleRead(notification) {
+  const newStatus = !notification.read_status; // true/false
+  try {
+    const res = await fetch(`http://localhost:5000/api/notifications/updateStatus/${notification.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ read_status: newStatus }) // boolean
+    });
+
+    if (!res.ok) throw new Error(`Failed to update notification status: ${res.status}`);
+    const updated = await res.json();
+    notification.read_status = updated.notification.read_status ?? newStatus;
+    console.log('Toggling notification', notification.id, 'to', newStatus);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// Mark all as read
+async function markAllRead() {
+  const unreadNotifications = notifications.value.filter(n => !n.read_status);
+  try {
+    await Promise.all(unreadNotifications.map(n => toggleRead(n)));
+  } catch (err) {
+    console.error('Failed to mark all notifications as read', err);
+  }
+}
+
+// Format date for display
+function formatDate(date) {
+  const d = new Date(date)
+  return d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+}
+
+// Optional: fetch on mount
+onMounted(fetchNotifications)
+</script>
+
+<style scoped>
+.notification-dropdown { position: relative; }
+.notification-panel {
+  width: 33vw;
+  max-height: 400px;
+  background-color: white;
+  border-radius: 0.25rem;
+  position: absolute;
+  right: 0;
+  top: 120%;
+  z-index: 1050;
+}
+.notification-list::-webkit-scrollbar { width: 6px; }
+.notification-list::-webkit-scrollbar-thumb { background-color: rgba(0, 0, 0, 0.2); border-radius: 3px; }
+.read-indicator {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid #0d6efd;
+  cursor: pointer;
+  margin-top: 5px;
+}
+.read-indicator.unread { background-color: #0d6efd; }
+.read-indicator:hover { opacity: 0.7; }
+</style>
