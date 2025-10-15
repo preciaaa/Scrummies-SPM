@@ -205,15 +205,21 @@
       </div>
 
       <!-- Task Edit Modal -->
-      <TaskEditModal
-        :visible="showModal"
-        :task="selectedTask"
-        :all-profiles="allProfiles"
-        :current-user-id="userId"
-        @close="showModal = false"
-        @save="handleSave"
-        @statusChanged="handleStatusChange"
-      />
+       <div v-if="showModal">
+        <div class="modal d-block" tabindex="-1" style="z-index: 1050;">
+          <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+              <TaskEditModal
+                :task="selectedTask"
+                :all-profiles="allProfiles"
+                :current-user-id="userId"
+                @close="showModal = false"f
+                @save="handleSave"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>

@@ -334,8 +334,7 @@ const showTeamTasks = computed(() => {
 const statsCards = computed(() => [
   {
     title: "Active Tasks",
-    count: unassignedTasks.value.length,
-    subtitle: `${highPriorityTasks.value.length} high priority`,
+    count: ongoingTasks.value.length,
   },
   { title: "Completed", count: completedTasks.value.length },
   { title: "High Priority", count: highPriorityTasks.value.length },
