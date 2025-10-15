@@ -1,152 +1,149 @@
 <template>
-  <div
-    class="modal fade"
-    tabindex="-1"
-    :class="{ show: visible }"
-    style="display: block"
-    v-if="visible"
-  >
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <!-- Header -->
-        <div class="modal-header">
-          <h5 class="modal-title">{{ task?.id ? "Edit Task" : "New Task" }}</h5>
-          <button type="button" class="btn-close" @click="close"></button>
+  <div class="card">
+    <!-- Header -->
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <h5 class="mb-0">{{ task?.id ? "Edit Task" : "New Task" }}</h5>
+      <button type="button" class="btn-close" @click="close"></button>
+    </div>
+
+    <!-- Body -->
+    <div class="card-body">
+      <form @submit.prevent="save">
+        <!-- Title -->
+        <div class="mb-3">
+          <label class="form-label">Title</label>
+          <input
+            v-model="form.title"
+            type="text"
+            class="form-control"
+            :class="{ 'bg-light': !isOwner, 'is-invalid': titleError }"
+            required
+          />
+        </div>
+        <div v-if="titleError" class="text-danger small mt-1">
+          {{ titleError }}
         </div>
 
-        <!-- Body -->
-        <div class="modal-body">
-          <form @submit.prevent="save">
-            <!-- Title -->
-            <div class="mb-3">
-              <label class="form-label">Title</label>
+
+        <!-- Description -->
+        <div class="mb-3">
+          <label class="form-label">Description</label>
+          <textarea
+            v-model="form.description"
+            class="form-control"
+            rows="3"
+            placeholder="Enter task details"
+          ></textarea>
+        </div>
+
+        <!-- Priority -->
+        <div class="mb-3">
+          <label class="form-label">Priority (1-10)</label>
+          <select v-model="form.priority" class="form-select">
+            <option value="1">1 - Lowest</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5 - Medium</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+            <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="10">10 - Highest</option>
+          </select>
+        </div>
+
+        <!-- Deadline - Only editable by owner -->
+        <div class="mb-3">
+          <label class="form-label">
+            Deadline
+            <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
+          </label>
+          <input
+            v-model="form.deadline"
+            data-test="deadline-input"
+            type="date"
+            class="form-control"
+            :disabled="!isOwner"
+            :class="{ 'bg-light': !isOwner, 'is-invalid': deadlineError }"
+          />
+          <div v-if="deadlineError" class="text-danger small mt-1">
+            {{ deadlineError }}
+          </div>
+          <div v-if="!isOwner" class="text-muted small mt-1">
+            <i class="bi bi-info-circle"></i> Only the task owner can change the deadline
+          </div>
+        </div>
+
+        <!-- Status -->
+        <div class="mb-3">
+          <label class="form-label">Status</label>
+          <select v-model="form.status" class="form-select" @change="onStatusChange">
+            <option value="unassigned">Unassigned</option>
+            <option value="ongoing">Ongoing</option>
+            <option value="under review">Under Review</option>
+            <option value="completed">Completed</option>
+          </select>
+          
+          <!-- Warning when marking task as completed with subtasks -->
+          <div v-if="showSubtaskWarning" class="alert alert-warning mt-2 py-2 small">
+            <i class="bi bi-exclamation-triangle"></i>
+            <strong>Note:</strong> Marking this task as completed will automatically complete all {{ subtaskCount }} subtask(s) under it.
+          </div>
+        </div>
+          
+        <!-- Collaborators - Only editable by owner -->
+        <div v-if="(isSubtask && projectCollaborators.length > 0) || (!isSubtask && task?.project_id)" class="mb-3">
+          <label class="form-label">
+            Collaborators
+            <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
+          </label>
+          
+          <div v-if="projectCollaborators.length > 0" class="border rounded p-3" style="max-height: 200px; overflow-y: auto;">
+            <div 
+              v-for="collab in projectCollaborators" 
+              :key="collab.id"
+              class="form-check"
+            >
               <input
-                v-model="form.title"
-                type="text"
-                class="form-control"
-                required
+                class="form-check-input"
+                data-test="checkbox"
+                type="checkbox"
+                :id="`collab-${collab.id}`"
+                :value="collab.id"
+                :checked="isCollaboratorSelected(collab.id)"
+                @change="toggleCollaborator(collab.id)"
+                :disabled="!isOwner || collab.id === currentUserId"
               />
-            </div>
-
-            <!-- Description -->
-            <div class="mb-3">
-              <label class="form-label">Description</label>
-              <textarea
-                v-model="form.description"
-                class="form-control"
-                rows="3"
-                placeholder="Enter task details"
-              ></textarea>
-            </div>
-
-            <!-- Priority -->
-            <div class="mb-3">
-              <label class="form-label">Priority (1-10)</label>
-              <select v-model="form.priority" class="form-select">
-                <option value="1">1 - Lowest</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
-                <option value="5">5 - Medium</option>
-                <option value="6">6</option>
-                <option value="7">7</option>
-                <option value="8">8</option>
-                <option value="9">9</option>
-                <option value="10">10 - Highest</option>
-              </select>
-            </div>
-
-            <!-- Deadline - Only editable by owner -->
-            <div class="mb-3">
-              <label class="form-label">
-                Deadline
-                <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
+              <label 
+                class="form-check-label user-select-none" 
+                :for="`collab-${collab.id}`"
+                style="cursor: pointer;"
+                @click.prevent="isOwner && collab.id !== currentUserId && toggleCollaborator(collab.id)"
+              >
+                {{ collab.fullname }} 
+                <span class="text-muted small">({{ getRoleName(collab.role_id) }})</span>
+                <span v-if="collab.id === currentUserId" class="badge bg-info ms-2">You</span>
               </label>
-              <input
-                v-model="form.deadline"
-                type="date"
-                class="form-control"
-                :disabled="!isOwner"
-                :class="{ 'bg-light': !isOwner }"
-              />
-              <div v-if="!isOwner" class="text-muted small mt-1">
-                <i class="bi bi-info-circle"></i> Only the task owner can change the deadline
-              </div>
             </div>
-
-            <!-- Status -->
-            <div class="mb-3">
-              <label class="form-label">Status</label>
-              <select v-model="form.status" class="form-select" @change="onStatusChange">
-                <option value="unassigned">Unassigned</option>
-                <option value="ongoing">Ongoing</option>
-                <option value="under review">Under Review</option>
-                <option value="completed">Completed</option>
-              </select>
-              
-              <!-- Warning when marking task as completed with subtasks -->
-              <div v-if="showSubtaskWarning" class="alert alert-warning mt-2 py-2 small">
-                <i class="bi bi-exclamation-triangle"></i>
-                <strong>Note:</strong> Marking this task as completed will automatically complete all {{ subtaskCount }} subtask(s) under it.
-              </div>
-            </div>
+          </div>
+          <div v-else class="text-muted small">
+            No project collaborators available
+          </div>
             
-            <!-- Collaborators - Only editable by owner -->
-            <div v-if="task?.project_id" class="mb-3">
-              <label class="form-label">
-                Collaborators
-                <span v-if="!isOwner" class="text-muted small">(Owner only)</span>
-              </label>
-              
-              <div v-if="projectCollaborators.length > 0" class="border rounded p-3" style="max-height: 200px; overflow-y: auto;">
-                <div 
-                  v-for="collab in projectCollaborators" 
-                  :key="collab.id"
-                  class="form-check"
-                >
-                  <input
-                    class="form-check-input"
-                    type="checkbox"
-                    :id="`collab-${collab.id}`"
-                    :value="collab.id"
-                    :checked="isCollaboratorSelected(collab.id)"
-                    @change="toggleCollaborator(collab.id)"
-                    :disabled="!isOwner || collab.id === currentUserId"
-                  />
-                  <label 
-                    class="form-check-label user-select-none" 
-                    :for="`collab-${collab.id}`"
-                    style="cursor: pointer;"
-                    @click.prevent="isOwner && collab.id !== currentUserId && toggleCollaborator(collab.id)"
-                  >
-                    {{ collab.fullname }} 
-                    <span class="text-muted small">({{ getRoleName(collab.role_id) }})</span>
-                    <span v-if="collab.id === currentUserId" class="badge bg-info ms-2">You</span>
-                  </label>
-                </div>
-              </div>
-              <div v-else class="text-muted small">
-                No project collaborators available
-              </div>
-              
-              <div v-if="!isOwner" class="text-muted small mt-2">
-                <i class="bi bi-info-circle"></i> Only the task owner can add or remove collaborators
-              </div>
-            </div>
-
-          </form>
+          <div v-if="!isOwner" class="text-muted small mt-2">
+            <i class="bi bi-info-circle"></i> Only the task owner can add or remove collaborators
+          </div>
         </div>
+        </form>
+      </div>
 
-        <!-- Footer -->
-        <div class="modal-footer">
-          <button class="btn btn-secondary" @click="close">Cancel</button>
-          <button class="btn btn-primary" @click="save">
-            {{ task?.id ? "Update" : "Create" }}
-          </button>
-        </div>
+      <!-- Footer -->
+      <div class="card-footer d-flex justify-content-end">
+        <button class="btn btn-secondary me-2" @click="close">Cancel</button>
+        <button class="btn btn-primary" @click="save">Save</button>
       </div>
     </div>
-  </div>
 </template>
 
 <script setup lang="ts">
@@ -171,9 +168,10 @@ interface Collaborator {
 }
 
 const props = defineProps<{
-  visible: boolean
   task: Task | null
   currentUserId: string
+  type?: 'task' | 'subtask'
+  parentTaskId?: string | number
 }>()
 
 const emit = defineEmits<{
@@ -198,6 +196,9 @@ const collaboratorsToAdd = ref<string[]>([])
 const collaboratorsToRemove = ref<string[]>([])
 const subtaskCount = ref(0)
 const showSubtaskWarning = ref(false)
+const isSubtask = computed(() => props.type === 'subtask')
+const deadlineError = ref<string | null>(null)
+const titleError = ref<string | null>(null)
 
 const isOwner = computed(() => {
   if (!props.task || !props.currentUserId) return false
@@ -254,6 +255,19 @@ async function loadTaskCollaborators(taskId: string | number) {
     selectedCollaboratorIds.value.clear()
   }
 }
+
+async function loadParentTaskCollaborators(parentTaskId: string | number) {
+  try {
+    const res = await fetch(`http://localhost:5000/api/tasks/${parentTaskId}/collaborators`)
+    const data = await res.json()
+    projectCollaborators.value = data.collaborators || []
+    console.log('Loaded parent task collaborators (for subtask):', projectCollaborators.value)
+  } catch (err) {
+    console.error('Failed to load parent task collaborators:', err)
+    projectCollaborators.value = []
+  }
+}
+
 
 // Load project collaborators
 async function loadProjectCollaborators(projectId: string | number) {
@@ -381,9 +395,12 @@ watch(
         loadSubtasksCount(t.id)
       }
       
-      if (t.project_id) {
+      if (isSubtask.value && props.parentTaskId) {
+        loadParentTaskCollaborators(props.parentTaskId)
+      } else if (t.project_id) {
         loadProjectCollaborators(t.project_id)
       }
+
       
       // Reset tracking arrays and warning
       collaboratorsToAdd.value = []
@@ -408,14 +425,41 @@ watch(
   { immediate: true }
 )
 
+watch(() => form.deadline, (newDeadline) => {
+  if (!newDeadline) {
+    deadlineError.value = null
+    return
+  }
+
+  const today = new Date()
+  today.setHours(0, 0, 0, 0) // ignore time
+
+  const selectedDate = new Date(newDeadline)
+  
+  if (selectedDate < today) {
+    deadlineError.value = "⚠️ Deadline cannot be in the past"
+  } else {
+    deadlineError.value = null
+  }
+})
+
+
+watch(() => form.title, (newTitle) => {
+  if (!newTitle || newTitle.trim() === "") {
+    titleError.value = "⚠️ Title cannot be empty"
+  } else {
+    titleError.value = null
+  }
+})
+
 function close() {
   emit("close")
 }
 
 async function save() {
-  // Validation: ensure required fields are filled
-  if (!form.title.trim()) {
-    alert("⚠️ Please enter a task title.")
+  // Validation
+  if (titleError.value || deadlineError.value) {
+    alert("⚠️ Please fix the errors before saving.")
     return
   }
 
@@ -489,6 +533,41 @@ async function save() {
     if (isOwner.value && (collaboratorsToAdd.value.length > 0 || collaboratorsToRemove.value.length > 0)) {
       await updateCollaborators(props.task.id)
     }
+
+    // Notify collaborators in batch (excluding current user)
+    if (form.status === 'completed' && originalStatus.value !== 'completed') {
+      try {
+        // Use the UI's selected collaborator IDs as the source of truth.
+        // This reflects the final selection after the user made changes.
+        const finalCollaboratorIds = Array.from(selectedCollaboratorIds.value).map(String);
+
+        // Remove current user from notify list
+        const notifyIds = finalCollaboratorIds.filter(id => String(id) !== String(props.currentUserId));
+
+        console.log('Notifying these collaborator IDs:', notifyIds);
+
+        for (const receivedBy of notifyIds) {
+          try {
+            console.log(`Sending notification to: ${receivedBy}`);
+            await fetch('http://localhost:5000/api/notifications', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                notification: `Task "${form.title}" has been completed.`,
+                type: 'task update',
+                received_by: receivedBy,    // make sure backend expects this field name
+                read_status: false
+              })
+            });
+          } catch (err) {
+            console.error(`Failed to send notification to ${receivedBy}:`, err);
+          }
+        }
+      } catch (err) {
+        console.error('Error preparing notifications:', err);
+      }
+    }
+
 
     emit("save", savedTask)
     if (statusChanged) emit("statusChanged", savedTask)

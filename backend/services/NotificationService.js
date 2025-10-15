@@ -26,6 +26,17 @@ class NotificationService {
     return data || [];
   }
 
+  async createNotification({ notification, type, received_by }) {
+  const { data, error } = await this.supabase
+    .from('notification')
+    .insert({ notification, type, received_by, read_status: false })
+    .select();
+
+  if (error) throw this.createError(error.message);
+  return data;
+}
+
+
   async updateNotificationStatus(id, readStatus) {
     if (!id) throw this.createError('Notification ID is required', 400);
     if (typeof readStatus !== 'boolean') throw this.createError('readStatus must be boolean', 400);
