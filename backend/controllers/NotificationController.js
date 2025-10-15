@@ -18,6 +18,16 @@ class NotificationController {
     }
   }
 
+  async createNotification(req, res) {
+  try {
+    const { notification, type, received_by } = req.body;
+    const data = await this.notificationService.createNotification({ notification, type, received_by });
+    res.status(201).json({ notification: data });
+  } catch (error) {
+    this.handleError(res, error);
+  }
+}
+
   async updateNotificationStatus(req, res) {
     try {
       const { id } = req.params;
