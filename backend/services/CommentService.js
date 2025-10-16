@@ -24,7 +24,13 @@ class CommentService {
 
     const { data, error } = await this.supabase
       .from('comment')
-      .select('*')
+      .select(`
+        *,
+        author:author_id (
+          id,
+          fullname
+        )
+      `)
       .eq('task_id', taskId)
       .order('created_at', { ascending: true });
 
@@ -39,7 +45,13 @@ class CommentService {
     const { data, error } = await this.supabase
       .from('comment')
       .insert([{ task_id: taskId, author_id: authorId, content: content.trim() }])
-      .select('*')
+      .select(`
+        *,
+        author:author_id (
+          id,
+          fullname
+        )
+      `)
       .single();
 
     if (error) throw this.createError(error.message, error.status || 500);
@@ -48,7 +60,7 @@ class CommentService {
       id: data.id,
       content: data.content,
       created_at: data.created_at,
-      author: data.profiles,
+      author: data.author,
     };
   }
 }

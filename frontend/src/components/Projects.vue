@@ -19,16 +19,8 @@
         <p class="subtitle">Projects you own or manage in the IT department</p>
       </div>
       <div class="header-actions">
-        <!-- Export Projects Overview Report button - Only for Directors -->
-        <button 
-          v-if="isDirector" 
-          class="export-report-btn" 
-          @click="showExportModal = true"
-          title="Export All-Projects Overview Report"
-        >
-          <span class="icon">📊</span>
-          Export Projects Overview Report
-        </button>
+        <!-- Export Projects Overview Report Component -->
+        <ExportProjectsOverview :is-director="isDirector" />
         
         <button class="create-project-btn" @click="modalOpen = true">
           <span class="plus-icon">+</span>
@@ -80,61 +72,6 @@
       :isOwner="isCurrentUserOwner"
     />
 
-    <!-- Export Projects Overview Report Modal -->
-    <div v-if="showExportModal" class="modal-overlay" @click.self="closeExportModal">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2>Export All-Projects Overview Report</h2>
-          <button class="close-btn" @click="closeExportModal">&times;</button>
-        </div>
-        
-        <div class="modal-body">
-          <p class="modal-description">
-            This report includes each project with its total tasks, completed, in-review, and overdue tasks,
-            along with a chart showing tasks by status across all projects.
-          </p>
-
-          <div class="export-options">
-            <h3>Export Format</h3>
-            
-            <div class="form-group">
-              <label for="exportFormat">Format:</label>
-              <select 
-                id="exportFormat" 
-                v-model="exportFormat"
-                class="form-input"
-              >
-                <option value="pdf">PDF</option>
-                <option value="xlsx">Excel (XLSX)</option>
-              </select>
-            </div>
-
-            <div class="form-group" v-if="exportFormat === 'pdf'">
-              <label for="pageOrientation">Page Orientation:</label>
-              <select 
-                id="pageOrientation" 
-                v-model="pageOrientation"
-                class="form-input"
-              >
-                <option value="landscape">Landscape (Recommended)</option>
-                <option value="portrait">Portrait</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button @click="closeExportModal" class="btn-secondary">Cancel</button>
-          <button @click="exportProjectsReport" :disabled="exporting" class="btn-primary">
-            <span v-if="exporting">Exporting...</span>
-            <span v-else>
-              <span class="icon">📥</span> Export Report
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
-
     <!-- Notification -->
     <div v-if="notification.show" :class="['notification', notification.type]">
       {{ notification.message }}
@@ -145,14 +82,13 @@
 <script>
 import CreateProjectModal from './project/createProjectModal.vue'
 import CollaboratorListModal from './project/collaboratorListModal.vue'
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
-import * as XLSX from 'xlsx'
+import ExportProjectsOverview from './project/ExportProjectsOverview.vue'
 
 export default {
   components: { 
     CreateProjectModal,
-    CollaboratorListModal 
+    CollaboratorListModal,
+    ExportProjectsOverview
   },
   data() {
     return {
@@ -163,10 +99,6 @@ export default {
       currentUser: null,
       userProfile: null, // Full user profile with role_id
       projects: [],
-      showExportModal: false,
-      exportFormat: 'pdf',
-      pageOrientation: 'landscape',
-      exporting: false,
       notification: {
         show: false,
         message: '',
@@ -340,240 +272,6 @@ export default {
       this.$router.push(`/projects/${projectId}`);
     },
 
-    // Export projects overview report
-    async exportProjectsReport() {
-      try {
-        this.exporting = true;
-
-        console.log('🔍 Starting export - fetching report data...');
-
-        // Fetch report data from backend
-        const response = await fetch('http://localhost:5000/api/reports/projects');
-        
-        console.log('📡 Response status:', response.status);
-        console.log('📡 Response ok:', response.ok);
-        
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error('❌ Server error response:', errorText);
-          throw new Error(`Server error: ${response.status} - ${errorText}`);
-        }
-
-        const result = await response.json();
-        console.log('📦 Report data received:', result);
-        
-        if (!result.success) {
-          throw new Error(result.message || 'Failed to generate report');
-        }
-
-        const reportData = result.data;
-
-        // Export based on selected format
-        if (this.exportFormat === 'pdf') {
-          console.log('📄 Generating PDF...');
-          this.exportAsPDF(reportData);
-        } else if (this.exportFormat === 'xlsx') {
-          console.log('📊 Generating Excel...');
-          this.exportAsXLSX(reportData);
-        }
-
-        this.showNotification('Projects overview report exported successfully!', 'success');
-        this.closeExportModal();
-      } catch (error) {
-        console.error('❌ Export error:', error);
-        this.showNotification(`Failed to export report: ${error.message}`, 'error');
-      } finally {
-        this.exporting = false;
-      }
-    },
-
-    // Export report as PDF
-    exportAsPDF(reportData) {
-      const doc = new jsPDF({
-        orientation: this.pageOrientation,
-        unit: 'mm',
-        format: 'a4'
-      });
-
-      const projects = reportData.projects || [];
-      const summary = reportData.summary || {};
-
-      // Add title
-      doc.setFontSize(18);
-      doc.setFont(undefined, 'bold');
-      doc.text('All-Projects Overview Report', 14, 20);
-
-      // Add generation date
-      doc.setFontSize(10);
-      doc.setFont(undefined, 'normal');
-      doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, 28);
-
-      let yPosition = 38;
-
-      if (projects.length === 0) {
-        doc.setFontSize(12);
-        doc.text('No projects found.', 14, yPosition);
-      } else {
-        // Create table with project data
-        const tableData = projects.map(project => [
-          project.projectTitle,
-          project.projectOwner,
-          project.totalTasks,
-          project.completedTasks,
-          project.inReviewTasks,
-          project.overdueTasks
-        ]);
-
-        autoTable(doc, {
-          startY: yPosition,
-          head: [[
-            'Project',
-            'Owner',
-            'Total Tasks',
-            'Completed',
-            'In-Review',
-            'Overdue'
-          ]],
-          body: tableData,
-          theme: 'striped',
-          headStyles: {
-            fillColor: [41, 128, 185],
-            textColor: 255,
-            fontStyle: 'bold'
-          },
-          styles: {
-            fontSize: 9,
-            cellPadding: 3
-          },
-          columnStyles: {
-            0: { cellWidth: 'auto' },
-            1: { cellWidth: 25, halign: 'center' },
-            2: { cellWidth: 'auto' },
-            3: { cellWidth: 22, halign: 'center' },
-            4: { cellWidth: 22, halign: 'center' },
-            5: { cellWidth: 22, halign: 'center' },
-            6: { cellWidth: 22, halign: 'center' }
-          }
-        });
-
-        // Add summary statistics
-        const finalY = doc.lastAutoTable.finalY + 10;
-        doc.setFontSize(14);
-        doc.setFont(undefined, 'bold');
-        doc.text('Summary Statistics:', 14, finalY);
-        
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(10);
-        doc.text(`Total Projects: ${summary.totalProjects || 0}`, 14, finalY + 8);
-        doc.text(`Total Tasks Across All Projects: ${summary.totalTasks || 0}`, 14, finalY + 15);
-        doc.text(`Total Completed Tasks: ${summary.totalCompleted || 0}`, 14, finalY + 22);
-        doc.text(`Total In-Review Tasks: ${summary.totalInReview || 0}`, 14, finalY + 29);
-        doc.text(`Total Overdue Tasks: ${summary.totalOverdue || 0}`, 14, finalY + 36);
-        doc.text(`Overall Completion Rate: ${summary.completionRate || 0}%`, 14, finalY + 43);
-
-        // Add chart section note
-        doc.setFontSize(9);
-        doc.setTextColor(100);
-        doc.text('Note: Tasks by status chart can be viewed in the online dashboard.', 14, finalY + 55);
-      }
-
-      // Save the PDF
-      const fileName = `All_Projects_Overview_Report_${new Date().toISOString().split('T')[0]}.pdf`;
-      doc.save(fileName);
-    },
-
-    // Export report as XLSX
-    exportAsXLSX(reportData) {
-      const wb = XLSX.utils.book_new();
-      const projects = reportData.projects || [];
-      const summary = reportData.summary || {};
-
-      if (projects.length === 0) {
-        const emptyData = [
-          ['All-Projects Overview Report'],
-          [''],
-          ['No projects found.'],
-          [''],
-          ['Generated on:', new Date().toLocaleString()]
-        ];
-        const ws = XLSX.utils.aoa_to_sheet(emptyData);
-        XLSX.utils.book_append_sheet(wb, ws, 'Projects Report');
-      } else {
-        // Prepare data for Excel
-        const excelData = [
-          ['All-Projects Overview Report'],
-          [''],
-          ['Generated on:', new Date().toLocaleString()],
-          [''],
-          [''],
-          // Headers
-          [
-            'Project Title',
-            'Owner',
-            'Owner Role',
-            'Owner Department',
-            'Total Tasks',
-            'Completed',
-            'In-Review',
-            'Overdue'
-          ]
-        ];
-
-        // Add project data rows
-        projects.forEach(project => {
-          excelData.push([
-            project.projectTitle,
-            project.projectOwner,
-            project.ownerRole,
-            project.ownerDepartment,
-            project.totalTasks,
-            project.completedTasks,
-            project.inReviewTasks,
-            project.overdueTasks
-          ]);
-        });
-
-        // Add summary
-        excelData.push(['']);
-        excelData.push(['Summary Statistics']);
-        excelData.push(['Total Projects:', summary.totalProjects || 0]);
-        excelData.push(['Total Tasks Across All Projects:', summary.totalTasks || 0]);
-        excelData.push(['Total Completed Tasks:', summary.totalCompleted || 0]);
-        excelData.push(['Total In-Review Tasks:', summary.totalInReview || 0]);
-        excelData.push(['Total Overdue Tasks:', summary.totalOverdue || 0]);
-        excelData.push(['Overall Completion Rate:', `${summary.completionRate || 0}%`]);
-
-        // Create worksheet
-        const ws = XLSX.utils.aoa_to_sheet(excelData);
-
-        // Set column widths
-        ws['!cols'] = [
-          { wch: 30 }, // Project Title
-          { wch: 12 }, // Status
-          { wch: 20 }, // Owner
-          { wch: 15 }, // Owner Role
-          { wch: 18 }, // Owner Department
-          { wch: 12 }, // Total Tasks
-          { wch: 12 }, // Completed
-          { wch: 12 }, // In-Review
-          { wch: 12 }  // Overdue
-        ];
-
-        XLSX.utils.book_append_sheet(wb, ws, 'Projects Overview');
-      }
-
-      // Save the file
-      const fileName = `All_Projects_Overview_Report_${new Date().toISOString().split('T')[0]}.xlsx`;
-      XLSX.writeFile(wb, fileName);
-    },
-
-    // Close export modal
-    closeExportModal() {
-      this.showExportModal = false;
-      this.exportFormat = 'pdf';
-      this.pageOrientation = 'landscape';
-    },
-
     // Show notification
     showNotification(message, type = 'success') {
       this.notification = {
@@ -621,26 +319,6 @@ export default {
   font-size: 1rem;
   color: #71717a;
   margin: 0;
-}
-
-.export-report-btn {
-  display: flex;
-  align-items: center;
-  background-color: #2980b9;
-  color: #fff;
-  font-weight: 600;
-  padding: 0.625rem 1.25rem;
-  border-radius: 9999px;
-  border: none;
-  cursor: pointer;
-  transition: all 0.2s;
-  gap: 0.5rem;
-}
-
-.export-report-btn:hover {
-  background-color: #1f6391;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }
 
 .create-project-btn {
@@ -846,160 +524,6 @@ export default {
   font-size: 1rem;
 }
 
-/* Modal Styles */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-  padding: 20px;
-}
-
-.modal-content {
-  background: white;
-  border-radius: 12px;
-  width: 100%;
-  max-width: 500px;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px 24px;
-  border-bottom: 1px solid #e4e4e7;
-}
-
-.modal-header h2 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: #18181b;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  font-size: 28px;
-  color: #71717a;
-  cursor: pointer;
-  padding: 0;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  transition: all 0.2s ease;
-}
-
-.close-btn:hover {
-  background: #f4f4f5;
-  color: #18181b;
-}
-
-.modal-body {
-  padding: 24px;
-}
-
-.modal-description {
-  font-size: 14px;
-  color: #52525b;
-  line-height: 1.6;
-  margin-bottom: 20px;
-}
-
-.export-options h3 {
-  margin: 0 0 16px 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: #18181b;
-}
-
-.form-group {
-  margin-bottom: 16px;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #3f3f46;
-}
-
-.form-input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #e4e4e7;
-  border-radius: 6px;
-  font-size: 14px;
-  transition: border-color 0.2s ease;
-  box-sizing: border-box;
-  background: white;
-}
-
-.form-input:focus {
-  outline: none;
-  border-color: #2980b9;
-  box-shadow: 0 0 0 3px rgba(41, 128, 185, 0.1);
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 20px 24px;
-  border-top: 1px solid #e4e4e7;
-}
-
-.btn-secondary,
-.btn-primary {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-secondary {
-  background: #71717a;
-  color: white;
-}
-
-.btn-secondary:hover {
-  background: #52525b;
-}
-
-.btn-primary {
-  background: #2980b9;
-  color: white;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.btn-primary:hover {
-  background: #1f6391;
-}
-
-.btn-primary:disabled {
-  background: #a1a1aa;
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 /* Notification Styles */
 .notification {
   position: fixed;
@@ -1047,7 +571,6 @@ export default {
     width: 100%;
   }
 
-  .export-report-btn,
   .create-project-btn {
     width: 100%;
     justify-content: center;
