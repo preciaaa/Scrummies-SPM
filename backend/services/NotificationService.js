@@ -51,6 +51,43 @@ class NotificationService {
 
     return data?.[0] || null;
   }
+
+  // Create notification for task collaboration invite
+  async createCollaborationInviteNotification({ taskTitle, inviterName, deadline, receivedBy }) {
+    if (!taskTitle || !inviterName || !receivedBy) {
+      throw this.createError('taskTitle, inviterName, and receivedBy are required', 400);
+    }
+
+    // Format deadline for display
+    let deadlineText = 'No deadline';
+    if (deadline) {
+      const deadlineDate = new Date(deadline);
+      deadlineText = deadlineDate.toLocaleDateString('en-US', { 
+        month: '2-digit', 
+        day: '2-digit', 
+        year: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    }
+
+    // Create notification message matching the acceptance criteria
+    const notification = `${inviterName} invited you to collaborate on task "${taskTitle}". Due: ${deadlineText}`;
+
+    const { data, error } = await this.supabase
+      .from('notification')
+      .insert({ 
+        notification, 
+        type: 'Task notification',  // Using 'Task notification' type as shown in the image
+        received_by: receivedBy, 
+        read_status: false 
+      })
+      .select();
+
+    if (error) throw this.createError(error.message);
+    return data?.[0] || null;
+  }
 }
 
 export default NotificationService;

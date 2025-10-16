@@ -595,12 +595,15 @@ async function updateCollaborators(taskId: string | number) {
       })
     }
 
-    // Add collaborators
+    // Add collaborators with inviter ID
     if (collaboratorsToAdd.value.length > 0) {
       await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ collaborators: collaboratorsToAdd.value })
+        body: JSON.stringify({ 
+          collaborators: collaboratorsToAdd.value,
+          inviterId: props.currentUserId  // Pass current user as inviter
+        })
       })
     }
 
