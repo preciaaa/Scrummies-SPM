@@ -186,7 +186,7 @@ like this?
               <div v-for="comment in comments" :key="comment.id" class="mb-3 p-2 border rounded">
                 <div class="d-flex justify-content-between align-items-start">
                   <div>
-                    <strong>{{ comment.author.fullname }}</strong>
+                    <strong>{{ comment.author?.fullname || 'Unknown User' }}</strong>
                     <small class="text-muted ms-2">{{ formatDate(comment.created_at) }}</small>
                   </div>
                 </div>
@@ -295,7 +295,8 @@ import TaskEditModal from './TaskEditModal.vue';
 
 const props = defineProps<{ 
   taskId: number | null,
-  currentUser: { id: string, fullname: string , role_id: number }
+  currentUser: { id: string, fullname: string , role_id: number },
+  collaborators?: Array<{ id: string, fullname: string }>
 }>()
 const emit = defineEmits(['close', 'collaboratorRemoved', 'viewSubtask'])
 

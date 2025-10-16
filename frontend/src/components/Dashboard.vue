@@ -59,6 +59,7 @@
         v-if="showDetailsModal && selectedTaskId"
         :task-id="selectedTaskId"
         :current-user="userProfile"
+        :collaborators="collaborators"
         @close="closeDetails"
         @viewSubtask="selectedTaskId = $event; showDetailsModal = true"
     />
