@@ -355,6 +355,55 @@ class ProjectService {
     return data;
   }
 
+  async getProjectMembers(projectId) {
+    console.log('🔍 Fetching project members for project:', projectId);
+
+    // Get project owner
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('owner')
+      .eq('id', projectId)
+      .single();
+
+    if (projectError) {
+      console.error('❌ Error fetching project:', projectError);
+      throw this.createError(projectError.message, projectError.status || 500);
+    }
+
+    if (!project) {
+      throw this.createError('Project not found', 404);
+    }
+
+    // Get collaborators
+    const collaborators = await this.getCollaborators(projectId);
+
+    // Get owner profile
+    const { data: ownerProfile, error: ownerError } = await this.supabase
+      .from('profiles')
+      .select('id, fullname, role_id')
+      .eq('id', project.owner)
+      .single();
+
+    if (ownerError) {
+      console.error('❌ Error fetching owner profile:', ownerError);
+      throw this.createError(ownerError.message, ownerError.status || 500);
+    }
+
+    // Combine owner and collaborators
+    const members = [
+      {
+        id: ownerProfile.id,
+        fullname: ownerProfile.fullname || 'Unknown',
+        role_id: ownerProfile.role_id || null,
+        role: 'owner'
+      },
+      ...collaborators.map(c => ({ ...c, role: 'collaborator' }))
+    ];
+
+    console.log('✅ Project members:', members);
+    return members;
+  }
+
   async removeCollaborator(projectId, userId) {
     // Delete the collaborator from project_collaborators
     const { error: deleteError } = await this.supabase
@@ -379,7 +428,7 @@ class ProjectService {
       console.error('Error fetching tasks for cleanup:', tasksError);
     } else if (tasks && tasks.length > 0) {
       const taskIds = tasks.map(t => t.id);
-      
+
       const { error: assignmentError } = await this.supabase
         .from('task_assignment')
         .delete()
@@ -392,9 +441,9 @@ class ProjectService {
       }
     }
 
-    return { 
-      success: true, 
-      message: 'Collaborator removed successfully' 
+    return {
+      success: true,
+      message: 'Collaborator removed successfully'
     };
   }
 }

@@ -106,7 +106,17 @@ class ProfileController {
   async getProfile(req, res) {
     try {
       const profile = await this.profileService.getById(req.params.id);
-      res.json({ profile });
+
+      // Get email from auth.users
+      let email = null;
+      try {
+        const { data: authData } = await this.profileService.supabase.auth.admin.getUserById(req.params.id);
+        email = authData?.user?.email || null;
+      } catch (authError) {
+        console.warn('Could not fetch email for profile:', req.params.id);
+      }
+
+      res.json({ profile: { ...profile, email } });
     } catch (error) {
       this.handleError(res, error, 404);
     }

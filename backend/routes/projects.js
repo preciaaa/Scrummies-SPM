@@ -1,4 +1,4 @@
-﻿import express from 'express';
+import express from 'express';
 import ProjectController from '../controllers/ProjectController.js';
 
 const router = express.Router();
@@ -12,6 +12,7 @@ router.get('/collaborator/:userId', controller.getCollaboratorProjects);
 router.get('/:id', controller.getProject);
 router.get('/projects/user/:userId/all', controller.listAllUserProjects);
 router.get('/:id/collaborators', controller.getCollaborators);
+router.get('/:id/members', controller.getProjectMembers);
 
 // POST routes
 router.post('/', controller.createProject);

@@ -27,14 +27,14 @@ class NotificationService {
   }
 
   async createNotification({ notification, type, received_by }) {
-  const { data, error } = await this.supabase
-    .from('notification')
-    .insert({ notification, type, received_by, read_status: false })
-    .select();
+    const { data, error } = await this.supabase
+      .from('notification')
+      .insert({ notification, type, received_by, read_status: false })
+      .select();
 
-  if (error) throw this.createError(error.message);
-  return data;
-}
+    if (error) throw this.createError(error.message);
+    return data;
+  }
 
 
   async updateNotificationStatus(id, readStatus) {
@@ -48,8 +48,91 @@ class NotificationService {
       .select(); 
 
     if (error) throw this.createError(error.message, error.status || 500);
+    return data[0];
+  }
 
-    return data?.[0] || null;
+  async createTaskAssignmentNotification(taskId, assignerId, newOwnerId) {
+    try {
+      // Get task details
+      const { data: task, error: taskError } = await this.supabase
+        .from('task')
+        .select('title, deadline')
+        .eq('id', taskId)
+        .single();
+
+      if (taskError) {
+        console.error('Error fetching task for notification:', taskError);
+        return;
+      }
+
+      // Get assigner's name
+      const { data: assignerProfile, error: assignerError } = await this.supabase
+        .from('profiles')
+        .select('fullname')
+        .eq('id', assignerId)
+        .single();
+
+      if (assignerError) {
+        console.error('Error fetching assigner profile:', assignerError);
+        return;
+      }
+
+      const dueDateStr = task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No due date';
+      const notificationMessage = `Task '${task.title}' has been assigned to you by ${assignerProfile.fullname}. Due date: ${dueDateStr}`;
+
+      await this.createNotification({
+        notification: notificationMessage,
+        type: 'task_assignment',
+        received_by: newOwnerId
+      });
+
+      return true;
+    } catch (error) {
+      console.error('Error creating task assignment notification:', error);
+      return false;
+    }
+  }
+
+  async createTaskCollaboratorNotification(taskId, collaboratorId, action, actionBy) {
+    try {
+      // Get task details
+      const { data: task, error: taskError } = await this.supabase
+        .from('task')
+        .select('title')
+        .eq('id', taskId)
+        .single();
+
+      if (taskError) {
+        console.error('Error fetching task for collaborator notification:', taskError);
+        return;
+      }
+
+      // Get action performer's name
+      const { data: actionByProfile, error: profileError } = await this.supabase
+        .from('profiles')
+        .select('fullname')
+        .eq('id', actionBy)
+        .single();
+
+      if (profileError) {
+        console.error('Error fetching profile for notification:', profileError);
+        return;
+      }
+
+      const actionMessage = action === 'add' ? 'added you as a collaborator to' : 'removed you as a collaborator from';
+      const notificationMessage = `${actionByProfile.fullname} has ${actionMessage} task "${task.title}"`;
+
+      await this.createNotification({
+        notification: notificationMessage,
+        type: action === 'add' ? 'collaborator_added' : 'collaborator_removed',
+        received_by: collaboratorId
+      });
+
+      return true;
+    } catch (error) {
+      console.error('Error creating collaborator notification:', error);
+      return false;
+    }
   }
 
   // Create notification for task collaboration invite

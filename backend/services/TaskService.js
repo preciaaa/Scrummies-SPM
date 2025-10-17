@@ -1,8 +1,10 @@
 ﻿import { supabaseClient } from '../lib/supabaseClient.js';
+import NotificationService from './NotificationService.js';
 
 class TaskService {
-  constructor({ supabase = supabaseClient } = {}) {
+  constructor({ supabase = supabaseClient, notificationService = new NotificationService() } = {}) {
     this.supabase = supabase;
+    this.notificationService = notificationService;
   }
 
   createError(message, status = 500) {
@@ -318,6 +320,11 @@ class TaskService {
       }
     }
 
+    // Send notification if task is assigned to someone else
+    if (finalOwner !== createdBy) {
+      await this.notificationService.createTaskAssignmentNotification(data.id, createdBy, finalOwner);
+    }
+
     return data;
   }
 
@@ -472,6 +479,11 @@ class TaskService {
 
     if (taskError || !task) {
       throw this.createError('Task not found.', taskError?.status === 406 ? 404 : taskError?.status || 404);
+    }
+
+    // Send notification if task is reassigned to someone else
+    if (newOwnerId !== assignerId) {
+      await this.notificationService.createTaskAssignmentNotification(taskId, assignerId, newOwnerId);
     }
 
     return task;

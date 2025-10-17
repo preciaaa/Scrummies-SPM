@@ -21,7 +21,7 @@
         <button class="btn btn-link btn-sm" @click="markAllRead">Mark all read</button>
       </div>
 
-      <div class="notification-list overflow-auto">
+      <div class="notification-list">
         <div
           v-for="(notification, index) in notifications"
           :key="index"
@@ -165,13 +165,14 @@ onMounted(fetchNotifications)
   right: 0;
   top: 120%;
   z-index: 1050;
+  overflow: auto;
 }
 .notification-list {
   max-height: 300px;
   overflow-y: auto;
 }
-.notification-list::-webkit-scrollbar { width: 6px; }
-.notification-list::-webkit-scrollbar-thumb { background-color: rgba(0, 0, 0, 0.2); border-radius: 3px; }
+.notification-panel::-webkit-scrollbar { width: 6px; }
+.notification-panel::-webkit-scrollbar-thumb { background-color: rgba(0, 0, 0, 0.2); border-radius: 3px; }
 .notification-item {
   border-bottom: 1px solid #e9ecef;
   transition: background-color 0.2s;

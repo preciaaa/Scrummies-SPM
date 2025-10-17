@@ -182,15 +182,17 @@ like this?
 
             <!-- Comments Section -->
             <h6>Comments</h6>
-            <div v-if="comments.length > 0" class="mb-3">
-              <div v-for="comment in comments" :key="comment.id" class="mb-3 p-2 border rounded">
-                <div class="d-flex justify-content-between align-items-start">
-                  <div>
-                    <strong>{{ comment.author?.fullname || 'Unknown User' }}</strong>
-                    <small class="text-muted ms-2">{{ formatDate(comment.created_at) }}</small>
+            <div v-if="comments.length > 0" class="comments-container mb-3">
+              <div class="comments-list">
+                <div v-for="comment in comments" :key="comment.id" class="mb-3 p-2 border rounded">
+                  <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                      <strong>{{ comment.author?.fullname || 'Unknown' }}</strong>
+                      <small class="text-muted ms-2">{{ formatDate(comment.created_at) }}</small>
+                    </div>
                   </div>
+                  <p class="mt-2 mb-0" v-html="highlightMentions(comment.content)"></p>
                 </div>
-                <p class="mt-2 mb-0">{{ comment.content }}</p>
               </div>
             </div>
             <div v-else class="text-muted small mb-3">No comments yet.</div>
@@ -198,13 +200,36 @@ like this?
             <!-- Add Comment Form -->
             <div class="mb-3">
               <label class="form-label small">Add a Comment</label>
-              <textarea
-                v-model="newComment"
-                class="form-control form-control-sm"
-                rows="3"
-                placeholder="Write your comment here..."
-                :disabled="isSubmittingComment"
-              ></textarea>
+              <div class="position-relative">
+                <textarea
+                  ref="commentTextarea"
+                  v-model="newComment"
+                  class="form-control form-control-sm"
+                  rows="3"
+                  placeholder="Write your comment here... Use @ to mention someone"
+                  :disabled="isSubmittingComment"
+                  @input="handleCommentInput"
+                  @keydown="handleKeydown"
+                ></textarea>
+                <!-- Mention Suggestions Dropdown -->
+                <div
+                  v-if="showMentionSuggestions && mentionSuggestions.length > 0"
+                  class="position-absolute bg-white border rounded shadow-sm"
+                  style="bottom: 100%; left: 0; right: 0; z-index: 1000; max-height: 200px; overflow-y: auto;"
+                >
+                  <div
+                    v-for="(suggestion, index) in mentionSuggestions"
+                    :key="suggestion.id"
+                    class="p-2 cursor-pointer"
+                    @click="selectMention(suggestion)"
+                    :class="{ 'bg-light': highlightedSuggestion === index }"
+                    style="cursor: pointer;"
+                  >
+                    <strong>{{ suggestion.fullname }}</strong>
+                    <small class="text-muted d-block">{{ suggestion.email }}</small>
+                  </div>
+                </div>
+              </div>
               <div v-if="commentError" class="text-danger small mt-1">{{ commentError }}</div>
               <button
                 class="btn btn-sm btn-primary mt-2"
@@ -286,6 +311,24 @@ like this?
       </div>
     </div>
   </div>
+
+  <!-- Warning Modal for Invalid Mentions -->
+  <div v-if="showWarningModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Invalid Mention</h5>
+          <button type="button" class="btn-close" @click="closeWarningModal"></button>
+        </div>
+        <div class="modal-body">
+          <p>{{ warningMessage }}</p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-primary" @click="closeWarningModal">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -303,6 +346,7 @@ const emit = defineEmits(['close', 'collaboratorRemoved', 'viewSubtask'])
 const task = ref<any | null>(null)
 const subtasks = ref<any[]>([])
 const comments = ref<any[]>([])
+const taskMembers = ref<any[]>([])
 const showRemoveModal = ref(false)
 const selectedCollaborator = ref<any | null>(null)
 const showSubtaskForm = ref(false)
@@ -315,6 +359,14 @@ const toastMessage = ref('')
 const newComment = ref('')
 const commentError = ref('')
 const isSubmittingComment = ref(false)
+const commentTextarea = ref(null)
+const showMentionSuggestions = ref(false)
+const mentionSuggestions = ref([])
+const mentionQuery = ref('')
+const mentionStartIndex = ref(-1)
+const highlightedSuggestion = ref(0)
+const showWarningModal = ref(false)
+const warningMessage = ref('')
 
 
 const subtaskForm = reactive({
@@ -368,6 +420,9 @@ onMounted(async () => {
 
     // Load comments
     await loadComments()
+
+    // Load task members for mention validation
+    await loadTaskMembers()
   } catch (err) {
     console.error('Error fetching task details:', err)
   }
@@ -385,6 +440,9 @@ watch(() => props.taskId, async (newId) => {
 
       // Load comments
       await loadComments()
+
+      // Load task members for mention validation
+      await loadTaskMembers()
     } catch (err) {
       console.error('Error fetching task details for new taskId:', err)
     }
@@ -421,9 +479,55 @@ async function loadComments() {
   }
 }
 
+async function loadTaskMembers() {
+  if (!task.value?.id) return
+
+  try {
+    // Get task collaborators and owner
+    const taskCollaborators = task.value.collaborators || []
+    const taskOwner = task.value.assignTo || task.value.owner
+
+    // Combine owner and collaborators
+    const members = []
+
+    // Add owner if exists
+    if (taskOwner) {
+      members.push({
+        id: taskOwner.id,
+        fullname: taskOwner.fullname,
+        email: taskOwner.email || null
+      })
+    }
+
+    // Add collaborators
+    taskCollaborators.forEach(collab => {
+      if (!members.find(m => m.id === collab.id)) {
+        members.push({
+          id: collab.id,
+          fullname: collab.fullname,
+          email: collab.email || null
+        })
+      }
+    })
+
+    taskMembers.value = members
+    console.log('Loaded task members:', taskMembers.value)
+  } catch (err) {
+    console.error('Error loading task members:', err)
+  }
+}
+
 async function addComment() {
   if (!newComment.value.trim()) {
     commentError.value = 'Comment cannot be blank.'
+    return
+  }
+
+  // Validate mentions
+  const invalidMentions = validateMentions(newComment.value.trim())
+  if (invalidMentions.length > 0) {
+    warningMessage.value = `The following users are not collaborators or assignee of this task: ${invalidMentions.join(', ')}. Please remove them or add them as collaborators first.`
+    showWarningModal.value = true
     return
   }
 
@@ -444,6 +548,35 @@ async function addComment() {
   } finally {
     isSubmittingComment.value = false
   }
+}
+
+function validateMentions(content: string): string[] {
+  const mentionRegex = /@([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|@[a-zA-Z0-9._-\s]+)/g
+  const mentions = []
+  let match
+  while ((match = mentionRegex.exec(content)) !== null) {
+    mentions.push(match[1].trim())
+  }
+
+  const invalidMentions = []
+  for (const mention of mentions) {
+    const isValid = taskMembers.value.some(member =>
+      member.fullname === mention ||
+      member.email === mention ||
+      (mention.startsWith('@') && member.fullname === mention.substring(1))
+    )
+    if (!isValid) {
+      invalidMentions.push(mention.startsWith('@') ? mention : `@${mention}`)
+    }
+  }
+
+  return invalidMentions
+}
+
+function closeWarningModal() {
+  showWarningModal.value = false
+  warningMessage.value = ''
+  newComment.value = ''
 }
 
 function validateSubtask(): boolean {
@@ -551,7 +684,8 @@ async function addSubtask() {
     showSubtaskForm.value = false;
   } catch (err) {
     console.error("Error creating subtask:", err);
-    alert("Failed to create subtask.");
+    const errorMessage = err.response?.data?.error || err.message || "Failed to create subtask.";
+    alert(errorMessage);
   }
 }
 async function deleteSubtask(subtaskId: number) {
@@ -749,6 +883,113 @@ function getChangedFields(original: any, edited: any) {
   return changed
 }
 
+function highlightMentions(content: string): string {
+  // Regex to find @ followed by word characters, dots, or hyphens (for emails/names), allowing spaces in names
+  const mentionRegex = /(@[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|@[a-zA-Z0-9._-\s]+)/g;
+  return content.replace(mentionRegex, '<span class="text-primary fw-bold">$&</span>');
+}
+
+async function handleCommentInput(event: Event) {
+  const textarea = event.target as HTMLTextAreaElement;
+  const cursorPos = textarea.selectionStart;
+  const text = textarea.value;
+
+  // Find if we're in a mention (after @)
+  const beforeCursor = text.substring(0, cursorPos);
+  const atIndex = beforeCursor.lastIndexOf('@');
+
+  if (atIndex !== -1) {
+    const afterAt = beforeCursor.substring(atIndex + 1);
+    // Check if there's a space before @ (valid mention start)
+    const charBeforeAt = atIndex > 0 ? beforeCursor[atIndex - 1] : ' ';
+    const isValidMentionStart = /\s/.test(charBeforeAt) || atIndex === 0;
+
+    if (isValidMentionStart && !afterAt.includes(' ') && !afterAt.includes('\n')) {
+      mentionQuery.value = afterAt;
+      mentionStartIndex.value = atIndex;
+      await loadMentionSuggestions();
+      showMentionSuggestions.value = true;
+      return;
+    }
+  }
+
+  // Hide suggestions if not in a mention
+  showMentionSuggestions.value = false;
+  mentionSuggestions.value = [];
+  mentionQuery.value = '';
+  mentionStartIndex.value = -1;
+  highlightedSuggestion.value = 0;
+}
+
+async function loadMentionSuggestions() {
+  if (mentionQuery.value.length < 2) {
+    mentionSuggestions.value = [];
+    return;
+  }
+
+  try {
+    // Filter task members based on the query
+    const searchTerm = mentionQuery.value.toLowerCase();
+    const filteredMembers = taskMembers.value.filter(member =>
+      member.fullname.toLowerCase().includes(searchTerm) ||
+      (member.email && member.email.toLowerCase().includes(searchTerm))
+    );
+
+    mentionSuggestions.value = filteredMembers.slice(0, 5); // Limit to 5 suggestions
+  } catch (error) {
+    console.error('Error loading mention suggestions:', error);
+    mentionSuggestions.value = [];
+  }
+}
+
+function selectMention(suggestion: any) {
+  const textarea = commentTextarea.value;
+  if (!textarea) return;
+
+  const text = newComment.value;
+  const beforeMention = text.substring(0, mentionStartIndex.value);
+  const afterMention = text.substring(textarea.selectionStart);
+
+  // Replace the @query with @fullname
+  const newText = beforeMention + '@' + suggestion.fullname + ' ' + afterMention;
+  newComment.value = newText;
+
+  // Hide suggestions
+  showMentionSuggestions.value = false;
+  mentionSuggestions.value = [];
+  mentionQuery.value = '';
+  mentionStartIndex.value = -1;
+  highlightedSuggestion.value = 0;
+
+  // Focus back to textarea and set cursor position
+  textarea.focus();
+  const newCursorPos = beforeMention.length + suggestion.fullname.length + 2; // +2 for @ and space
+  textarea.setSelectionRange(newCursorPos, newCursorPos);
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (!showMentionSuggestions.value || mentionSuggestions.value.length === 0) return;
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    highlightedSuggestion.value = (highlightedSuggestion.value + 1) % mentionSuggestions.value.length;
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    highlightedSuggestion.value = highlightedSuggestion.value <= 0 ? mentionSuggestions.value.length - 1 : highlightedSuggestion.value - 1;
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    if (highlightedSuggestion.value >= 0 && highlightedSuggestion.value < mentionSuggestions.value.length) {
+      selectMention(mentionSuggestions.value[highlightedSuggestion.value]);
+    }
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    showMentionSuggestions.value = false;
+    mentionSuggestions.value = [];
+    mentionQuery.value = '';
+    mentionStartIndex.value = -1;
+  }
+}
+
 
 </script>
 
@@ -763,5 +1004,19 @@ function getChangedFields(original: any, edited: any) {
 
 .list-group-item:hover {
   background-color: #f8f9fa;
+}
+
+.comments-container {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.comments-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.comments-container::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-radius: 3px;
 }
 </style>
