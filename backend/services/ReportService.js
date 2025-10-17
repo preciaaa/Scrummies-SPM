@@ -232,8 +232,8 @@ class ReportService {
       // Build task query with filters
       const tasks = await this.fetchPersonalReportTasks(filters);
 
-      // Calculate aggregated summary
-      const summary = this.calculatePersonalReportSummary(tasks);
+      // Calculate aggregated summary with filters for completion rate calculation
+      const summary = this.calculatePersonalReportSummary(tasks, filters);
 
       // Format tasks for report
       const formattedTasks = await this.formatTasksForReport(tasks);
@@ -361,7 +361,9 @@ class ReportService {
       }
       // If both are true or both are false, no additional filter needed
 
-      const { data, error } = await query.order('created_at', { ascending: false });
+      const { data, error } = await query
+        .order('deadline', { ascending: true, nullsLast: true })
+        .order('title', { ascending: true });
 
       if (error) throw error;
 
@@ -372,24 +374,80 @@ class ReportService {
   }
 
   /**
+   * Determine deadline status for a task (completed on time, overdue, etc.)
+   */
+  getDeadlineStatus(task) {
+    const status = task?.status?.toLowerCase() || '';
+
+    if (!task?.deadline) {
+      return 'No deadline';
+    }
+
+    const deadline = new Date(task.deadline);
+    if (Number.isNaN(deadline.getTime())) {
+      return 'No deadline';
+    }
+
+    const completionDate = task?.completed_datetime
+      ? new Date(task.completed_datetime)
+      : null;
+
+    if (status === 'completed') {
+      if (completionDate && !Number.isNaN(completionDate.getTime())) {
+        return completionDate <= deadline ? 'Completed on time' : 'Completed late';
+      }
+      return 'Completed (date unknown)';
+    }
+
+    const now = new Date();
+    return deadline < now ? 'Overdue' : 'Upcoming';
+  }
+
+  /**
+   * Determine if a task was supposed to be completed within a date range
+   */
+  isTaskDueInPeriod(task, fromDate, toDate) {
+    if (!task?.deadline) {
+      return false;
+    }
+
+    const deadline = new Date(task.deadline);
+    if (Number.isNaN(deadline.getTime())) {
+      return false;
+    }
+
+    const start = fromDate ? new Date(fromDate) : null;
+    const end = toDate ? new Date(toDate) : null;
+
+    if (start && end) {
+      return deadline >= start && deadline <= end;
+    } else if (start) {
+      return deadline >= start;
+    } else if (end) {
+      return deadline <= end;
+    }
+
+    return true; // No date filter means all tasks
+  }
+
+  /**
    * Calculate aggregated summary for personal report
    */
-  calculatePersonalReportSummary(tasks) {
-    const now = new Date();
-    
+  calculatePersonalReportSummary(tasks, filters = {}) {
     const summary = {
       totalTasks: tasks.length,
       completedTasks: 0,
       ongoingTasks: 0,
       overdueTasks: 0,
       unassignedTasks: 0,
-      underReviewTasks: 0,
-      averageCompletionTime: 0,
+      completionRate: 0,
       tasksByStatus: {},
       tasksByPriority: {}
     };
 
-    let completionTimes = [];
+    // Count tasks that were due within the selected period for completion rate calculation
+    let tasksDueInPeriod = 0;
+    let completedTasksDueInPeriod = 0;
 
     tasks.forEach(task => {
       const status = task.status?.toLowerCase() || 'unassigned';
@@ -405,21 +463,11 @@ class ReportService {
       switch (status) {
         case 'completed':
           summary.completedTasks++;
-          // Calculate completion time if both created_at and completed_datetime exist
-          if (task.created_at && task.completed_datetime) {
-            const created = new Date(task.created_at);
-            const completed = new Date(task.completed_datetime);
-            const daysToComplete = Math.ceil((completed - created) / (1000 * 60 * 60 * 24));
-            if (daysToComplete >= 0) {
-              completionTimes.push(daysToComplete);
-            }
-          }
           break;
         case 'ongoing':
           summary.ongoingTasks++;
           break;
         case 'under review':
-          summary.underReviewTasks++;
           break;
         case 'unassigned':
         default:
@@ -427,21 +475,26 @@ class ReportService {
           break;
       }
 
-      // Check if task is overdue
-      if (task.deadline && status !== 'completed') {
-        const deadline = new Date(task.deadline);
-        if (deadline < now) {
-          summary.overdueTasks++;
+      const deadlineStatus = this.getDeadlineStatus(task);
+      task._deadlineStatus = deadlineStatus;
+      if (deadlineStatus === 'Overdue') {
+        summary.overdueTasks++;
+      }
+
+      // For completion rate: check if task was due in the selected period
+      const isDueInPeriod = this.isTaskDueInPeriod(task, filters.fromDate, filters.toDate);
+      if (isDueInPeriod) {
+        tasksDueInPeriod++;
+        if (status === 'completed') {
+          completedTasksDueInPeriod++;
         }
       }
     });
 
-    // Calculate average completion time
-    if (completionTimes.length > 0) {
-      summary.averageCompletionTime = Math.round(
-        completionTimes.reduce((sum, time) => sum + time, 0) / completionTimes.length
-      );
-    }
+    // Calculate completion rate based on tasks due in the period
+    summary.completionRate = tasksDueInPeriod > 0
+      ? ((completedTasksDueInPeriod / tasksDueInPeriod) * 100).toFixed(2)
+      : '0.00';
 
     return summary;
   }
@@ -451,8 +504,28 @@ class ReportService {
    */
   async formatTasksForReport(tasks) {
     const formattedTasks = [];
+    const sortedTasks = [...tasks].sort((a, b) => {
+      const deadlineA = a.deadline ? new Date(a.deadline) : null;
+      const deadlineB = b.deadline ? new Date(b.deadline) : null;
 
-    for (const task of tasks) {
+      const isValidA = deadlineA instanceof Date && !Number.isNaN(deadlineA?.getTime());
+      const isValidB = deadlineB instanceof Date && !Number.isNaN(deadlineB?.getTime());
+
+      if (isValidA && isValidB) {
+        const diff = deadlineA - deadlineB;
+        if (diff !== 0) return diff;
+      } else if (isValidA && !isValidB) {
+        return -1;
+      } else if (!isValidA && isValidB) {
+        return 1;
+      }
+
+      const titleA = (a.title || '').toLowerCase();
+      const titleB = (b.title || '').toLowerCase();
+      return titleA.localeCompare(titleB);
+    });
+
+    for (const task of sortedTasks) {
       // Fetch owner profile
       let ownerProfile = { fullname: 'N/A', email: 'N/A' };
       if (task.owner) {
@@ -489,6 +562,8 @@ class ReportService {
         }
       }
 
+      const deadlineStatus = task._deadlineStatus ?? this.getDeadlineStatus(task);
+
       formattedTasks.push({
         id: task.id,
         title: task.title,
@@ -498,6 +573,7 @@ class ReportService {
         deadline: task.deadline,
         created_at: task.created_at,
         completed_datetime: task.completed_datetime,
+        deadlineStatus,
         owner_profile: {
           fullname: ownerProfile.fullname,
           email: ownerProfile.email

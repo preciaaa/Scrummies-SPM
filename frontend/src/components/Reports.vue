@@ -553,6 +553,32 @@ export default {
       return this.formatDate(new Date())
     },
 
+    sortTasksByDeadline(tasks = []) {
+      return [...tasks].sort((a, b) => {
+        const parseDate = (value) => {
+          if (!value) return null
+          const date = new Date(value)
+          return Number.isNaN(date.getTime()) ? null : date
+        }
+
+        const deadlineA = parseDate(a?.deadline)
+        const deadlineB = parseDate(b?.deadline)
+
+        if (deadlineA && deadlineB) {
+          const diff = deadlineA - deadlineB
+          if (diff !== 0) return diff
+        } else if (deadlineA && !deadlineB) {
+          return -1
+        } else if (!deadlineA && deadlineB) {
+          return 1
+        }
+
+        const titleA = (a?.title || '').toLowerCase()
+        const titleB = (b?.title || '').toLowerCase()
+        return titleA.localeCompare(titleB)
+      })
+    },
+
     async validateAndGenerate() {
       // Enhanced validation
       const validationErrors = this.validateForm()
@@ -821,9 +847,9 @@ export default {
       doc.text(`Overdue: ${summary.overdueTasks}`, 160, yPosition)
       yPosition += 6
 
-      doc.text(`Under Review: ${summary.underReviewTasks}`, 14, yPosition)
-      doc.text(`Unassigned: ${summary.unassignedTasks}`, 70, yPosition)
-      doc.text(`Avg Completion: ${summary.averageCompletionTime} days`, 120, yPosition)
+      const completionRate = summary?.completionRate ?? '0.00'
+      doc.text(`Unassigned: ${summary.unassignedTasks}`, 14, yPosition)
+      doc.text(`Completion Rate: ${completionRate}%`, 70, yPosition)
       yPosition += 10
 
       // Tasks Table
@@ -833,18 +859,24 @@ export default {
         doc.text('Task Details', 14, yPosition)
         yPosition += 5
 
-        const tableData = tasks.map(task => [
-          task.id,
-          task.title.substring(0, 30) + (task.title.length > 30 ? '...' : ''),
-          task.status || 'N/A',
-          task.priority || 'N/A',
-          task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No deadline',
-          task.project?.title || 'Non-Project'
-        ])
+        const sortedTasks = this.sortTasksByDeadline(tasks)
+        const tableData = sortedTasks.map(task => {
+          const title = task.title || 'Untitled Task'
+          const displayTitle = title.length > 30 ? `${title.substring(0, 30)}...` : title
+
+          return [
+            displayTitle,
+            task.status || 'N/A',
+            task.priority || 'N/A',
+            task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No deadline',
+            task.deadlineStatus || 'Unknown',
+            task.project?.title || 'Non-Project'
+          ]
+        })
 
         autoTable(doc, {
           startY: yPosition,
-          head: [['ID', 'Title', 'Status', 'Priority', 'Deadline', 'Project']],
+          head: [['Title', 'Status', 'Priority', 'Deadline', 'Deadline Status', 'Project']],
           body: tableData,
           theme: 'striped',
           headStyles: {
@@ -857,11 +889,11 @@ export default {
             cellPadding: 2
           },
           columnStyles: {
-            0: { cellWidth: 15 },
-            1: { cellWidth: 45 },
+            0: { cellWidth: 50 },
+            1: { cellWidth: 25 },
             2: { cellWidth: 20 },
             3: { cellWidth: 20 },
-            4: { cellWidth: 25 },
+            4: { cellWidth: 30 },
             5: { cellWidth: 35 }
           }
         })
@@ -888,6 +920,7 @@ export default {
       const wb = XLSX.utils.book_new()
 
       // Summary Sheet
+      const completionRateValue = summary?.completionRate ?? '0.00'
       const summaryData = [
         ['Personal Task Report'],
         [''],
@@ -902,9 +935,8 @@ export default {
         ['Completed Tasks', summary.completedTasks],
         ['Ongoing Tasks', summary.ongoingTasks],
         ['Overdue Tasks', summary.overdueTasks],
-        ['Under Review Tasks', summary.underReviewTasks],
         ['Unassigned Tasks', summary.unassignedTasks],
-        ['Average Completion Time (days)', summary.averageCompletionTime]
+        ['Completion Rate (%)', completionRateValue]
       ]
 
       const summaryWs = XLSX.utils.aoa_to_sheet(summaryData)
@@ -914,17 +946,21 @@ export default {
       // Tasks Sheet
       if (tasks.length > 0) {
         const taskData = [
-          ['ID', 'Title', 'Description', 'Status', 'Priority', 'Deadline', 'Created At', 'Completed At', 'Owner', 'Creator', 'Project']
+          ['Title', 'Description', 'Status', 'Priority', 'Deadline', 'Deadline Status', 'Created At', 'Completed At', 'Owner', 'Creator', 'Project']
         ]
 
-        tasks.forEach(task => {
+        const sortedTasks = this.sortTasksByDeadline(tasks)
+
+        sortedTasks.forEach(task => {
+          const title = task.title || 'Untitled Task'
+
           taskData.push([
-            task.id,
-            task.title,
+            title,
             task.description,
             task.status,
             task.priority,
             task.deadline,
+            task.deadlineStatus || 'Unknown',
             task.created_at,
             task.completed_datetime,
             task.owner_profile.fullname,
@@ -935,12 +971,12 @@ export default {
 
         const tasksWs = XLSX.utils.aoa_to_sheet(taskData)
         tasksWs['!cols'] = [
-          { wch: 5 },  // ID
           { wch: 30 }, // Title
           { wch: 40 }, // Description
           { wch: 15 }, // Status
           { wch: 10 }, // Priority
           { wch: 12 }, // Deadline
+          { wch: 18 }, // Deadline Status
           { wch: 12 }, // Created At
           { wch: 12 }, // Completed At
           { wch: 20 }, // Owner
