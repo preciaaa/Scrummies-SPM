@@ -210,6 +210,387 @@ class ReportService {
   }
 
   /**
+   * Generate detailed personal report with tasks and summary
+   */
+  async generatePersonalReport(filters) {
+    try {
+      const { 
+        userId, 
+        fromDate, 
+        toDate, 
+        includeProjectTasks, 
+        includeNonProjectTasks,
+        requestingUserId
+      } = filters;
+
+      // Security check: Users can only access their own data unless they're managers/directors
+      await this.validatePersonalReportAccess(requestingUserId, userId);
+
+      // Fetch user profile
+      const userProfile = await this.fetchUserProfile(userId);
+
+      // Build task query with filters
+      const tasks = await this.fetchPersonalReportTasks(filters);
+
+      // Calculate aggregated summary with filters for completion rate calculation
+      const summary = this.calculatePersonalReportSummary(tasks, filters);
+
+      // Format tasks for report
+      const formattedTasks = await this.formatTasksForReport(tasks);
+
+      return {
+        userProfile,
+        tasks: formattedTasks,
+        summary,
+        filters: {
+          fromDate,
+          toDate,
+          includeProjectTasks,
+          includeNonProjectTasks
+        },
+        generatedAt: new Date().toISOString(),
+        totalRecords: formattedTasks.length
+      };
+    } catch (error) {
+      console.error('❌ Error generating personal report:', error);
+      throw this.createError(error.message || 'Failed to generate personal report');
+    }
+  }
+
+  /**
+   * Validate access for personal report generation
+   */
+  async validatePersonalReportAccess(requestingUserId, targetUserId) {
+    if (requestingUserId === targetUserId) {
+      return true; // Users can always access their own reports
+    }
+
+    // Check if requesting user is manager or director
+    const { data: requestingUser, error } = await this.supabase
+      .from('profiles')
+      .select('role_id')
+      .eq('id', requestingUserId)
+      .single();
+
+    if (error) {
+      throw this.createError('Unable to verify user permissions', 403);
+    }
+
+    // role_id 1 = director, 2 = manager
+    if (requestingUser.role_id === 1 || requestingUser.role_id === 2) {
+      return true;
+    }
+
+    throw this.createError('Insufficient permissions to access other user reports', 403);
+  }
+
+  /**
+   * Fetch user profile with role and department information
+   */
+  async fetchUserProfile(userId) {
+    try {
+      const { data, error } = await this.supabase
+        .from('profiles')
+        .select(`
+          id,
+          fullname,
+          email,
+          role_id,
+          department_id,
+          role:role_id(role_id, name),
+          department:department_id(dept_id, name)
+        `)
+        .eq('id', userId)
+        .single();
+
+      if (error) throw error;
+
+      return {
+        id: data.id,
+        fullname: data.fullname,
+        email: data.email,
+        role: data.role?.name || 'N/A',
+        department: data.department?.name || 'N/A'
+      };
+    } catch (error) {
+      throw this.createError(`Failed to fetch user profile: ${error.message}`);
+    }
+  }
+
+  /**
+   * Fetch tasks for personal report with all filters applied
+   */
+  async fetchPersonalReportTasks(filters) {
+    try {
+      const { userId, fromDate, toDate, includeProjectTasks, includeNonProjectTasks } = filters;
+
+      let query = this.supabase
+        .from('task')
+        .select(`
+          id,
+          title,
+          description,
+          status,
+          priority,
+          deadline,
+          created_at,
+          completed_datetime,
+          project_id,
+          owner,
+          createdBy,
+          project:project_id(title)
+        `)
+        .eq('owner', userId);
+
+      // Date range filter - check both created_at and deadline
+      if (fromDate && toDate) {
+        query = query.or(
+          `created_at.gte.${fromDate},created_at.lte.${toDate},deadline.gte.${fromDate},deadline.lte.${toDate}`
+        );
+      } else if (fromDate) {
+        query = query.or(`created_at.gte.${fromDate},deadline.gte.${fromDate}`);
+      } else if (toDate) {
+        query = query.or(`created_at.lte.${toDate},deadline.lte.${toDate}`);
+      }
+
+      // Task source filters
+      if (includeProjectTasks && !includeNonProjectTasks) {
+        query = query.not('project_id', 'is', null);
+      } else if (!includeProjectTasks && includeNonProjectTasks) {
+        query = query.is('project_id', null);
+      }
+      // If both are true or both are false, no additional filter needed
+
+      const { data, error } = await query
+        .order('deadline', { ascending: true, nullsLast: true })
+        .order('title', { ascending: true });
+
+      if (error) throw error;
+
+      return data || [];
+    } catch (error) {
+      throw this.createError(`Failed to fetch tasks: ${error.message}`);
+    }
+  }
+
+  /**
+   * Determine deadline status for a task (completed on time, overdue, etc.)
+   */
+  getDeadlineStatus(task) {
+    const status = task?.status?.toLowerCase() || '';
+
+    if (!task?.deadline) {
+      return 'No deadline';
+    }
+
+    const deadline = new Date(task.deadline);
+    if (Number.isNaN(deadline.getTime())) {
+      return 'No deadline';
+    }
+
+    const completionDate = task?.completed_datetime
+      ? new Date(task.completed_datetime)
+      : null;
+
+    if (status === 'completed') {
+      if (completionDate && !Number.isNaN(completionDate.getTime())) {
+        return completionDate <= deadline ? 'Completed on time' : 'Completed late';
+      }
+      return 'Completed (date unknown)';
+    }
+
+    const now = new Date();
+    return deadline < now ? 'Overdue' : 'Upcoming';
+  }
+
+  /**
+   * Determine if a task was supposed to be completed within a date range
+   */
+  isTaskDueInPeriod(task, fromDate, toDate) {
+    if (!task?.deadline) {
+      return false;
+    }
+
+    const deadline = new Date(task.deadline);
+    if (Number.isNaN(deadline.getTime())) {
+      return false;
+    }
+
+    const start = fromDate ? new Date(fromDate) : null;
+    const end = toDate ? new Date(toDate) : null;
+
+    if (start && end) {
+      return deadline >= start && deadline <= end;
+    } else if (start) {
+      return deadline >= start;
+    } else if (end) {
+      return deadline <= end;
+    }
+
+    return true; // No date filter means all tasks
+  }
+
+  /**
+   * Calculate aggregated summary for personal report
+   */
+  calculatePersonalReportSummary(tasks, filters = {}) {
+    const summary = {
+      totalTasks: tasks.length,
+      completedTasks: 0,
+      ongoingTasks: 0,
+      overdueTasks: 0,
+      unassignedTasks: 0,
+      completionRate: 0,
+      tasksByStatus: {},
+      tasksByPriority: {}
+    };
+
+    // Count tasks that were due within the selected period for completion rate calculation
+    let tasksDueInPeriod = 0;
+    let completedTasksDueInPeriod = 0;
+
+    tasks.forEach(task => {
+      const status = task.status?.toLowerCase() || 'unassigned';
+      const priority = task.priority?.toLowerCase() || 'medium';
+
+      // Count by status
+      summary.tasksByStatus[status] = (summary.tasksByStatus[status] || 0) + 1;
+      
+      // Count by priority
+      summary.tasksByPriority[priority] = (summary.tasksByPriority[priority] || 0) + 1;
+
+      // Status categorization
+      switch (status) {
+        case 'completed':
+          summary.completedTasks++;
+          break;
+        case 'ongoing':
+          summary.ongoingTasks++;
+          break;
+        case 'under review':
+          break;
+        case 'unassigned':
+        default:
+          summary.unassignedTasks++;
+          break;
+      }
+
+      const deadlineStatus = this.getDeadlineStatus(task);
+      task._deadlineStatus = deadlineStatus;
+      if (deadlineStatus === 'Overdue') {
+        summary.overdueTasks++;
+      }
+
+      // For completion rate: check if task was due in the selected period
+      const isDueInPeriod = this.isTaskDueInPeriod(task, filters.fromDate, filters.toDate);
+      if (isDueInPeriod) {
+        tasksDueInPeriod++;
+        if (status === 'completed') {
+          completedTasksDueInPeriod++;
+        }
+      }
+    });
+
+    // Calculate completion rate based on tasks due in the period
+    summary.completionRate = tasksDueInPeriod > 0
+      ? ((completedTasksDueInPeriod / tasksDueInPeriod) * 100).toFixed(2)
+      : '0.00';
+
+    return summary;
+  }
+
+  /**
+   * Format tasks for report output
+   */
+  async formatTasksForReport(tasks) {
+    const formattedTasks = [];
+    const sortedTasks = [...tasks].sort((a, b) => {
+      const deadlineA = a.deadline ? new Date(a.deadline) : null;
+      const deadlineB = b.deadline ? new Date(b.deadline) : null;
+
+      const isValidA = deadlineA instanceof Date && !Number.isNaN(deadlineA?.getTime());
+      const isValidB = deadlineB instanceof Date && !Number.isNaN(deadlineB?.getTime());
+
+      if (isValidA && isValidB) {
+        const diff = deadlineA - deadlineB;
+        if (diff !== 0) return diff;
+      } else if (isValidA && !isValidB) {
+        return -1;
+      } else if (!isValidA && isValidB) {
+        return 1;
+      }
+
+      const titleA = (a.title || '').toLowerCase();
+      const titleB = (b.title || '').toLowerCase();
+      return titleA.localeCompare(titleB);
+    });
+
+    for (const task of sortedTasks) {
+      // Fetch owner profile
+      let ownerProfile = { fullname: 'N/A', email: 'N/A' };
+      if (task.owner) {
+        try {
+          const { data } = await this.supabase
+            .from('profiles')
+            .select('fullname, email')
+            .eq('id', task.owner)
+            .single();
+          
+          if (data) {
+            ownerProfile = data;
+          }
+        } catch (error) {
+          console.warn(`Could not fetch owner profile for task ${task.id}`);
+        }
+      }
+
+      // Fetch creator profile
+      let creatorProfile = { fullname: 'N/A' };
+      if (task.createdBy) {
+        try {
+          const { data } = await this.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', task.createdBy)
+            .single();
+          
+          if (data) {
+            creatorProfile = data;
+          }
+        } catch (error) {
+          console.warn(`Could not fetch creator profile for task ${task.id}`);
+        }
+      }
+
+      const deadlineStatus = task._deadlineStatus ?? this.getDeadlineStatus(task);
+
+      formattedTasks.push({
+        id: task.id,
+        title: task.title,
+        description: task.description,
+        status: task.status,
+        priority: task.priority,
+        deadline: task.deadline,
+        created_at: task.created_at,
+        completed_datetime: task.completed_datetime,
+        deadlineStatus,
+        owner_profile: {
+          fullname: ownerProfile.fullname,
+          email: ownerProfile.email
+        },
+        creator_profile: {
+          fullname: creatorProfile.fullname
+        },
+        project: {
+          title: task.project?.title || null
+        }
+      });
+    }
+
+    return formattedTasks;
+  }
+
+  /**
    * Generate all-projects overview report (for directors only)
    * Returns statistics for each project including total tasks, completed, in-review, and overdue
    */
