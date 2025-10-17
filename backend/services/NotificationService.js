@@ -53,7 +53,7 @@ class NotificationService {
   }
 
   // Create notification for task collaboration invite
-  async createCollaborationInviteNotification({ taskTitle, inviterName, deadline, receivedBy }) {
+  async createCollaborationInviteNotification({ taskTitle, inviterName, deadline, receivedBy, isSubtask = false }) {
     if (!taskTitle || !inviterName || !receivedBy) {
       throw this.createError('taskTitle, inviterName, and receivedBy are required', 400);
     }
@@ -73,13 +73,20 @@ class NotificationService {
     }
 
     // Create notification message matching the acceptance criteria
-    const notification = `${inviterName} invited you to collaborate on task "${taskTitle}". Due: ${deadlineText}`;
+    // Differentiate between task and subtask
+    const entityType = isSubtask ? 'subtask' : 'task';
+    const notificationType = isSubtask ? 'subtask notification' : 'task notification';
+    
+    // Debug logging
+    console.log('🔍 Notification details:', { isSubtask, entityType, notificationType, taskTitle });
+    
+    const notification = `${inviterName} invited you to collaborate on ${entityType} "${taskTitle}". Due: ${deadlineText}`;
 
     const { data, error } = await this.supabase
       .from('notification')
       .insert({ 
         notification, 
-        type: 'Task notification',  // Using 'Task notification' type as shown in the image
+        type: notificationType,
         received_by: receivedBy, 
         read_status: false 
       })

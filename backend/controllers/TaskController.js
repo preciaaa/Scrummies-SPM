@@ -199,6 +199,9 @@ class TaskController {
       // Get task details and inviter info for notifications
       const task = await this.taskService.getByIdEnriched(taskId);
       
+      // Debug: Log the task details to check parent_task_id
+      console.log('🔍 Task details:', { id: task.id, title: task.title, parent_task_id: task.parent_task_id, isSubtask: !!task.parent_task_id });
+      
       // Get inviter profile (default to task owner if not provided)
       const inviterIdToUse = inviterId || task.owner;
       let inviterName = 'A user';
@@ -229,7 +232,8 @@ class TaskController {
             taskTitle: task.title,
             inviterName: inviterName,
             deadline: task.deadline,
-            receivedBy: collaboratorId
+            receivedBy: collaboratorId,
+            isSubtask: !!task.parent_task_id  // Pass whether this is a subtask
           });
           
           console.log(`✅ Sent invite notification to collaborator ${collaboratorId}`);
