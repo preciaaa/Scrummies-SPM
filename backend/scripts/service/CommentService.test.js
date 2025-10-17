@@ -75,7 +75,7 @@ describe('CommentService', () => {
       id: 5,
       content: 'New comment',
       created_at: new Date(),
-      profiles: { id: 'u1', fullname: 'Alice' },
+      author: { id: 'u1', fullname: 'Alice' },
     };
     const insertChain = createSupabaseMock({ data: mockData });
     supabaseClient.from.mockReturnValue({ insert: jest.fn(() => insertChain), select: jest.fn(() => insertChain), single: jest.fn(() => insertChain) });

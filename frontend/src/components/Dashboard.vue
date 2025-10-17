@@ -26,7 +26,7 @@
           <div class="col-lg-5">
             <TaskForm 
               :collaborators="collaborators"
-              :user="{ id: userProfile.id, role_id: userProfile.role_id , fullname: userProfile.fullname}"
+              :user="{ id: userProfile.id, role_id: userProfile.role_id}"
               :projects="projects"
               :project-id="currentProjectId"
               @add-task="addTask"
@@ -59,6 +59,7 @@
         v-if="showDetailsModal && selectedTaskId"
         :task-id="selectedTaskId"
         :current-user="userProfile"
+        :collaborators="collaborators"
         @close="closeDetails"
         @viewSubtask="selectedTaskId = $event; showDetailsModal = true"
     />
@@ -235,7 +236,7 @@ async function addTask(task: any) {
     
     const res = await axios.post("http://localhost:5000/api/tasks", payload)
     tasks.value.push(res.data.task)
-  } catch (err) {
+  } catch (error) {
      console.error('Task creation error:', {
         message: error.message,
         statusCode: error.statusCode,
@@ -246,21 +247,37 @@ async function addTask(task: any) {
 }
 
 async function toggleComplete(task: any) {
-  const newStatus = task.status === "completed" ? "active" : "completed"
+  // Define valid transitions
+  const nextStatusMap: Record<string, string> = {
+    unassigned: "ongoing",
+    ongoing: "under review",
+    "under review": "completed",
+    completed: "ongoing" 
+  };
+
+  const nextStatus = nextStatusMap[task.status] || "ongoing";
+
   try {
-    const res = await axios.patch(`http://localhost:5000/api/tasks/${task.id}`, {
-      newStatus,
-      userName: props.user.fullname,
-    })
-    Object.assign(task, res.data.task)
+    const payload: any = {
+      status: nextStatus,
+    };
+
+    // If completed, set timestamp; otherwise clear it
+    if (nextStatus === "completed") {
+      payload.completed_datetime = new Date().toISOString();
+    } else {
+      payload.completed_datetime = null;
+    }
+
+    const res = await axios.patch(
+      `http://localhost:5000/api/tasks/${task.id}`,
+      payload
+    );
+
+
+    Object.assign(task, res.data.task);
   } catch (err) {
-    console.error("Error updating task status:", err)
-  }
-}
-function updateTask(task: any) {
-  const idx = tasks.value.findIndex((t) => t.id === task.id)
-  if (idx !== -1) {
-    tasks.value[idx] = { ...tasks.value[idx], ...task }
+    console.error("Error updating task status:", err.response?.data || err.message);
   }
 }
 
@@ -290,12 +307,14 @@ async function deleteTask() {
 
 /* ---------------- Computed ---------------- */
 const filteredTasks = computed(() =>
-  (tasks.value || []).filter(
-    (t) =>
-      !searchQuery.value ||
-      t.title.toLowerCase().includes(searchQuery.value.toLowerCase())
+  tasks.value.filter(t =>
+    !searchQuery.value ||
+    t.title.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
+    (t.description?.toLowerCase().includes(searchQuery.value.toLowerCase())) ||
+    (collaborators.value.find(c => c.id === t.owner)?.fullname.toLowerCase().includes(searchQuery.value.toLowerCase()))
   )
 )
+
 const unassignedTasks = computed(() =>
   (filteredTasks.value || []).filter((t) => t.status === "unassigned")
 )
@@ -325,17 +344,15 @@ const allAuditEntries = computed(() =>
 )
 
 const showTeamTasks = computed(() => {
-  const isAuthorizedRole = [1,2].includes(props.user.role_id)
-  const isRelevantDepartment = [5,2].includes(props.user.department_id)
-  console.log(props.user)
+  const isAuthorizedRole = [1,2].includes(userProfile.value.role_id)
+  const isRelevantDepartment = [5,2].includes(userProfile.value.department_id)
   return isAuthorizedRole && isRelevantDepartment
 })
 
 const statsCards = computed(() => [
   {
     title: "Active Tasks",
-    count: unassignedTasks.value.length,
-    subtitle: `${highPriorityTasks.value.length} high priority`,
+    count: ongoingTasks.value.length,
   },
   { title: "Completed", count: completedTasks.value.length },
   { title: "High Priority", count: highPriorityTasks.value.length },
@@ -350,6 +367,13 @@ function closeDetails() {
 function confirmDeleteTask(task: any) {
   taskToDelete.value = task
   showDeleteModal.value = true
+}
+
+function updateTask(task: any) {
+  const idx = tasks.value.findIndex((t) => t.id === task.id)
+  if (idx !== -1) {
+    tasks.value[idx] = { ...tasks.value[idx], ...task }
+  }
 }
 
 function cancelDelete() {
