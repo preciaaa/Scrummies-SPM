@@ -68,6 +68,12 @@ const router = createRouter({
       meta: { requiresAuth: true, allowedRoles: ['director', 'manager'] }
     },
     {
+      path: '/reports',
+      name: 'reports',
+      component: () => import('../components/Reports.vue'),
+      meta: { requiresAuth: true, allowedRoles: ['director', 'manager', 'hr', 'employee'] }
+    },
+    {
       path: '/role-test',
       name: 'role-test',
       component: () => import('../components/RoleTestWrapper.vue'),
