@@ -9,7 +9,7 @@ class ReportController {
    * Generate employee performance report data
    * GET /api/reports/employees
    */
-  async getEmployeeReport(req, res) {
+  getEmployeeReport = async (req, res) => {
     try {
       const { startDate, endDate, departmentId } = req.query;
 
@@ -33,13 +33,13 @@ class ReportController {
         message: error.message || 'Failed to generate employee report'
       });
     }
-  }
+  };
 
   /**
    * Get employee tasks summary
    * GET /api/reports/employees/:employeeId/tasks
    */
-  async getEmployeeTasksSummary(req, res) {
+  getEmployeeTasksSummary = async (req, res) => {
     try {
       const { employeeId } = req.params;
       const { startDate, endDate } = req.query;
@@ -66,14 +66,72 @@ class ReportController {
         message: error.message || 'Failed to get employee tasks summary'
       });
     }
-  }
+  };
+
+  /**
+   * Generate personal report with detailed tasks and aggregated summary
+   * POST /api/reports/personal
+   */
+  generatePersonalReport = async (req, res) => {
+    try {
+      const { 
+        userId, 
+        fromDate, 
+        toDate, 
+        includeProjectTasks, 
+        includeNonProjectTasks,
+        outputFormat = 'pdf',
+        requestingUserId // ID of user making the request
+      } = req.body;
+
+      // Validate required fields
+      if (!userId || !fromDate || !toDate) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing required fields: userId, fromDate, toDate'
+        });
+      }
+
+      // Validate that at least one task source is selected
+      if (!includeProjectTasks && !includeNonProjectTasks) {
+        return res.status(400).json({
+          success: false,
+          message: 'At least one task source must be selected'
+        });
+      }
+
+      const filters = {
+        userId,
+        fromDate,
+        toDate,
+        includeProjectTasks: includeProjectTasks !== false,
+        includeNonProjectTasks: includeNonProjectTasks !== false,
+        requestingUserId,
+        outputFormat
+      };
+
+      const reportData = await this.reportService.generatePersonalReport(filters);
+
+      res.status(200).json({
+        success: true,
+        data: reportData,
+        message: 'Personal report generated successfully'
+      });
+    } catch (error) {
+      console.error('Error generating personal report:', error);
+      res.status(500).json({
+        success: false,
+        message: error.message || 'Failed to generate personal report'
+      });
+    }
+  };
 
   /**
    * Generate all-projects overview report
    * GET /api/reports/projects
    * Access: Directors only (role_id = 1)
    */
-  async getProjectsOverviewReport(req, res) {
+  getProjectsOverviewReport = async (req, res) => {
     try {
       const reportData = await this.reportService.generateProjectsOverviewReport();
 
@@ -89,7 +147,7 @@ class ReportController {
         message: error.message || 'Failed to generate projects overview report'
       });
     }
-  }
+  };
 }
 
 export default ReportController;

@@ -130,6 +130,7 @@ async function handleLogout() {
                     <router-link to="/activity"> Activity </router-link>
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
+                    <router-link to="/reports"> Reports </router-link>
                     <div
                         v-if="calendarMenu.type === 'dropdown'"
                         class="nav-dropdown"

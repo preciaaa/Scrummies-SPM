@@ -41,7 +41,8 @@ export const ROLE_PERMISSIONS = {
   [ROLES.EMPLOYEE]: [
     PERMISSIONS.VIEW_OWN_TASKS,
     PERMISSIONS.CREATE_TASKS,
-    PERMISSIONS.VIEW_PROJECTS
+    PERMISSIONS.VIEW_PROJECTS,
+    PERMISSIONS.VIEW_REPORTS
   ],
   
   [ROLES.MANAGER]: [
@@ -117,6 +118,7 @@ export function canAccessRoute(userRole, routeName) {
     'activity': [PERMISSIONS.VIEW_ACTIVITY_LOGS],
     'employees': [PERMISSIONS.VIEW_EMPLOYEES],
     'projects': [PERMISSIONS.VIEW_PROJECTS],
+    'reports': [PERMISSIONS.VIEW_REPORTS],
     'ProjectDetails': [PERMISSIONS.VIEW_PROJECTS],
     'ProjectCalendar': [PERMISSIONS.VIEW_PROJECTS],
     'PersonalCalendar': [PERMISSIONS.VIEW_OWN_TASKS],
