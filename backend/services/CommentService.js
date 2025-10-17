@@ -1,10 +1,12 @@
 import { supabaseClient } from '../lib/supabaseClient.js';
 import AuthService from './AuthService.js';
+import ProfileService from './ProfileService.js';
 
 class CommentService {
-  constructor({ supabase = supabaseClient, authService = new AuthService({ supabase }) } = {}) {
+  constructor({ supabase = supabaseClient, authService = new AuthService({ supabase }), profileService = new ProfileService({ supabase }) } = {}) {
     this.supabase = supabase;
     this.authService = authService;
+    this.profileService = profileService;
   }
 
   createError(message, status = 500) {
@@ -56,12 +58,84 @@ class CommentService {
 
     if (error) throw this.createError(error.message, error.status || 500);
 
-    return {
+    const comment = {
       id: data.id,
       content: data.content,
       created_at: data.created_at,
       author: data.author,
     };
+
+    // Parse mentions from content
+    const mentionedUsers = await this.parseMentions(content);
+
+    return {
+      ...comment,
+      mentionedUsers
+    };
+  }
+
+  async parseMentions(content) {
+    // Regex to find @ followed by word characters, dots, or hyphens (for emails/names)
+    const mentionRegex = /@([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|[a-zA-Z0-9._-]+)/g;
+    const mentions = [];
+    let match;
+
+    while ((match = mentionRegex.exec(content)) !== null) {
+      mentions.push(match[1]); // Capture group 1 is the username/email
+    }
+
+    // Remove duplicates
+    const uniqueMentions = [...new Set(mentions)];
+
+    // Resolve mentions to user IDs
+    const resolvedUsers = [];
+    for (const mention of uniqueMentions) {
+      try {
+        // For single character mentions, try to find exact matches
+        if (mention.length === 1) {
+          // Get all profiles and filter by name starting with the character
+          const allProfiles = await this.profileService.getAll();
+          const matchingProfiles = allProfiles.filter(p =>
+            p.fullname.toLowerCase().startsWith(mention.toLowerCase())
+          );
+          if (matchingProfiles.length > 0) {
+            resolvedUsers.push(matchingProfiles[0]);
+            continue;
+          }
+        }
+
+        // Try to find by email first (exact match)
+        const { data: { users: usersByEmail }, error: emailSearchError } = await this.supabase.auth.admin.listUsers();
+        if (!emailSearchError && usersByEmail) {
+          const exactEmailMatch = usersByEmail.find(user =>
+            user.email && user.email.toLowerCase() === mention.toLowerCase()
+          );
+          if (exactEmailMatch) {
+            const { data: profile } = await this.supabase
+              .from('profiles')
+              .select('id, fullname, role_id, department_id')
+              .eq('id', exactEmailMatch.id)
+              .single();
+            if (profile) {
+              resolvedUsers.push(profile);
+              continue;
+            }
+          }
+        }
+
+        // Try searchProfiles for names (minimum 2 chars)
+        if (mention.length >= 2) {
+          let profiles = await this.profileService.searchProfiles(mention, null);
+          if (profiles.length > 0) {
+            resolvedUsers.push(profiles[0]);
+          }
+        }
+      } catch (error) {
+        console.warn(`Could not resolve mention: @${mention}`, error.message);
+      }
+    }
+
+    return resolvedUsers;
   }
 }
 

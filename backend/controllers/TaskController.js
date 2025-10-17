@@ -1,8 +1,10 @@
 ﻿import TaskService from '../services/TaskService.js';
+import NotificationService from '../services/NotificationService.js';
 
 class TaskController {
-  constructor({ taskService = new TaskService() } = {}) {
+  constructor({ taskService = new TaskService(), notificationService = new NotificationService() } = {}) {
     this.taskService = taskService;
+    this.notificationService = notificationService;
 
     this.getTasksIncludingCollaborator = this.getTasksIncludingCollaborator.bind(this);
     this.getUserTasks = this.getUserTasks.bind(this);

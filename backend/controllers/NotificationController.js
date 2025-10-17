@@ -6,6 +6,8 @@ class NotificationController {
 
     this.getNotificationByUser = this.getNotificationByUser.bind(this);
     this.updateNotificationStatus = this.updateNotificationStatus.bind(this);
+    this.createTaskAssignmentNotification = this.createTaskAssignmentNotification.bind(this);
+    this.createTaskCollaboratorNotification = this.createTaskCollaboratorNotification.bind(this);
   }
 
   async getNotificationByUser(req, res) {
@@ -41,6 +43,34 @@ class NotificationController {
     }
   }
 
+
+  async createTaskAssignmentNotification(req, res) {
+    try {
+      const { taskId, assignerId, newOwnerId } = req.body;
+      const success = await this.notificationService.createTaskAssignmentNotification(taskId, assignerId, newOwnerId);
+      if (success) {
+        res.status(201).json({ message: 'Task assignment notification created successfully' });
+      } else {
+        res.status(400).json({ error: 'Failed to create task assignment notification' });
+      }
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
+  async createTaskCollaboratorNotification(req, res) {
+    try {
+      const { taskId, collaboratorId, action, actionBy } = req.body;
+      const success = await this.notificationService.createTaskCollaboratorNotification(taskId, collaboratorId, action, actionBy);
+      if (success) {
+        res.status(201).json({ message: 'Task collaborator notification created successfully' });
+      } else {
+        res.status(400).json({ error: 'Failed to create task collaborator notification' });
+      }
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
 
   handleError(res, error, defaultStatus = 500) {
     const status = error?.statusCode || error?.status || defaultStatus;

@@ -50,7 +50,7 @@ describe('CommentService', () => {
   // getCommentByTaskId()
   // ---------------------------------------------------
   test('getCommentByTaskId() returns comments for a task', async () => {
-    const mockData = [{ id: 2, content: 'Task comment' }];
+    const mockData = [{ id: 2, content: 'Task comment', profiles: { id: 'u1', fullname: 'Bob' } }];
     supabaseClient.from.mockReturnValue(createSupabaseMock({ data: mockData }));
 
     const result = await service.getCommentByTaskId(123);
@@ -86,6 +86,7 @@ describe('CommentService', () => {
       content: mockData.content,
       created_at: mockData.created_at,
       author: { id: 'u1', fullname: 'Alice' },
+      mentionedUsers: [],
     });
   });
 
