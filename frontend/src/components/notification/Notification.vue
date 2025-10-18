@@ -25,20 +25,24 @@
         <div
           v-for="(notification, index) in notifications"
           :key="index"
-          :class="['d-flex justify-content-between align-items-start py-2 px-3', { 'bg-light': !notification.read_status }]"
+          :class="['notification-item d-flex justify-content-between align-items-start py-2 px-3', { 'bg-light': !notification.read_status }]"
         >
-          <div class="d-flex align-items-start gap-2">
+          <div class="d-flex align-items-start gap-2 flex-grow-1">
             <!-- Mark as read/unread circle -->
             <div
               class="read-indicator"
               :class="{ unread: !notification.read_status }"
               @click="toggleRead(notification)"
-              :notification="notification.read_status ? 'Mark unread' : 'Mark read'"
+              :title="notification.read_status ? 'Mark unread' : 'Mark read'"
             ></div>
-            <div>
-              <p class="mb-1">{{ notification.notification }}</p>
-              <small class="text-muted">{{ formatDate(notification.date) }}</small>
-              <small v-if="notification.type" class="text-info ms-1">({{ notification.type }})</small>
+            <div class="flex-grow-1">
+              <p class="mb-1 notification-text">{{ notification.notification }}</p>
+              <div class="d-flex gap-2 align-items-center">
+                <small class="text-muted">{{ formatDate(notification.date) }}</small>
+                <small v-if="notification.type" class="badge" :class="getTypeBadgeClass(notification.type)">
+                  {{ formatType(notification.type) }}
+                </small>
+              </div>
             </div>
           </div>
         </div>
@@ -124,6 +128,28 @@ function formatDate(date) {
   return d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
 }
 
+// Format notification type for display
+function formatType(type) {
+  const typeMap = {
+    'comment': 'Comment',
+    'Update': 'Update',
+    'Deadline': 'Deadline',
+    'task update': 'Update'
+  }
+  return typeMap[type] || type
+}
+
+// Get badge class based on notification type
+function getTypeBadgeClass(type) {
+  const classMap = {
+    'comment': 'bg-info text-white',
+    'Update': 'bg-primary text-white',
+    'Deadline': 'bg-danger text-white',
+    'task update': 'bg-success text-white'
+  }
+  return classMap[type] || 'bg-secondary text-white'
+}
+
 // Optional: fetch on mount
 onMounted(fetchNotifications)
 </script>
@@ -141,8 +167,27 @@ onMounted(fetchNotifications)
   z-index: 1050;
   overflow: auto;
 }
+.notification-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
 .notification-panel::-webkit-scrollbar { width: 6px; }
 .notification-panel::-webkit-scrollbar-thumb { background-color: rgba(0, 0, 0, 0.2); border-radius: 3px; }
+.notification-item {
+  border-bottom: 1px solid #e9ecef;
+  transition: background-color 0.2s;
+}
+.notification-item:last-child {
+  border-bottom: none;
+}
+.notification-item:hover {
+  background-color: #f8f9fa !important;
+}
+.notification-text {
+  font-size: 0.9rem;
+  line-height: 1.4;
+  word-wrap: break-word;
+}
 .read-indicator {
   width: 12px;
   height: 12px;
@@ -150,6 +195,7 @@ onMounted(fetchNotifications)
   border: 1px solid #0d6efd;
   cursor: pointer;
   margin-top: 5px;
+  flex-shrink: 0;
 }
 .read-indicator.unread { background-color: #0d6efd; }
 .read-indicator:hover { opacity: 0.7; }

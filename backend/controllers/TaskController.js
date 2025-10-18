@@ -66,6 +66,52 @@ class TaskController {
   async createTask(req, res) {
     try {
       const task = await this.taskService.createTask(req.body);
+      
+      // Send notifications to invited collaborators
+      const { collaborators, createdBy } = req.body;
+      
+      if (collaborators && Array.isArray(collaborators) && collaborators.length > 0) {
+        // Get creator's name
+        let creatorName = 'A user';
+        try {
+          const creator = await this.taskService.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', createdBy)
+            .single();
+          
+          if (creator.data) {
+            creatorName = creator.data.fullname;
+          }
+        } catch (err) {
+          console.warn('Could not fetch creator name:', err);
+        }
+
+        // Send notifications to each collaborator (excluding the creator)
+        const notificationPromises = collaborators.map(async (collaboratorId) => {
+          try {
+            // Don't send notification to the creator themselves
+            if (String(collaboratorId) === String(createdBy)) {
+              return;
+            }
+
+            await this.notificationService.createCollaborationInviteNotification({
+              taskTitle: task.title,
+              inviterName: creatorName,
+              deadline: task.deadline,
+              receivedBy: collaboratorId
+            });
+            
+            console.log(`✅ Sent invite notification to collaborator ${collaboratorId} for new task`);
+          } catch (notifError) {
+            console.error(`Failed to send notification to ${collaboratorId}:`, notifError);
+            // Don't fail the whole request if notification fails
+          }
+        });
+
+        await Promise.all(notificationPromises);
+      }
+      
       res.status(201).json({ task });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -139,7 +185,7 @@ class TaskController {
   async addCollaborators(req, res) {
     try {
       const { taskId } = req.params;
-      const { collaborators } = req.body;
+      const { collaborators, inviterId } = req.body;
 
       if (!Array.isArray(collaborators) || collaborators.length === 0) {
         return res.status(400).json({ 
@@ -147,7 +193,57 @@ class TaskController {
         });
       }
 
+      // Add collaborators to the task
       await this.taskService.addCollaboratorsToTask(taskId, collaborators, false, null);
+      
+      // Get task details and inviter info for notifications
+      const task = await this.taskService.getByIdEnriched(taskId);
+      
+      // Debug: Log the task details to check parent_task_id
+      console.log('🔍 Task details:', { id: task.id, title: task.title, parent_task_id: task.parent_task_id, isSubtask: !!task.parent_task_id });
+      
+      // Get inviter profile (default to task owner if not provided)
+      const inviterIdToUse = inviterId || task.owner;
+      let inviterName = 'A user';
+      
+      try {
+        const inviter = await this.taskService.supabase
+          .from('profiles')
+          .select('fullname')
+          .eq('id', inviterIdToUse)
+          .single();
+        
+        if (inviter.data) {
+          inviterName = inviter.data.fullname;
+        }
+      } catch (err) {
+        console.warn('Could not fetch inviter name:', err);
+      }
+
+      // Send notifications to newly invited collaborators
+      const notificationPromises = collaborators.map(async (collaboratorId) => {
+        try {
+          // Don't send notification to the inviter themselves
+          if (String(collaboratorId) === String(inviterIdToUse)) {
+            return;
+          }
+
+          await this.notificationService.createCollaborationInviteNotification({
+            taskTitle: task.title,
+            inviterName: inviterName,
+            deadline: task.deadline,
+            receivedBy: collaboratorId,
+            isSubtask: !!task.parent_task_id  // Pass whether this is a subtask
+          });
+          
+          console.log(`✅ Sent invite notification to collaborator ${collaboratorId}`);
+        } catch (notifError) {
+          console.error(`Failed to send notification to ${collaboratorId}:`, notifError);
+          // Don't fail the whole request if notification fails
+        }
+      });
+
+      await Promise.all(notificationPromises);
       
       res.json({ 
         message: 'Collaborators added successfully',
