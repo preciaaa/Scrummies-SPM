@@ -10,7 +10,6 @@ router.get('/check-name', controller.checkName);
 router.get('/user/:userId', controller.listUserProjects);
 router.get('/collaborator/:userId', controller.getCollaboratorProjects);
 router.get('/:id', controller.getProject);
-router.get('/projects/user/:userId/all', controller.listAllUserProjects);
 router.get('/:id/collaborators', controller.getCollaborators);
 router.get('/:id/members', controller.getProjectMembers);
 
@@ -18,6 +17,7 @@ router.get('/:id/members', controller.getProjectMembers);
 router.post('/', controller.createProject);
 router.post('/project_collaborators', controller.addCollaborator);
 router.post('/:projectId/invite', controller.inviteCollaborator);
+router.post('/:projectId/transfer-owner', controller.transferOwnership);
 
 // PATCH routes
 router.patch('/:id', controller.updateProject);

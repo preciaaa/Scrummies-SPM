@@ -52,34 +52,43 @@ class TaskService {
     return Array.from(tasksById.values());
   }
 
-  async getUserTasks(owner) {
-    if (!owner) {
-      throw this.createError('owner or userId query parameter is required', 400);
-    }
-
-    const { data, error } = await this.supabase
+  async getUserTasks(userId) {
+    // Fetch tasks owned by the user
+    const { data: owned, error: ownedError } = await this.supabase
       .from('task')
       .select('*')
-      .eq('owner', owner);
+      .eq('owner', userId);
 
-    if (error) {
-      throw this.createError(error.message, error.status || 500);
-    }
+    if (ownedError) throw this.createError(ownedError.message, ownedError.status || 500);
 
-    return data;
+    // Fetch tasks where the user is a collaborator
+    const { data: collab, error: collabError } = await this.supabase
+      .from('task_collaborator')
+      .select('task_id, task(*)')
+      .eq('collaborator_id', userId);
+
+    if (collabError) throw this.createError(collabError.message, collabError.status || 500);
+
+    // Extract tasks from collaborator records and filter out null/undefined
+    const collaboratorTasks = (collab || [])
+      .map(c => c.task)
+      .filter(task => task != null);
+
+    // Merge and remove duplicates, ensuring all tasks have an id
+    const combined = [...(owned || []), ...collaboratorTasks].filter(t => t != null && t.id != null);
+    const uniqueTasks = combined.filter(
+      (t, i, arr) => arr.findIndex(tt => tt.id === t.id) === i
+    );
+
+    return uniqueTasks;
   }
 
-  async getUserTasksByProject({ owner, projectId, createdBy }) {
+  async getUserTasksByProject({ owner, projectId }) {
     let query = this.supabase.from('task').select('*');
 
     if (owner) {
       query = query.eq('owner', owner);
     }
-
-    if (createdBy) {
-      query = query.eq('createdBy', createdBy);
-    }
-
     if (projectId) {
       query = query.eq('project_id', projectId);
     }
@@ -622,6 +631,98 @@ class TaskService {
 
     return { message: `Collaborator removed from ${subtasks.length} subtasks` };
   }
+
+
+  // Get all project IDs that a user owns or collaborates in
+  async getProjectsForUser(userId) {
+    console.log("🔍 [getProjectsForUser] userId =", userId);
+
+    const { data: ownedProjects, error: ownedError } = await this.supabase
+      .from('project')
+      .select('id')
+      .eq('owner', userId);
+
+    if (ownedError) {
+      throw this.createError(ownedError.message, ownedError.status || 500);
+    }
+
+    const { data: collabProjects, error: collabError } = await this.supabase
+      .from('project_collaborator')
+      .select('project_id')
+      .eq('collaborator_id', userId);
+
+    if (collabError) {
+      throw this.createError(collabError.message, collabError.status || 500);
+    }
+
+    const allProjectIds = new Set([
+      ...(ownedProjects || []).map(p => p.id),
+      ...(collabProjects || []).map(p => p.project_id)
+    ]);
+
+    const projectIdsArray = Array.from(allProjectIds);
+    console.log("✅ [getProjectsForUser] Found project IDs:", projectIdsArray);
+    return projectIdsArray;
+  }
+
+
+
+
+
+  // Get all tasks that belong to an array of project IDs
+  async getTasksByProjectIds(projectIds) {
+
+    if (!projectIds || projectIds.length === 0) {
+      console.warn("⚠️ No project IDs provided");
+      return [];
+    }
+
+    const { data, error } = await this.supabase
+      .from('task')
+      .select('*')
+      .in('project_id', projectIds);
+
+    if (error) {
+
+      throw this.createError(error.message, error.status || 500);
+    }
+
+
+    return data;
+  }
+
+  // Filter out tasks where user is already owner/collaborator (to avoid duplicates)
+  async filterProjectTasks(tasks, userId) {
+    if (!tasks || tasks.length === 0) return [];
+
+    const filteredTasks = [];
+
+    for (const task of tasks) {
+      // Skip if user is the owner
+      if (task.owner === userId) continue;
+
+      // Check if user is a collaborator
+      const { data: collaboratorData, error } = await this.supabase
+        .from('task_collaborator')
+        .select('collaborator_id')
+        .eq('task_id', task.id)
+        .eq('collaborator_id', userId)
+        .maybeSingle();
+
+      if (error) {
+        console.error(`Error checking collaborator for task ${task.id}:`, error);
+        continue;
+      }
+
+      // Only include if not a collaborator
+      if (!collaboratorData) {
+        filteredTasks.push(task);
+      }
+    }
+
+    return filteredTasks;
+  }
 }
+
 
 export default TaskService;

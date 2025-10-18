@@ -116,7 +116,7 @@ export function canAccessRoute(userRole, routeName) {
   const routePermissions = {
     'home': [PERMISSIONS.VIEW_OWN_TASKS],
     'activity': [PERMISSIONS.VIEW_ACTIVITY_LOGS],
-    'employees': [PERMISSIONS.VIEW_EMPLOYEES],
+    'employees': [],
     'projects': [PERMISSIONS.VIEW_PROJECTS],
     'reports': [PERMISSIONS.VIEW_REPORTS],
     'ProjectDetails': [PERMISSIONS.VIEW_PROJECTS],

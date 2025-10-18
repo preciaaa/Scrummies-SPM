@@ -20,6 +20,9 @@ class TaskController {
     this.addCollaborators = this.addCollaborators.bind(this);
     this.removeTaskCollaborator = this.removeTaskCollaborator.bind(this);
     this.handleError = this.handleError.bind(this);
+    this.getTasksByProjectMembership = this.getTasksByProjectMembership.bind(this);
+
+
   }
 
   async getTasksIncludingCollaborator(req, res) {
@@ -33,9 +36,10 @@ class TaskController {
 
   async getUserTasks(req, res) {
     try {
-      const owner = req.query.owner || req.query.userId;
-      const task = await this.taskService.getByIdEnriched(req.params.id);
-      res.json({ task });
+      const { id } = req.params; // userId from the URL
+
+      const tasks = await this.taskService.getUserTasks(id);
+      res.json({ tasks });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -53,7 +57,29 @@ class TaskController {
       this.handleError(res, error, 400);
     }
   }
+  async getTasksByProjectMembership(req, res) {
+    try {
+      const { userId } = req.params;
 
+      // Get all projects the user is part of
+      const projectIds = await this.taskService.getProjectsForUser(userId);
+
+      if (!projectIds.length) {
+        return res.json({ tasks: [] });
+      }
+
+      // Get all tasks from those projects
+      const tasks = await this.taskService.getTasksByProjectIds(projectIds);
+
+      // Filter out tasks where the user is already owner/collaborator
+      const filteredTasks = await this.taskService.filterProjectTasks(tasks, userId);
+
+      res.json({ tasks: filteredTasks });
+    } catch (error) {
+      console.error('Error in getTasksByProjectMembership:', error);
+      res.status(500).json({ success: false, message: error.message });
+    }
+  }
   async getTask(req, res) {
     try {
       const task = await this.taskService.getByIdEnriched(req.params.id);
@@ -131,7 +157,7 @@ class TaskController {
     try {
       const parentTaskId = req.params.taskId || req.params.id;
       const subtasks = await this.taskService.getSubtasks(parentTaskId);
-      
+
       // Enrich each subtask with collaborators
       const enrichedSubtasks = await Promise.all(
         subtasks.map(async (subtask) => {
@@ -139,7 +165,7 @@ class TaskController {
           return { ...subtask, collaborators };
         })
       );
-      
+
       res.json({ subtasks: enrichedSubtasks, count: enrichedSubtasks.length });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -188,8 +214,8 @@ class TaskController {
       const { collaborators, inviterId } = req.body;
 
       if (!Array.isArray(collaborators) || collaborators.length === 0) {
-        return res.status(400).json({ 
-          error: 'Collaborators array is required and must not be empty' 
+        return res.status(400).json({
+          error: 'Collaborators array is required and must not be empty'
         });
       }
 

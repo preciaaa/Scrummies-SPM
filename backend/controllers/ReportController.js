@@ -148,6 +148,62 @@ class ReportController {
       });
     }
   };
+
+  /**
+   * Generate department report with non-project tasks and department-level insights
+   * POST /api/reports/department
+   * Access: Directors only (role_id = 1)
+   */
+  generateDepartmentReport = async (req, res) => {
+    try {
+      const { 
+        fromDate, 
+        toDate, 
+        outputFormat = 'pdf',
+        requestingUserId // ID of director making the request
+      } = req.body;
+
+      // Validate required fields
+      if (!fromDate || !toDate) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing required fields: fromDate, toDate'
+        });
+      }
+
+      // Validate requestingUserId
+      if (!requestingUserId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing requestingUserId - unable to verify director permissions'
+        });
+      }
+
+      const filters = {
+        fromDate,
+        toDate,
+        outputFormat,
+        requestingUserId
+      };
+
+      const reportData = await this.reportService.generateDepartmentReport(filters);
+
+      res.status(200).json({
+        success: true,
+        data: reportData,
+        message: 'Department report generated successfully'
+      });
+    } catch (error) {
+      console.error('Error generating department report:', error);
+      
+      // Handle specific error status codes
+      const statusCode = error.statusCode || 500;
+      res.status(statusCode).json({
+        success: false,
+        message: error.message || 'Failed to generate department report'
+      });
+    }
+  };
 }
 
 export default ReportController;

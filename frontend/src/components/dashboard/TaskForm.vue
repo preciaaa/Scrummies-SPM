@@ -76,7 +76,7 @@
           </option>
         </select>
         <div v-if="isAssignmentDisabled" class="text-muted small mt-1">
-          <i class="bi bi-info-circle"></i> Employees can only create tasks for themselves
+          <i class="bi bi-info-circle"></i> You will be the owner of the task
         </div>
         <div v-else-if="props.user.role_id === 2" class="text-muted small mt-1">
           <i class="bi bi-info-circle"></i> Managers can only assign tasks to employees ({{ filteredCollaborators.length }} available)
@@ -150,7 +150,7 @@
         <div v-if="errors.dueDate" class="text-danger small">{{ errors.dueDate }}</div>
       </div>
 
-      <div class="alert alert-info py-2 mb-3">
+      <div v-if="[1, 2].includes(props.user.role_id)" class="alert alert-info py-2 mb-3">
         <small><i class="bi bi-info-circle"></i> You'll automatically be added as a collaborator.</small>
       </div>
 
@@ -344,13 +344,17 @@ function validate(): boolean {
 }
 const projectCollaborators = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
 const allCollaboratorsWithUser = computed(() => {
-  // Always include current user in collaborator list with real name
-  const user = { id: props.user.id, fullname: props.user.fullname, role_id: props.user.role_id }
   const existing = projectCollaborators.value || []
 
-  // Avoid duplicate if already exists
-  const exists = existing.some(c => c.id === user.id)
-  return exists ? existing : [user, ...existing]
+  // Directors (1) and Managers (2) can see themselves
+  if (props.user.role_id === 1 || props.user.role_id === 2) {
+    const user = { id: props.user.id, fullname: props.user.fullname, role_id: props.user.role_id }
+    const exists = existing.some(c => c.id === user.id)
+    return exists ? existing : [user, ...existing]
+  }
+
+  // Employees (3) and Interns (4) cannot see or invite themselves
+  return existing.filter(c => c.id !== props.user.id)
 })
 function mapRoleStringToId(role: string | undefined): number | undefined {
       if (!role) return undefined

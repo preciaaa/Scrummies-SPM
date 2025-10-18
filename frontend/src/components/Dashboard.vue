@@ -14,13 +14,6 @@
         
         <TaskStats :cards="statsCards" />
 
-        <TeamTasks
-          v-if="showTeamTasks"
-          :userId="props.user.id"
-          :department="props.user.department"
-          @view="viewTaskDetails"
-        />
-
         <div class="row">
           <!-- Task creation form -->
           <div class="col-lg-5">
@@ -80,7 +73,6 @@ import axios from "axios"
 
 import HeaderBar from "@/components/dashboard/HeaderBar.vue"
 import ActivityLog from "@/components/dashboard/ActivityLog.vue"
-import TeamTasks from "@/components/dashboard/TeamTasks.vue"
 import TaskStats from "@/components/dashboard/TaskStats.vue"
 import TaskForm from "@/components/dashboard/TaskForm.vue"
 import TaskList from "@/components/dashboard/TaskList.vue"
@@ -98,7 +90,6 @@ const tasks = ref<any[]>([])
 const projects = ref<any[]>([])
 const currentProjectId = ref<number | null>(props.projectId || null)
 const collaborators = ref<Array<{ id: string, fullname: string }>>([])
-const teamTasks = ref<any[]>([])
 const allProfiles = ref<any[]>([])
 
 const activeTab = ref<"tasks" | "activity">("tasks")
@@ -133,7 +124,6 @@ onMounted(async () => {
   await fetchProjects()
   await fetchCollaborators()
   await fetchAllProfiles()
-  updateTeamTasks()
   await loadUserProfile()
 })
 
@@ -386,9 +376,5 @@ function getEmployeeName(id: number) {
   return employees.value.find((e) => e.id === id)?.fullname || "Unknown"
 }
 
-function updateTeamTasks() {
-  teamTasks.value = tasks.value.filter(
-    (t) => t.department === props.user.department
-  )
-}
+
 </script>

@@ -17,6 +17,7 @@ class ProjectController {
     this.inviteCollaborator = this.inviteCollaborator.bind(this);
     this.removeCollaborator = this.removeCollaborator.bind(this);
     this.getProjectMembers = this.getProjectMembers.bind(this);
+    this.transferOwnership = this.transferOwnership.bind(this);
   }
 
   async listProjects(_req, res) {
@@ -30,13 +31,22 @@ class ProjectController {
 
   async listUserProjects(req, res) {
     try {
-      const projects = await this.projectService.getUserProjects(req.params.userId);
-      res.json({ projects });
+      const { userId } = req.params;
+      const projects = await this.projectService.getUserProjects(userId);
+
+      res.json({
+        success: true,
+        projects,
+        projectIds: projects.map(p => p.id)
+      });
     } catch (error) {
-      this.handleError(res, error, 400);
+      console.error('Error in listUserProjects:', error);
+      res.status(500).json({
+        success: false,
+        message: error.message
+      });
     }
   }
-
   async checkName(req, res) {
     try {
       const exists = await this.projectService.checkNameExists(req.query.title);
@@ -129,7 +139,7 @@ class ProjectController {
   async removeCollaborator(req, res) {
     try {
       const result = await this.projectService.removeCollaborator(
-        req.params.projectId, 
+        req.params.projectId,
         req.params.userId
       );
       res.json(result);
@@ -144,6 +154,17 @@ class ProjectController {
       res.json({ members });
     } catch (error) {
       this.handleError(res, error);
+    }
+  }
+
+  async transferOwnership(req, res) {
+    try {
+      const { projectId } = req.params;
+      const { currentOwnerId, newOwnerId } = req.body || {};
+      const result = await this.projectService.transferOwnership({ projectId, currentOwnerId, newOwnerId });
+      res.json(result);
+    } catch (error) {
+      this.handleError(res, error, 400);
     }
   }
 

@@ -1,7 +1,7 @@
 <template>
   <div class="notification-dropdown" ref="dropdown">
     <!-- Bell icon -->
-    <button class="btn position-relative" @click="toggleDropdown">
+    <button class="btn position-relative" @click.stop="toggleDropdown" ref="bellIcon">
       <i class="bi bi-bell fs-4 text-dark"></i>
       <span
         v-if="unreadCount > 0"
@@ -57,14 +57,34 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 
+const dropdown = ref(null)
+const bellIcon = ref(null)
 const isOpen = ref(false)
 const notifications = ref([])
 const unreadCount = computed(() => notifications.value.filter(n => !n.read_status).length)
 
 const props = defineProps({
   userId: { type: String, required: true }
+})
+
+// Handle click outside
+function handleClickOutside(event) {
+  if (isOpen.value && 
+      dropdown.value && 
+      !dropdown.value.contains(event.target)) {
+    isOpen.value = false
+  }
+}
+
+// Add and remove click outside listener
+onMounted(() => {
+  document.addEventListener('click', handleClickOutside)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleClickOutside)
 })
 
 function toggleDropdown() {
@@ -134,9 +154,12 @@ function formatType(type) {
     'comment': 'Comment',
     'Update': 'Update',
     'Deadline': 'Deadline',
-    'task update': 'Update'
+    'task update': 'Update',
+    'project_ownership_changed': 'project owner changed'
   }
-  return typeMap[type] || type
+  // Default: prettify unknown types by replacing underscores with spaces
+  if (typeMap[type]) return typeMap[type]
+  return typeof type === 'string' ? type.replaceAll('_', ' ') : type
 }
 
 // Get badge class based on notification type
@@ -145,7 +168,8 @@ function getTypeBadgeClass(type) {
     'comment': 'bg-info text-white',
     'Update': 'bg-primary text-white',
     'Deadline': 'bg-danger text-white',
-    'task update': 'bg-success text-white'
+    'task update': 'bg-success text-white',
+    'project_ownership_changed': 'bg-warning text-dark'
   }
   return classMap[type] || 'bg-secondary text-white'
 }

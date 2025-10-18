@@ -1,10 +1,12 @@
 import { supabaseClient } from '../lib/supabaseClient.js';
 import AuthService from './AuthService.js';
+import NotificationService from './NotificationService.js';
 
 class ProjectService {
-  constructor({ supabase = supabaseClient, authService = new AuthService({ supabase }) } = {}) {
+  constructor({ supabase = supabaseClient, authService = new AuthService({ supabase }), notificationService = new NotificationService({ supabase }) } = {}) {
     this.supabase = supabase;
     this.authService = authService;
+    this.notificationService = notificationService;
   }
 
   createError(message, status = 500) {
@@ -25,28 +27,21 @@ class ProjectService {
 
   async getUserProjects(userId) {
     if (!userId) {
-      throw this.createError('userId parameter is required', 400);
+      throw new Error('userId parameter is required');
     }
 
-    const { data, error } = await this.supabase.from('project').select('*');
+    const { data: ownedProjects, error: ownedError } = await this.supabase
+      .from('project')
+      .select('id, title, owner, teamMembers');
 
-    if (error) {
-      throw this.createError(error.message, error.status || 500);
-    }
+    if (ownedError) throw new Error(ownedError.message);
 
-    const projects = data || [];
-    const hasOwnerColumn = projects.some((project) => Object.prototype.hasOwnProperty.call(project, 'owner'));
-    const hasTeamMembersColumn = projects.some((project) => Array.isArray(project.teamMembers));
-
-    if (!hasOwnerColumn && !hasTeamMembersColumn) {
-      return projects;
-    }
-
-    return projects.filter(
-      (project) =>
-        (hasOwnerColumn && project.owner === userId) ||
-        (hasTeamMembersColumn && Array.isArray(project.teamMembers) && project.teamMembers.includes(userId)),
+    // filter projects where user is owner or team member
+    const filtered = ownedProjects.filter(
+      p => p.owner === userId || (p.teamMembers || []).includes(userId)
     );
+
+    return filtered;
   }
 
   async checkNameExists(title) {
@@ -203,7 +198,7 @@ class ProjectService {
 
   async getCollaborators(projectId) {
     console.log('🔍 Fetching collaborators for project:', projectId);
-    
+
     // First, get all project_collaborator records (without status field for now)
     const { data, error } = await this.supabase
       .from('project_collaborator')
@@ -298,7 +293,7 @@ class ProjectService {
 
   async inviteCollaborator({ project_id, collaborator_id, invited_by }) {
     console.log('📨 Inviting collaborator:', { project_id, collaborator_id, invited_by });
-    
+
     // Check if collaborator already exists
     const { data: existing } = await this.supabase
       .from('project_collaborator')
@@ -314,8 +309,8 @@ class ProjectService {
     // Add collaborator (without status/invited_at fields since they don't exist in DB yet)
     const { data, error } = await this.supabase
       .from('project_collaborator')
-      .insert([{ 
-        project_id, 
+      .insert([{
+        project_id,
         collaborator_id
       }])
       .select()
@@ -328,9 +323,14 @@ class ProjectService {
 
     console.log('✅ Collaborator added:', data);
 
-    // TODO: Create notification for the invited user
-    // This would go to a notifications table
+    // Create notification for the invited user via NotificationService (singular table 'notification')
     try {
+      await this.notificationService.createNotification({
+        notification: 'You have been invited to collaborate on a project',
+        type: 'project_invitation',
+        received_by: collaborator_id
+      });
+      console.log('✅ Invitation notification created');
       const { error: notifError } = await this.supabase
         .from('notifications')
         .insert([{
@@ -341,15 +341,14 @@ class ProjectService {
           created_at: new Date().toISOString(),
           read: false
         }]);
-      
+
       if (notifError) {
         console.warn('⚠️ Could not create notification (table may not exist):', notifError.message);
       } else {
         console.log('✅ Notification created');
       }
     } catch (notifError) {
-      // Log but don't fail if notifications table doesn't exist
-      console.warn('⚠️ Could not create notification:', notifError);
+      console.warn('⚠️ Could not create invitation notification:', notifError?.message || notifError);
     }
 
     return data;
@@ -444,6 +443,111 @@ class ProjectService {
     return {
       success: true,
       message: 'Collaborator removed successfully'
+    };
+  }
+
+  /**
+   * Transfer project ownership to an existing collaborator.
+   * - Only current owner can initiate
+   * - New owner must be an existing collaborator
+   * - Previous owner becomes a collaborator (if not already)
+   */
+  async transferOwnership({ projectId, currentOwnerId, newOwnerId }) {
+    if (!projectId || !currentOwnerId || !newOwnerId) {
+      throw this.createError('projectId, currentOwnerId and newOwnerId are required', 400);
+    }
+
+    // 1) Get project and validate current owner
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('id, owner, title')
+      .eq('id', projectId)
+      .single();
+
+    if (projectError || !project) {
+      throw this.createError(projectError?.message || 'Project not found', projectError?.status || 404);
+    }
+
+    if (project.owner !== currentOwnerId) {
+      throw this.createError('Only the current project owner can transfer ownership', 403);
+    }
+
+    if (newOwnerId === currentOwnerId) {
+      throw this.createError('New owner must be different from current owner', 400);
+    }
+
+    // 2) Ensure new owner is an existing collaborator
+    const { data: collabRecord, error: collabError } = await this.supabase
+      .from('project_collaborator')
+      .select('project_id, collaborator_id')
+      .eq('project_id', projectId)
+      .eq('collaborator_id', newOwnerId)
+      .maybeSingle();
+
+    if (collabError) {
+      throw this.createError(collabError.message, collabError.status || 500);
+    }
+
+    if (!collabRecord) {
+      throw this.createError('New owner must be an existing project collaborator', 400);
+    }
+
+    // 3) Perform transfer: update project owner
+    const { data: updatedProject, error: updateError } = await this.supabase
+      .from('project')
+      .update({ owner: newOwnerId })
+      .eq('id', projectId)
+      .select()
+      .single();
+
+    if (updateError) {
+      throw this.createError(updateError.message, updateError.status || 500);
+    }
+
+    // 4) Ensure previous owner becomes a collaborator (if not already)
+    const { data: prevOwnerCollab, error: prevOwnerCheckError } = await this.supabase
+      .from('project_collaborator')
+      .select('project_id, collaborator_id')
+      .eq('project_id', projectId)
+      .eq('collaborator_id', currentOwnerId)
+      .maybeSingle();
+
+    if (prevOwnerCheckError) {
+      // Non-fatal but reportable
+      console.warn('⚠️ Error checking previous owner collaborator record:', prevOwnerCheckError);
+    }
+
+    if (!prevOwnerCollab) {
+      const { error: addPrevOwnerError } = await this.supabase
+        .from('project_collaborator')
+        .insert([{ project_id: projectId, collaborator_id: currentOwnerId }]);
+      if (addPrevOwnerError) {
+        console.warn('⚠️ Could not add previous owner as collaborator:', addPrevOwnerError);
+      }
+    }
+
+    // 5) Optionally remove new owner from collaborators to avoid duplication
+    try {
+      await this.supabase
+        .from('project_collaborator')
+        .delete()
+        .eq('project_id', projectId)
+        .eq('collaborator_id', newOwnerId);
+    } catch (cleanupError) {
+      console.warn('⚠️ Could not remove new owner from collaborators (non-fatal):', cleanupError);
+    }
+
+    // 6) Notify all members about the ownership change via NotificationService (best-effort)
+    try {
+      await this.notificationService.createProjectOwnershipChangeNotifications({ projectId, currentOwnerId, newOwnerId });
+    } catch (notifyError) {
+      console.warn('⚠️ Ownership change notifications failed (non-fatal):', notifyError);
+    }
+
+    return {
+      success: true,
+      project: updatedProject,
+      message: 'Ownership transferred successfully'
     };
   }
 }
