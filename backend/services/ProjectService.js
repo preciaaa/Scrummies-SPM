@@ -25,28 +25,21 @@ class ProjectService {
 
   async getUserProjects(userId) {
     if (!userId) {
-      throw this.createError('userId parameter is required', 400);
+      throw new Error('userId parameter is required');
     }
 
-    const { data, error } = await this.supabase.from('project').select('*');
+    const { data: ownedProjects, error: ownedError } = await this.supabase
+      .from('project')
+      .select('id, title, owner, teamMembers');
 
-    if (error) {
-      throw this.createError(error.message, error.status || 500);
-    }
+    if (ownedError) throw new Error(ownedError.message);
 
-    const projects = data || [];
-    const hasOwnerColumn = projects.some((project) => Object.prototype.hasOwnProperty.call(project, 'owner'));
-    const hasTeamMembersColumn = projects.some((project) => Array.isArray(project.teamMembers));
-
-    if (!hasOwnerColumn && !hasTeamMembersColumn) {
-      return projects;
-    }
-
-    return projects.filter(
-      (project) =>
-        (hasOwnerColumn && project.owner === userId) ||
-        (hasTeamMembersColumn && Array.isArray(project.teamMembers) && project.teamMembers.includes(userId)),
+    // filter projects where user is owner or team member
+    const filtered = ownedProjects.filter(
+      p => p.owner === userId || (p.teamMembers || []).includes(userId)
     );
+
+    return filtered;
   }
 
   async checkNameExists(title) {
@@ -203,7 +196,7 @@ class ProjectService {
 
   async getCollaborators(projectId) {
     console.log('🔍 Fetching collaborators for project:', projectId);
-    
+
     // First, get all project_collaborator records (without status field for now)
     const { data, error } = await this.supabase
       .from('project_collaborator')
@@ -298,7 +291,7 @@ class ProjectService {
 
   async inviteCollaborator({ project_id, collaborator_id, invited_by }) {
     console.log('📨 Inviting collaborator:', { project_id, collaborator_id, invited_by });
-    
+
     // Check if collaborator already exists
     const { data: existing } = await this.supabase
       .from('project_collaborator')
@@ -314,8 +307,8 @@ class ProjectService {
     // Add collaborator (without status/invited_at fields since they don't exist in DB yet)
     const { data, error } = await this.supabase
       .from('project_collaborator')
-      .insert([{ 
-        project_id, 
+      .insert([{
+        project_id,
         collaborator_id
       }])
       .select()
@@ -341,7 +334,7 @@ class ProjectService {
           created_at: new Date().toISOString(),
           read: false
         }]);
-      
+
       if (notifError) {
         console.warn('⚠️ Could not create notification (table may not exist):', notifError.message);
       } else {

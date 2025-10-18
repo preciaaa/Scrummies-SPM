@@ -3,7 +3,8 @@ import TaskController from '../controllers/TaskController.js';
 
 const router = express.Router();
 const controller = new TaskController();
-
+router.get('/', controller.getTasksIncludingCollaborator);
+router.post('/', controller.createTask);
 router.get('/userTasksIncludingCollaborator', controller.getTasksIncludingCollaborator);
 router.get('/userTask', controller.getUserTasks);
 router.get('/userTaskByProject', controller.getUserTasksByProject);
@@ -13,9 +14,10 @@ router.post('/:taskId/collaborators', controller.addCollaborators);
 router.delete('/:taskId/collaborators/:collaboratorId', controller.removeTaskCollaborator);
 router.get('/:taskId/subtasks', controller.getSubtasks);
 router.get('/:id', controller.getTask);
-router.post('/', controller.createTask);
 router.patch('/:id', controller.updateTask);
 router.patch('/subtask/:id', controller.updateSubtask);
 router.delete('/:id', controller.deleteTask);
+router.get('/user/:id', controller.getUserTasks);
+router.get('/user/:userId/projects', controller.getTasksByProjectMembership);
 
 export default router;

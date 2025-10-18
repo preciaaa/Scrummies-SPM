@@ -10,7 +10,6 @@ router.get('/check-name', controller.checkName);
 router.get('/user/:userId', controller.listUserProjects);
 router.get('/collaborator/:userId', controller.getCollaboratorProjects);
 router.get('/:id', controller.getProject);
-router.get('/projects/user/:userId/all', controller.listAllUserProjects);
 router.get('/:id/collaborators', controller.getCollaborators);
 router.get('/:id/members', controller.getProjectMembers);
 

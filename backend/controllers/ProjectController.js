@@ -30,13 +30,22 @@ class ProjectController {
 
   async listUserProjects(req, res) {
     try {
-      const projects = await this.projectService.getUserProjects(req.params.userId);
-      res.json({ projects });
+      const { userId } = req.params;
+      const projects = await this.projectService.getUserProjects(userId);
+
+      res.json({
+        success: true,
+        projects,
+        projectIds: projects.map(p => p.id)
+      });
     } catch (error) {
-      this.handleError(res, error, 400);
+      console.error('Error in listUserProjects:', error);
+      res.status(500).json({
+        success: false,
+        message: error.message
+      });
     }
   }
-
   async checkName(req, res) {
     try {
       const exists = await this.projectService.checkNameExists(req.query.title);
@@ -129,7 +138,7 @@ class ProjectController {
   async removeCollaborator(req, res) {
     try {
       const result = await this.projectService.removeCollaborator(
-        req.params.projectId, 
+        req.params.projectId,
         req.params.userId
       );
       res.json(result);

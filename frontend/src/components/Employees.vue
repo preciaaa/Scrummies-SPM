@@ -3,17 +3,6 @@
     <div class="header-section">
       <h1>Employees Overview</h1>
       
-      <!-- Temporary Debug Info - Remove this after testing -->
-      <div style="font-size: 11px; color: #666; margin: 10px 0; padding: 10px; background: #f0f0f0; border-radius: 4px;">
-        <strong>Debug Info:</strong><br>
-        Profile Loading: {{ profileLoading }}<br>
-        User ID: {{ userIdFromStorage }}<br>
-        Full Profile Loaded: {{ fullUserProfile ? 'Yes' : 'No' }}<br>
-        Role ID: {{ fullUserProfile?.role_id || 'Not loaded' }}<br>
-        Role Name: {{ fullUserProfile?.role?.name || 'Not loaded' }}<br>
-        Can Export: {{ canExportReports }}
-      </div>
-      
       <!-- Export button - only visible to managers -->
       <button 
         v-if="canExportReports" 
@@ -29,15 +18,127 @@
       </button>
     </div>
 
-    <!-- Employee list/grid would go here -->
+    <!-- Employee list/grid -->
     <div class="employees-content">
-      <p v-if="loading">Loading employees...</p>
+      <p v-if="loading">Loading employees and tasks...</p>
       <p v-else-if="employees.length === 0">No employees found.</p>
+      <div v-else-if="employees.length === 1 && currentUser && employees[0].id === currentUser.id" class="info-message">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <span>You are viewing your own employee profile and tasks.</span>
+      </div>
       <div v-else class="employees-grid">
         <div v-for="employee in employees" :key="employee.id" class="employee-card">
-          <h3>{{ employee.fullname }}</h3>
-          <p>{{ employee.role?.name || 'N/A' }}</p>
-          <p>{{ employee.department?.name || 'N/A' }}</p>
+          <div class="employee-header">
+            <h3>{{ employee.fullname }}</h3>
+            <span class="role-badge">{{ employee.role || 'N/A' }}</span>
+
+          </div>
+          <p class="department-info">{{ employee.department || 'N/A' }}</p>
+          
+          <!-- Task Summary -->
+          <div class="task-summary">
+            <h4>Task Summary</h4>
+            <div class="task-stats">
+              <div class="stat-item unassigned">
+                <span class="stat-label">Unassigned</span>
+                <span class="stat-value">{{ getEmployeeTaskCount(employee.id, 'unassigned') }}</span>
+              </div>
+              <div class="stat-item ongoing">
+                <span class="stat-label">Ongoing</span>
+                <span class="stat-value">{{ getEmployeeTaskCount(employee.id, 'ongoing') }}</span>
+              </div>
+              <div class="stat-item review">
+                <span class="stat-label">Review</span>
+                <span class="stat-value">{{ getEmployeeTaskCount(employee.id, 'under review') }}</span>
+              </div>
+              <div class="stat-item completed">
+                <span class="stat-label">Completed</span>
+                <span class="stat-value">{{ getEmployeeTaskCount(employee.id, 'completed') }}</span>
+              </div>
+            </div>
+            <div class="total-tasks">
+              Total: <strong>{{ getEmployeeTaskCount(employee.id, 'all') }}</strong>
+            </div>
+          </div>
+
+          <!-- View Tasks Button -->
+          <button class="view-tasks-btn" @click="viewEmployeeTasks(employee)">
+            View All Tasks
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Task Details Modal -->
+    <div v-if="showTaskModal" class="modal-overlay" @click.self="closeTaskModal">
+      <div class="modal-content task-modal">
+        <div class="modal-header">
+          <div>
+            <h2>{{ selectedEmployee?.fullname }}'s Tasks</h2>
+            <p class="modal-subtitle">{{ selectedEmployee?.role?.name }} - {{ selectedEmployee?.department?.name }}</p>
+          </div>
+          <button class="close-btn" @click="closeTaskModal">&times;</button>
+        </div>
+        
+        <div class="modal-body">
+          <!-- Task Tabs -->
+          <ul class="task-tabs">
+            <li 
+              v-for="status in taskStatuses" 
+              :key="status.value"
+              :class="{ active: selectedTaskStatus === status.value }"
+              @click="selectedTaskStatus = status.value"
+            >
+              <span class="tab-label">{{ status.label }}</span>
+              <span class="tab-count">{{ getEmployeeTaskCount(selectedEmployee?.id, status.value) }}</span>
+            </li>
+          </ul>
+
+          <!-- Task List -->
+          <div class="task-list">
+            <div v-if="filteredEmployeeTasks.length === 0" class="no-tasks">
+              No {{ selectedTaskStatus }} tasks found.
+            </div>
+            <div v-else>
+              <div 
+                v-for="task in filteredEmployeeTasks" 
+                :key="task.id" 
+                class="task-item"
+                :class="{ 
+                  'overdue': isOverdue(task),
+                  'due-soon': isDueSoon(task) && !isOverdue(task)
+                }"
+              >
+                <div class="task-main">
+                  <h4>{{ task.title }}</h4>
+                  <div class="task-meta">
+                    <span class="task-badge" :class="getTaskBadgeClass(task.status)">
+                      {{ task.status }}
+                    </span>
+                    <span v-if="task.priority && parseInt(task.priority) > 7" class="priority-badge">
+                      High Priority
+                    </span>
+                    <span v-if="task.owner === selectedEmployee?.id" class="owner-badge">
+                      Owner
+                    </span>
+                    <span v-else class="collaborator-badge">
+                      Collaborator
+                    </span>
+                  </div>
+                  <div class="task-dates">
+                    <span v-if="task.created_at">Created: {{ formatDate(task.created_at) }}</span>
+                    <span v-if="task.deadline">Due: {{ formatDate(task.deadline) }}</span>
+                    <span v-if="task.completed_datetime">Completed: {{ formatDate(task.completed_datetime) }}</span>
+                  </div>
+                  <p v-if="task.description" class="task-description">{{ task.description }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -161,43 +262,21 @@ const userIdFromStorage = storedProfile ? JSON.parse(storedProfile)?.id : null
 // State for full user profile
 const fullUserProfile = ref(null)
 const profileLoading = ref(false)
+const error = ref(null)
 
-// Fetch full user profile from API using the user ID
-async function fetchCurrentUserProfile() {
-  if (!userIdFromStorage) {
-    console.log('No user ID found in session storage')
-    return
-  }
-  
-  try {
-    profileLoading.value = true
-    const res = await axios.get(`http://localhost:5000/api/profiles/${userIdFromStorage}`)
-    fullUserProfile.value = res.data.profile
-    console.log('Loaded full user profile:', fullUserProfile.value)
-  } catch (error) {
-    console.error('Error fetching user profile:', error)
-  } finally {
-    profileLoading.value = false
-  }
-}
-
-// Auth store (fallback)
+// Auth store
 const authStore = useAuthStore()
 const currentUser = computed(() => fullUserProfile.value || authStore.userProfile.value)
 
-// Permission check - only managers and above can export
+// Permission check
 const canExportReports = computed(() => {
-  if (!currentUser.value) {
-    return false
-  }
+  if (!currentUser.value) return false
   
-  // Try to get role from different possible locations
   let userRole = ''
   
   if (currentUser.value.role?.name) {
     userRole = currentUser.value.role.name.toLowerCase()
   } else if (currentUser.value.role_id) {
-    // Map role_id to role name (matching backend ProfileService.js)
     const roleMap = {
       1: 'director',
       2: 'manager',
@@ -212,10 +291,23 @@ const canExportReports = computed(() => {
 
 // Data
 const employees = ref([])
+const allTasks = ref([])
 const departments = ref([])
 const loading = ref(false)
 const showExportModal = ref(false)
+const showTaskModal = ref(false)
+const selectedEmployee = ref(null)
+const selectedTaskStatus = ref('all')
 const exporting = ref(false)
+
+// Task statuses for tabs
+const taskStatuses = [
+  { label: 'All', value: 'all' },
+  { label: 'Unassigned', value: 'unassigned' },
+  { label: 'Ongoing', value: 'ongoing' },
+  { label: 'Under Review', value: 'under review' },
+  { label: 'Completed', value: 'completed' }
+]
 
 // Export filters
 const exportFilters = ref({
@@ -238,44 +330,386 @@ const notification = ref({
   type: 'success'
 })
 
-// Fetch employees
-async function fetchEmployees() {
-  loading.value = true
-  try {
-    const res = await axios.get('http://localhost:5000/api/profiles')
-    employees.value = res.data.profiles || []
-    console.log('Fetched employees:', employees.value)
-  } catch (error) {
-    console.error('Error fetching employees:', error)
-    showNotification('Failed to load employees', 'error')
-  } finally {
-    loading.value = false
+// Store all fetched tasks keyed by employee ID
+const employeeTasksMap = ref({})
+
+// Fetch full user profile from API
+async function fetchCurrentUserProfile() {
+  if (!userIdFromStorage) {
+    console.log('No user ID found in session storage')
+    return
   }
+  
+  try {
+    profileLoading.value = true
+    const res = await axios.get(`http://localhost:5000/api/profiles/${userIdFromStorage}`)
+    fullUserProfile.value = res.data.profile
+    console.log('Loaded full user profile:', fullUserProfile.value)
+  } catch (error) {
+    console.error('Error fetching user profile:', error)
+  } finally {
+    profileLoading.value = false
+  }
+}
+
+// Add these functions to your script section
+
+// Get projects for current user
+async function getProjectsForCurrentUser() {
+  try {
+    const userId = fullUserProfile.value?.id
+    if (!userId) return []
+    
+    console.log(`🔍 Fetching projects for user ${userId}`)
+    
+    const response = await axios.get('http://localhost:5000/api/projects')
+    const allProjects = response.data.projects || []
+    
+    console.log(`📦 Total projects in system: ${allProjects.length}`)
+    
+    const ownedProjectIds = allProjects
+      .filter(p => p.owner === userId)
+      .map(p => p.id)
+    
+    console.log(`👑 User owns ${ownedProjectIds.length} projects:`, ownedProjectIds)
+    
+    const collaboratorProjectIds = []
+    
+    for (const project of allProjects) {
+      if (project.owner === userId) continue
+      
+      try {
+        const collabRes = await axios.get(`http://localhost:5000/api/projects/${project.id}/collaborators`)
+        const collaborators = collabRes.data.collaborators || []
+        
+        const isCollaborator = collaborators.some(c => c.id === userId)
+        if (isCollaborator) {
+          collaboratorProjectIds.push(project.id)
+        }
+      } catch (err) {
+        console.warn(`Could not check collaborators for project ${project.id}:`, err.message)
+      }
+    }
+    
+    console.log(`🤝 User collaborates on ${collaboratorProjectIds.length} projects:`, collaboratorProjectIds)
+    
+    const allProjectIds = [...ownedProjectIds, ...collaboratorProjectIds]
+    console.log(`✅ Total projects user is in: ${allProjectIds.length}`, allProjectIds)
+    
+    return allProjectIds
+  } catch (error) {
+    console.error('❌ Error fetching user projects:', error)
+    return []
+  }
+}
+
+// Get all teammates from projects (including owners and all collaborators)
+async function getProjectTeammates(projectIds, currentUserId) {
+  try {
+    const teammateIds = new Set()
+    
+    console.log(`🔍 Fetching teammates from ${projectIds.length} projects for user ${currentUserId}`)
+    
+    for (const projectId of projectIds) {
+      try {
+        // Get project details
+        const projectRes = await axios.get(`http://localhost:5000/api/projects/${projectId}`)
+        const project = projectRes.data.project
+        
+        if (!project) {
+          console.warn(`⚠️ Project ${projectId} not found`)
+          continue
+        }
+        
+        console.log(`📦 Project ${projectId} - Owner: ${project.owner}`)
+        
+        // Add project owner
+        if (project.owner && project.owner !== currentUserId) {
+          teammateIds.add(project.owner)
+          console.log(`  ✅ Added owner: ${project.owner}`)
+        }
+        
+        // Get collaborators from the API
+        try {
+          const collabRes = await axios.get(`http://localhost:5000/api/projects/${projectId}/collaborators`)
+          const collaborators = collabRes.data.collaborators || []
+          
+          console.log(`  👥 Found ${collaborators.length} collaborators`)
+          
+          collaborators.forEach(collab => {
+            if (collab.id && collab.id !== currentUserId) {
+              teammateIds.add(collab.id)
+              console.log(`    ✅ Added collaborator: ${collab.id} (${collab.fullname})`)
+            }
+          })
+        } catch (collabError) {
+          console.warn(`  ⚠️ Could not fetch collaborators for project ${projectId}:`, collabError.message)
+        }
+      } catch (projectError) {
+        console.warn(`⚠️ Could not fetch project ${projectId}:`, projectError.message)
+      }
+    }
+    
+    console.log(`\n👥 Total unique teammates found: ${teammateIds.size}`)
+    console.log(`📋 Teammate IDs:`, Array.from(teammateIds))
+    
+    if (teammateIds.size === 0) {
+      console.log('ℹ️ No teammates to fetch profiles for')
+      return []
+    }
+    
+    // Fetch profiles for all teammates
+    const profileRes = await axios.get('http://localhost:5000/api/profiles')
+    const allProfiles = profileRes.data.profiles || []
+    
+    const teammateProfiles = allProfiles.filter(p => teammateIds.has(p.id))
+    
+    console.log(`✅ Fetched ${teammateProfiles.length} teammate profiles:`)
+    teammateProfiles.forEach(p => {
+      console.log(`  - ${p.fullname} (${p.id})`)
+    })
+    
+    return teammateProfiles
+  } catch (error) {
+    console.error('❌ Error fetching project teammates:', error)
+    return []
+  }
+}
+async function fetchEmployees() {
+  try {
+    loading.value = true;
+    const user = fullUserProfile.value;
+    if (!user) return;
+
+    const roleMap = {
+      1: 'Director',
+      2: 'Manager',
+      3: 'Employee',
+      4: 'Intern'
+    };
+
+    console.log(`\n========================================`)
+    console.log(`👤 Current user: ${user.fullname}`)
+    console.log(`   ID: ${user.id}`)
+    console.log(`   Role ID: ${user.role_id} (${roleMap[user.role_id]})`)
+    console.log(`   Department: ${user.department_id}`)
+    console.log(`========================================\n`)
+
+    const res = await axios.get('http://localhost:5000/api/profiles');
+    let allProfiles = res.data.profiles || [];
+    
+    console.log(`📋 Total profiles fetched: ${allProfiles.length}`)
+
+    if (user.role_id === 1) {
+      allProfiles = allProfiles.filter(
+        p => p.id !== user.id && p.department_id === user.department_id && p.role_id !== 1
+      );
+      console.log(`🔹 Director view: Showing ${allProfiles.length} profiles (department members, excluding self and other directors)`)
+    } else if (user.role_id === 2) {
+      allProfiles = allProfiles.filter(
+        p => p.id !== user.id && p.role_id >= 3 && p.department_id === user.department_id
+      );
+      console.log(`🔹 Manager view: Showing ${allProfiles.length} profiles (employees/interns, excluding self)`)
+    } else {
+      console.log(`🔹 Employee/Intern view: Fetching project teammates...\n`)
+      
+      const projectIds = await getProjectsForCurrentUser();
+      console.log(`\n📊 User is in ${projectIds.length} projects`)
+      
+      if (projectIds.length > 0) {
+        const teammates = await getProjectTeammates(projectIds, user.id);
+        
+        console.log(`\n📊 Summary:`)
+        console.log(`   - Projects: ${projectIds.length}`)
+        console.log(`   - Teammates found: ${teammates.length}`)
+        
+        const teammateIds = new Set(teammates.map(t => t.id));
+        
+        if (teammateIds.has(user.id)) {
+          console.warn(`⚠️ WARNING: Current user ${user.id} was in teammates set, removing...`)
+          teammateIds.delete(user.id)
+        }
+        
+        allProfiles = allProfiles.filter(p => teammateIds.has(p.id));
+        console.log(`\n✅ Final: Showing ${allProfiles.length} teammates (excluding self)`)
+      } else {
+        allProfiles = [];
+        console.log(`\nℹ️ User has no projects, showing nobody`)
+      }
+    }
+
+    employees.value = allProfiles
+      .filter(p => p.id !== user.id)
+      .map(p => ({
+        id: p.id,
+        fullname: p.fullname,
+        role_id: p.role_id,
+        role: roleMap[p.role_id] || 'N/A',
+        department_id: p.department_id,
+        department: departments.value.find(d => d.dept_id === p.department_id)?.name || 'N/A'
+      }));
+    
+    console.log(`\n========================================`)
+    console.log(`✅ FINAL EMPLOYEE LIST: ${employees.value.length} employees`)
+    console.log(`========================================`)
+    employees.value.forEach((e, i) => {
+      console.log(`   ${i + 1}. ${e.fullname} (${e.id}) - ${e.role}`)
+    })
+    console.log(`========================================\n`)
+  } catch (error) {
+    console.error('❌ Error fetching employees:', error);
+  } finally {
+    loading.value = false;
+  }
+}
+
+// Fetch all tasks (for managers/directors) or employee-specific (for employees)
+async function fetchAllTasks() {
+  try {
+    const user = fullUserProfile.value;
+    if (!user) return;
+
+    const role = user.role?.name?.toLowerCase() || '';
+
+    let endpoint = '';
+    if (role === 'manager') {
+      endpoint = `http://localhost:5000/api/tasks/department/${user.department_id}`;
+    } else if (role === 'director') {
+      endpoint = `http://localhost:5000/api/tasks/department/${user.department_id}?exclude_directors=true`;
+    } else {
+      endpoint = `http://localhost:5000/api/tasks/user/${user.id}`;
+    }
+
+    const res = await axios.get(endpoint);
+    allTasks.value = res.data.tasks || res.data.task || [];
+
+    console.log(`Fetched ${allTasks.value.length} tasks.`);
+  } catch (error) {
+    console.error('Error fetching tasks:', error);
+    showNotification('Failed to load tasks', 'error');
+  }
+}
+
+// Fetch tasks for an employee and cache them
+async function fetchEmployeeTasks(employeeId) {
+  if (!employeeId) return [];
+
+  try {
+    // Fetch tasks where user is owner/collaborator
+    const userRes = await axios.get(`http://localhost:5000/api/tasks/user/${employeeId}`);
+    const userTasks = userRes.data.tasks || [];
+
+    // Fetch tasks from projects the user is in (but not directly assigned to)
+    let projectTasks = [];
+    try {
+      const projectRes = await axios.get(`http://localhost:5000/api/tasks/user/${employeeId}/projects`);
+      projectTasks = projectRes.data.tasks || [];
+      console.log(`📋 Fetched ${projectTasks.length} project tasks for employee ${employeeId}`);
+    } catch (projError) {
+      console.warn(`Could not fetch project tasks for ${employeeId}:`, projError.message);
+      // Continue without project tasks if endpoint fails
+    }
+
+    // Merge + dedupe by task ID
+    const allTasks = [...userTasks, ...projectTasks].filter(
+      (t, i, arr) => arr.findIndex(tt => tt.id === t.id) === i
+    );
+
+    console.log(`✅ Total tasks for employee ${employeeId}: ${allTasks.length}`);
+    employeeTasksMap.value[employeeId] = allTasks;
+    return allTasks;
+  } catch (error) {
+    console.error(`❌ Error fetching tasks for ${employeeId}:`, error);
+    return [];
+  }
+}
+
+// Get task count for an employee
+function getEmployeeTaskCount(employeeId, status) {
+  if (!employeeId) return 0
+  const tasks = employeeTasksMap.value[employeeId] || []
+
+  if (status === 'all') return tasks.length
+  return tasks.filter(task => task.status === status).length
+}
+
+// When viewing tasks
+async function viewEmployeeTasks(employee) {
+  selectedEmployee.value = employee
+  selectedTaskStatus.value = 'all'
+  showTaskModal.value = true
+
+  if (!employeeTasksMap.value[employee.id]) {
+    const tasks = await fetchEmployeeTasks(employee.id)
+    employeeTasksMap.value[employee.id] = tasks
+  }
+}
+
+// Filtered tasks in modal
+const filteredEmployeeTasks = computed(() => {
+  if (!selectedEmployee.value) return []
+  const allTasks = employeeTasksMap.value[selectedEmployee.value.id] || []
+  if (selectedTaskStatus.value === 'all') return allTasks
+  return allTasks.filter(t => t.status === selectedTaskStatus.value)
+})
+
+// Close task modal
+function closeTaskModal() {
+  showTaskModal.value = false
+  selectedEmployee.value = null
+  selectedTaskStatus.value = 'all'
+}
+
+// Date helpers
+function isOverdue(task) {
+  return task.deadline && new Date(task.deadline) < new Date() && task.status !== 'completed'
+}
+
+function isDueSoon(task) {
+  if (!task.deadline) return false
+  const now = new Date()
+  const deadline = new Date(task.deadline)
+  const diff = deadline.getTime() - now.getTime()
+  return diff > 0 && diff < 48 * 60 * 60 * 1000
+}
+
+function formatDate(d) {
+  if (!d) return '—'
+  const date = new Date(d)
+  return isNaN(date.getTime()) ? '—' : date.toLocaleDateString()
+}
+
+// Style helpers
+function getRoleBadgeClass(role) {
+  const r = role?.toLowerCase() || ''
+  if (r === 'director') return 'role-director'
+  if (r === 'manager') return 'role-manager'
+  if (r === 'employee') return 'role-employee'
+  return 'role-default'
+}
+
+function getTaskBadgeClass(status) {
+  const s = status?.toLowerCase() || ''
+  if (s === 'completed') return 'status-completed'
+  if (s === 'ongoing') return 'status-ongoing'
+  if (s === 'under review') return 'status-review'
+  if (s === 'unassigned') return 'status-unassigned'
+  return 'status-default'
 }
 
 // Fetch departments
 async function fetchDepartments() {
   try {
-    const res = await axios.get('http://localhost:5000/api/profiles')
-    const allProfiles = res.data.profiles || []
-    const uniqueDepts = new Map()
-    
-    allProfiles.forEach(profile => {
-      if (profile.department) {
-        uniqueDepts.set(profile.department.dept_id, profile.department)
-      }
-    })
-    
-    departments.value = Array.from(uniqueDepts.values())
+    const res = await axios.get('http://localhost:5000/api/profiles/departments');
+    departments.value = res.data.departments || [];
   } catch (error) {
-    console.error('Error fetching departments:', error)
+    console.error('Error fetching departments:', error);
   }
 }
 
-// Generate report data using backend API
+// Generate report data
 async function generateReportData() {
   try {
-    // Build query params
     const params = new URLSearchParams()
     
     if (exportFilters.value.dateRangeStart) {
@@ -290,7 +724,6 @@ async function generateReportData() {
       params.append('departmentId', exportFilters.value.departmentId)
     }
     
-    // Call backend API
     const res = await axios.get(`http://localhost:5000/api/reports/employees?${params.toString()}`)
     
     if (res.data.success) {
@@ -304,7 +737,7 @@ async function generateReportData() {
   }
 }
 
-// Generate default filename
+// Generate filename
 function generateFileName() {
   if (exportOptions.value.customFileName) {
     return exportOptions.value.customFileName
@@ -325,12 +758,10 @@ async function exportAsPDF(reportResponse) {
   const reportData = reportResponse.employees || []
   const summary = reportResponse.summary || {}
   
-  // Add title
   doc.setFontSize(18)
   doc.setFont(undefined, 'bold')
   doc.text('Employee Performance Report', 14, 20)
   
-  // Add date range if applied
   doc.setFontSize(10)
   doc.setFont(undefined, 'normal')
   let yPosition = 28
@@ -351,12 +782,10 @@ async function exportAsPDF(reportResponse) {
   doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, yPosition)
   yPosition += 10
   
-  // Check if report is empty
   if (reportData.length === 0) {
     doc.setFontSize(12)
     doc.text('No data available for the selected filters.', 14, yPosition + 10)
   } else {
-    // Create table
     const tableData = reportData.map(row => [
       row.employeeName,
       row.role,
@@ -403,7 +832,6 @@ async function exportAsPDF(reportResponse) {
       }
     })
     
-    // Add summary statistics
     const finalY = doc.lastAutoTable.finalY + 10
     doc.setFontSize(12)
     doc.setFont(undefined, 'bold')
@@ -418,20 +846,17 @@ async function exportAsPDF(reportResponse) {
     doc.text(`Grand Total Tasks: ${summary.grandTotal || 0}`, 14, finalY + 42)
   }
   
-  // Save the PDF
   const fileName = generateFileName() + '.pdf'
   doc.save(fileName)
 }
 
 // Export as XLSX
 async function exportAsXLSX(reportResponse) {
-  // Create workbook
   const wb = XLSX.utils.book_new()
   
   const reportData = reportResponse.employees || []
   const summary = reportResponse.summary || {}
   
-  // Check if report is empty
   if (reportData.length === 0) {
     const emptyData = [
       ['Employee Performance Report'],
@@ -444,14 +869,12 @@ async function exportAsXLSX(reportResponse) {
     const ws = XLSX.utils.aoa_to_sheet(emptyData)
     XLSX.utils.book_append_sheet(wb, ws, 'Report')
   } else {
-    // Prepare data for Excel
     const excelData = [
       ['Employee Performance Report'],
       [''],
       []
     ]
     
-    // Add filters info
     if (exportFilters.value.dateRangeStart || exportFilters.value.dateRangeEnd) {
       const startDate = exportFilters.value.dateRangeStart || 'N/A'
       const endDate = exportFilters.value.dateRangeEnd || 'N/A'
@@ -466,7 +889,6 @@ async function exportAsXLSX(reportResponse) {
     excelData.push(['Generated on:', new Date().toLocaleString()])
     excelData.push([''])
     
-    // Add headers
     excelData.push([
       'Employee Name',
       'Role',
@@ -478,7 +900,6 @@ async function exportAsXLSX(reportResponse) {
       'Total Tasks'
     ])
     
-    // Add data rows
     reportData.forEach(row => {
       excelData.push([
         row.employeeName,
@@ -492,7 +913,6 @@ async function exportAsXLSX(reportResponse) {
       ])
     })
     
-    // Add summary
     excelData.push([''])
     excelData.push(['Summary Statistics'])
     excelData.push(['Total Employees:', summary.totalEmployees || 0])
@@ -502,10 +922,8 @@ async function exportAsXLSX(reportResponse) {
     excelData.push(['Total Completed Tasks:', summary.totalCompleted || 0])
     excelData.push(['Grand Total Tasks:', summary.grandTotal || 0])
     
-    // Create worksheet
     const ws = XLSX.utils.aoa_to_sheet(excelData)
     
-    // Set column widths
     ws['!cols'] = [
       { wch: 20 },
       { wch: 15 },
@@ -520,33 +938,28 @@ async function exportAsXLSX(reportResponse) {
     XLSX.utils.book_append_sheet(wb, ws, 'Employee Report')
   }
   
-  // Save the file
   const fileName = generateFileName() + '.xlsx'
   XLSX.writeFile(wb, fileName)
 }
 
-// Main export function
+// Export report
 async function exportReport() {
   try {
     exporting.value = true
     
-    // Generate report data from backend
     const reportData = await generateReportData()
     
-    // Export based on format
     if (exportOptions.value.format === 'pdf') {
       await exportAsPDF(reportData)
     } else if (exportOptions.value.format === 'xlsx') {
       await exportAsXLSX(reportData)
     }
     
-    // Show success message
     const message = reportData.employees && reportData.employees.length === 0 
       ? 'Export completed successfully. No data available for the selected filters.'
       : 'Report exported successfully!'
     showNotification(message, 'success')
     
-    // Close modal
     closeExportModal()
   } catch (error) {
     console.error('Export error:', error)
@@ -559,7 +972,6 @@ async function exportReport() {
 // Close export modal
 function closeExportModal() {
   showExportModal.value = false
-  // Reset filters and options
   exportFilters.value = {
     dateRangeStart: '',
     dateRangeEnd: '',
@@ -588,9 +1000,20 @@ function showNotification(message, type = 'success') {
 // Initialize
 onMounted(async () => {
   await authStore.initializeAuth()
-  await fetchCurrentUserProfile() // Fetch current user's full profile first
-  await fetchEmployees()
+  await fetchCurrentUserProfile()
   await fetchDepartments()
+  await fetchEmployees()
+
+  // 🔽 new code
+  for (const emp of employees.value) {
+    if (!employeeTasksMap.value[emp.id]) {
+      const tasks = await fetchEmployeeTasks(emp.id)
+      employeeTasksMap.value[emp.id] = tasks
+    }
+  }
+
+  await fetchAllTasks()
+  console.log('Initialization complete. Employees:', employees.value.length, 'Tasks:', allTasks.value.length)
 })
 </script>
 
@@ -635,10 +1058,6 @@ onMounted(async () => {
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }
 
-.export-btn svg {
-  flex-shrink: 0;
-}
-
 .employees-content {
   background: white;
   border-radius: 8px;
@@ -646,9 +1065,26 @@ onMounted(async () => {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
+.info-message {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: #e3f2fd;
+  border: 1px solid #2196f3;
+  border-radius: 8px;
+  color: #1565c0;
+  font-size: 14px;
+  margin-bottom: 20px;
+}
+
+.info-message svg {
+  flex-shrink: 0;
+}
+
 .employees-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 20px;
 }
 
@@ -658,6 +1094,9 @@ onMounted(async () => {
   border-radius: 8px;
   border: 1px solid #e9ecef;
   transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .employee-card:hover {
@@ -665,20 +1104,323 @@ onMounted(async () => {
   transform: translateY(-2px);
 }
 
+.employee-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+}
+
 .employee-card h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #2c3e50;
+  flex: 1;
+}
+
+.role-badge {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.role-director {
+  background: #e74c3c;
+  color: white;
+}
+
+.role-manager {
+  background: #3498db;
+  color: white;
+}
+
+.role-employee {
+  background: #95a5a6;
+  color: white;
+}
+
+.role-default {
+  background: #ecf0f1;
+  color: #7f8c8d;
+}
+
+.department-info {
+  margin: 0;
+  font-size: 14px;
+  color: #6c757d;
+}
+
+.task-summary {
+  background: white;
+  padding: 16px;
+  border-radius: 6px;
+  border: 1px solid #dee2e6;
+}
+
+.task-summary h4 {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #495057;
+}
+
+.task-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px;
+  border-radius: 6px;
+  gap: 4px;
+}
+
+.stat-item.unassigned {
+  background: #fff3cd;
+  border: 1px solid #ffc107;
+}
+
+.stat-item.ongoing {
+  background: #cfe2ff;
+  border: 1px solid #0d6efd;
+}
+
+.stat-item.review {
+  background: #cff4fc;
+  border: 1px solid #0dcaf0;
+}
+
+.stat-item.completed {
+  background: #d1e7dd;
+  border: 1px solid #198754;
+}
+
+.stat-label {
+  font-size: 11px;
+  color: #495057;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #2c3e50;
+}
+
+.total-tasks {
+  text-align: center;
+  padding-top: 8px;
+  border-top: 1px solid #dee2e6;
+  font-size: 14px;
+  color: #495057;
+}
+
+.view-tasks-btn {
+  width: 100%;
+  padding: 10px;
+  background: #2980b9;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.view-tasks-btn:hover {
+  background: #1f6391;
+}
+
+/* Task Modal Styles */
+.task-modal {
+  max-width: 900px;
+}
+
+.modal-subtitle {
+  margin: 4px 0 0 0;
+  font-size: 14px;
+  color: #6c757d;
+  font-weight: normal;
+}
+
+.task-tabs {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px 0;
+  border-bottom: 2px solid #e9ecef;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.task-tabs li {
+  padding: 12px 20px;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: #6c757d;
+  font-weight: 500;
+}
+
+.task-tabs li:hover {
+  background: #f8f9fa;
+  color: #2c3e50;
+}
+
+.task-tabs li.active {
+  color: #2980b9;
+  border-bottom-color: #2980b9;
+  background: #f8f9fa;
+}
+
+.tab-label {
+  font-size: 14px;
+}
+
+.tab-count {
+  background: #e9ecef;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.task-tabs li.active .tab-count {
+  background: #2980b9;
+  color: white;
+}
+
+.task-list {
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.no-tasks {
+  text-align: center;
+  padding: 40px;
+  color: #6c757d;
+  font-size: 14px;
+}
+
+.task-item {
+  padding: 16px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  border: 1px solid #e9ecef;
+  transition: all 0.2s ease;
+}
+
+.task-item:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.task-item.overdue {
+  border-left: 4px solid #e74c3c;
+  background: #fee;
+}
+
+.task-item.due-soon {
+  border-left: 4px solid #f39c12;
+  background: #fff8e1;
+}
+
+.task-main h4 {
   margin: 0 0 8px 0;
   font-size: 16px;
   font-weight: 600;
   color: #2c3e50;
 }
 
-.employee-card p {
-  margin: 4px 0;
-  font-size: 14px;
-  color: #6c757d;
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
-/* Modal Styles */
+.task-badge,
+.priority-badge,
+.owner-badge,
+.collaborator-badge {
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-unassigned {
+  background: #ffc107;
+  color: #000;
+}
+
+.status-ongoing {
+  background: #0d6efd;
+  color: white;
+}
+
+.status-review {
+  background: #0dcaf0;
+  color: #000;
+}
+
+.status-completed {
+  background: #198754;
+  color: white;
+}
+
+.status-default {
+  background: #6c757d;
+  color: white;
+}
+
+.priority-badge {
+  background: #e74c3c;
+  color: white;
+}
+
+.owner-badge {
+  background: #8e44ad;
+  color: white;
+}
+
+.collaborator-badge {
+  background: #95a5a6;
+  color: white;
+}
+
+.task-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: #6c757d;
+  margin-bottom: 8px;
+}
+
+.task-description {
+  margin: 8px 0 0 0;
+  font-size: 14px;
+  color: #495057;
+  line-height: 1.5;
+}
+
+/* Modal Overlay */
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -827,7 +1569,7 @@ onMounted(async () => {
   opacity: 0.6;
 }
 
-/* Notification Styles */
+/* Notification */
 .notification {
   position: fixed;
   top: 20px;
@@ -882,6 +1624,18 @@ onMounted(async () => {
   
   .employees-grid {
     grid-template-columns: 1fr;
+  }
+  
+  .task-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .task-tabs {
+    font-size: 13px;
+  }
+  
+  .task-tabs li {
+    padding: 10px 16px;
   }
 }
 </style>
