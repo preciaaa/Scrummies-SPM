@@ -35,4 +35,12 @@ router.get('/projects', reportController.getProjectsOverviewReport);
  */
 router.post('/personal', reportController.generatePersonalReport);
 
+/**
+ * @route   POST /api/reports/department
+ * @desc    Generate department report with non-project tasks and department-level insights
+ * @body    { fromDate, toDate, outputFormat, requestingUserId }
+ * @access  Director only (role_id = 1) - can only access their own department
+ */
+router.post('/department', reportController.generateDepartmentReport);
+
 export default router;

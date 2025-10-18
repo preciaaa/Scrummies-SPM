@@ -740,6 +740,489 @@ class ReportService {
       throw this.createError('Failed to generate projects overview report');
     }
   }
+
+  /**
+   * Generate department report with non-project tasks and department-level insights
+   * Access: Directors only (role_id = 1)
+   */
+  async generateDepartmentReport(filters) {
+    try {
+      const { 
+        requestingUserId, 
+        fromDate, 
+        toDate, 
+        outputFormat = 'pdf'
+      } = filters;
+
+      // Validate access and get director's department
+      const directorProfile = await this.validateDepartmentReportAccess(requestingUserId);
+
+      // Fetch department tasks
+      const tasks = await this.fetchDepartmentTasks({
+        departmentId: directorProfile.department_id,
+        fromDate,
+        toDate
+      });
+
+      // Calculate aggregated summary
+      const summary = await this.calculateDepartmentReportSummary(tasks, filters);
+
+      // Format tasks for report
+      const formattedTasks = await this.formatTasksForDepartmentReport(tasks);
+
+      return {
+        department: {
+          id: directorProfile.department_id,
+          name: directorProfile.department?.name || 'N/A'
+        },
+        directorProfile: {
+          id: directorProfile.id,
+          fullname: directorProfile.fullname,
+          email: directorProfile.email
+        },
+        tasks: formattedTasks,
+        summary,
+        filters: {
+          fromDate,
+          toDate,
+          outputFormat
+        },
+        generatedAt: new Date().toISOString(),
+        totalRecords: formattedTasks.length
+      };
+    } catch (error) {
+      console.error('❌ Error generating department report:', error);
+      throw this.createError(error.message || 'Failed to generate department report');
+    }
+  }
+
+  /**
+   * Validate access for department report generation - Directors only
+   */
+  async validateDepartmentReportAccess(requestingUserId) {
+    try {
+      const { data: directorProfile, error } = await this.supabase
+        .from('profiles')
+        .select(`
+          id,
+          fullname,
+          email,
+          role_id,
+          department_id,
+          role:role_id(role_id, name),
+          department:department_id(dept_id, name)
+        `)
+        .eq('id', requestingUserId)
+        .single();
+
+      if (error) {
+        throw this.createError('Unable to verify user permissions', 403);
+      }
+
+      // Only directors (role_id = 1) can access department reports
+      if (directorProfile.role_id !== 1) {
+        throw this.createError('Insufficient permissions. Only directors can access department reports.', 403);
+      }
+
+      if (!directorProfile.department_id) {
+        throw this.createError('Director must belong to a department to generate department reports', 400);
+      }
+
+      return directorProfile;
+    } catch (error) {
+      if (error.statusCode) throw error;
+      throw this.createError(`Failed to validate access: ${error.message}`, 403);
+    }
+  }
+
+  /**
+   * Fetch department tasks (non-project tasks only)
+   */
+  async fetchDepartmentTasks(filters) {
+    try {
+      const { departmentId, fromDate, toDate } = filters;
+
+      const selectFields = `
+        id,
+        title,
+        description,
+        status,
+        priority,
+        deadline,
+        created_at,
+        completed_datetime,
+        project_id,
+        owner,
+        createdBy,
+        project:project_id (
+          id,
+          title
+        )
+      `;
+
+      // Get users from the same department with role information
+      const { data: departmentUsers, error: usersError } = await this.supabase
+        .from('profiles')
+        .select('id, role_id')
+        .eq('department_id', departmentId);
+
+      if (usersError) throw usersError;
+
+      if (!departmentUsers || departmentUsers.length === 0) {
+        return []; // No users in department
+      }
+
+      const managerEmployeeIds = departmentUsers
+        .filter(user => [2, 3].includes(user.role_id))
+        .map(user => user.id);
+
+      const departmentMemberIds = departmentUsers.map(user => user.id);
+
+      const tasksMap = new Map();
+
+      // Fetch tasks assigned to department managers and employees (includes project tasks)
+      if (managerEmployeeIds.length > 0) {
+        const { data: ownedTasks, error: ownedError } = await this.supabase
+          .from('task')
+          .select(selectFields)
+          .in('owner', managerEmployeeIds);
+
+        if (ownedError) throw ownedError;
+
+        for (const task of ownedTasks || []) {
+          tasksMap.set(task.id, task);
+        }
+      }
+
+      // Include unassigned tasks created by department members
+      if (departmentMemberIds.length > 0) {
+        const { data: unassignedTasks, error: unassignedError } = await this.supabase
+          .from('task')
+          .select(selectFields)
+          .is('owner', null)
+          .in('createdBy', departmentMemberIds);
+
+        if (unassignedError) throw unassignedError;
+
+        for (const task of unassignedTasks || []) {
+          tasksMap.set(task.id, task);
+        }
+      }
+
+      let tasks = Array.from(tasksMap.values());
+
+      if (fromDate || toDate) {
+        const normalizeBoundary = (value, isEnd = false) => {
+          if (!value) return null;
+          const date = new Date(value);
+          if (Number.isNaN(date.getTime())) return null;
+          if (isEnd) {
+            date.setHours(23, 59, 59, 999);
+          } else {
+            date.setHours(0, 0, 0, 0);
+          }
+          return date;
+        };
+
+        const from = normalizeBoundary(fromDate);
+        const to = normalizeBoundary(toDate, true);
+
+        const dateMatchesRange = (dateValue) => {
+          if (!dateValue) return false;
+          const date = new Date(dateValue);
+          if (Number.isNaN(date.getTime())) return false;
+          if (from && date < from) return false;
+          if (to && date > to) return false;
+          return true;
+        };
+
+        tasks = tasks.filter(task => {
+          const hasDateInfo = Boolean(task.created_at) || Boolean(task.deadline);
+          const createdInRange = dateMatchesRange(task.created_at);
+          const deadlineInRange = dateMatchesRange(task.deadline);
+
+          if (!hasDateInfo) {
+            return true;
+          }
+
+          // Include task if either created_at or deadline falls within range
+          return createdInRange || deadlineInRange;
+        });
+      }
+
+      // Sort tasks by deadline (ascending, nulls last), then by title
+      tasks.sort((a, b) => {
+        const deadlineA = a.deadline ? new Date(a.deadline) : null;
+        const deadlineB = b.deadline ? new Date(b.deadline) : null;
+
+        const isValidA = deadlineA instanceof Date && !Number.isNaN(deadlineA?.getTime());
+        const isValidB = deadlineB instanceof Date && !Number.isNaN(deadlineB?.getTime());
+
+        if (isValidA && isValidB) {
+          const diff = deadlineA - deadlineB;
+          if (diff !== 0) return diff;
+        } else if (isValidA && !isValidB) {
+          return -1;
+        } else if (!isValidA && isValidB) {
+          return 1;
+        }
+
+        const titleA = (a.title || '').toLowerCase();
+        const titleB = (b.title || '').toLowerCase();
+        return titleA.localeCompare(titleB);
+      });
+
+      return tasks;
+    } catch (error) {
+      throw this.createError(`Failed to fetch department tasks: ${error.message}`);
+    }
+  }
+
+  /**
+   * Calculate aggregated summary for department report
+   */
+  async calculateDepartmentReportSummary(tasks, filters = {}) {
+    const summary = {
+      totalTasks: tasks.length,
+      completedTasks: 0,
+      ongoingTasks: 0,
+      overdueTasks: 0,
+      unassignedTasks: 0,
+      underReviewTasks: 0,
+      averageCompletionTime: 0,
+      completedOnTime: 0,
+      completedLate: 0,
+      completionRate: 0,
+      tasksByStatus: {},
+      tasksByPriority: {},
+      tasksByRole: {
+        manager: 0,
+        employee: 0,
+        unknown: 0
+      },
+      tasksCreatedOverTime: {}
+    };
+
+    let completionTimes = [];
+
+    // We need to fetch role information for each task owner
+    for (const task of tasks) {
+      const status = task.status?.toLowerCase() || 'unassigned';
+      const priority = task.priority?.toLowerCase() || 'medium';
+
+      // Count by status
+      summary.tasksByStatus[status] = (summary.tasksByStatus[status] || 0) + 1;
+      
+      // Count by priority
+      summary.tasksByPriority[priority] = (summary.tasksByPriority[priority] || 0) + 1;
+
+      // Status categorization
+      switch (status) {
+        case 'completed':
+          summary.completedTasks++;
+          // Calculate completion time if available
+          if (task.created_at && task.completed_datetime) {
+            const createdDate = new Date(task.created_at);
+            const completedDate = new Date(task.completed_datetime);
+            const diffTime = Math.abs(completedDate - createdDate);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            completionTimes.push(diffDays);
+          }
+          break;
+        case 'ongoing':
+          summary.ongoingTasks++;
+          break;
+        case 'under review':
+          summary.underReviewTasks++;
+          break;
+        case 'unassigned':
+        default:
+          summary.unassignedTasks++;
+          break;
+      }
+
+      const deadlineStatus = this.getDeadlineStatus(task);
+      task._deadlineStatus = deadlineStatus;
+
+      if (deadlineStatus === 'Overdue') {
+        summary.overdueTasks++;
+      } else if (deadlineStatus === 'Completed on time') {
+        summary.completedOnTime++;
+      } else if (deadlineStatus === 'Completed late') {
+        summary.completedLate++;
+      }
+
+      // Track when tasks were created for trend analysis
+      if (task.created_at) {
+        const createdDate = new Date(task.created_at);
+        const weekKey = this.getWeekKey(createdDate);
+        summary.tasksCreatedOverTime[weekKey] = (summary.tasksCreatedOverTime[weekKey] || 0) + 1;
+      }
+
+      // Count tasks by role (fetch owner's role)
+      if (task.owner) {
+        try {
+          const { data: ownerData } = await this.supabase
+            .from('profiles')
+            .select('role_id')
+            .eq('id', task.owner)
+            .single();
+
+          if (ownerData) {
+            // role_id: 1 = Director, 2 = Manager, 3 = Employee
+            switch (ownerData.role_id) {
+              case 2:
+                summary.tasksByRole.manager++;
+                break;
+              case 3:
+                summary.tasksByRole.employee++;
+                break;
+              default:
+                summary.tasksByRole.unknown++;
+                break;
+            }
+          } else {
+            summary.tasksByRole.unknown++;
+          }
+        } catch (error) {
+          console.warn(`Could not fetch role for task owner ${task.owner}`);
+          summary.tasksByRole.unknown++;
+        }
+      } else {
+        summary.tasksByRole.unknown++;
+      }
+    }
+
+    // Calculate average completion time
+    if (completionTimes.length > 0) {
+      summary.averageCompletionTime = Math.round(
+        completionTimes.reduce((sum, time) => sum + time, 0) / completionTimes.length
+      );
+    }
+
+    summary.completionRate = summary.totalTasks > 0
+      ? ((summary.completedTasks / summary.totalTasks) * 100).toFixed(2)
+      : '0.00';
+
+    return summary;
+  }
+
+  /**
+   * Format tasks for department report output with role information
+   */
+  async formatTasksForDepartmentReport(tasks) {
+    const formattedTasks = [];
+    const sortedTasks = [...tasks].sort((a, b) => {
+      const deadlineA = a.deadline ? new Date(a.deadline) : null;
+      const deadlineB = b.deadline ? new Date(b.deadline) : null;
+
+      const isValidA = deadlineA instanceof Date && !Number.isNaN(deadlineA?.getTime());
+      const isValidB = deadlineB instanceof Date && !Number.isNaN(deadlineB?.getTime());
+
+      if (isValidA && isValidB) {
+        const diff = deadlineA - deadlineB;
+        if (diff !== 0) return diff;
+      } else if (isValidA && !isValidB) {
+        return -1;
+      } else if (!isValidA && isValidB) {
+        return 1;
+      }
+
+      const titleA = (a.title || '').toLowerCase();
+      const titleB = (b.title || '').toLowerCase();
+      return titleA.localeCompare(titleB);
+    });
+
+    for (const task of sortedTasks) {
+      // Fetch owner profile with role information
+      let ownerProfile = { fullname: 'N/A', email: 'N/A', role: { name: 'N/A' } };
+      if (task.owner) {
+        try {
+          const { data } = await this.supabase
+            .from('profiles')
+            .select(`
+              fullname, 
+              email,
+              role_id,
+              role:role_id(name)
+            `)
+            .eq('id', task.owner)
+            .single();
+          
+          if (data) {
+            ownerProfile = {
+              fullname: data.fullname || 'N/A',
+              email: data.email || 'N/A',
+              role: { name: data.role?.name || 'N/A' }
+            };
+          }
+        } catch (error) {
+          console.warn(`Could not fetch owner profile for task ${task.id}`);
+        }
+      }
+
+      // Fetch creator profile
+      let creatorProfile = { fullname: 'N/A' };
+      if (task.createdBy) {
+        try {
+          const { data } = await this.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', task.createdBy)
+            .single();
+          
+          if (data) {
+            creatorProfile = { fullname: data.fullname || 'N/A' };
+          }
+        } catch (error) {
+          console.warn(`Could not fetch creator profile for task ${task.id}`);
+        }
+      }
+
+      const deadlineStatus = task._deadlineStatus ?? this.getDeadlineStatus(task);
+
+      formattedTasks.push({
+        id: task.id,
+        title: task.title,
+        description: task.description,
+        status: task.status,
+        priority: task.priority,
+        deadline: task.deadline,
+        created_at: task.created_at,
+        completed_datetime: task.completed_datetime,
+        deadlineStatus,
+        owner_profile: {
+          fullname: ownerProfile.fullname,
+          email: ownerProfile.email,
+          role: {
+            name: ownerProfile.role.name
+          }
+        },
+        creator_profile: {
+          fullname: creatorProfile.fullname
+        },
+        project: task.project
+          ? {
+              id: task.project.id ?? null,
+              title: task.project.title || null
+            }
+          : null
+      });
+    }
+
+    return formattedTasks;
+  }
+
+  /**
+   * Helper method to get week key for trend analysis
+   */
+  getWeekKey(date) {
+    const year = date.getFullYear();
+    const firstDayOfYear = new Date(year, 0, 1);
+    const pastDaysOfYear = (date - firstDayOfYear) / 86400000;
+    const weekNumber = Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);
+    return `${year}-W${weekNumber.toString().padStart(2, '0')}`;
+  }
 }
 
 export default ReportService;
