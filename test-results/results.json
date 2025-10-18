@@ -1,0 +1,610 @@
+{
+  "config": {
+    "configFile": "D:\\GitHub\\Scrummies-SPM\\playwright.config.js",
+    "rootDir": "D:/GitHub/Scrummies-SPM/backend/tests/functional",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "reporter": [
+      [
+        "html",
+        {
+          "outputFolder": "playwright-report"
+        }
+      ],
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "quiet": false,
+    "projects": [
+      {
+        "outputDir": "D:/GitHub/Scrummies-SPM/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "D:/GitHub/Scrummies-SPM/backend/tests/functional",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.56.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "ProjectService.functional.test.js",
+      "file": "ProjectService.functional.test.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Project Management - Functional Tests",
+          "file": "ProjectService.functional.test.js",
+          "line": 78,
+          "column": 6,
+          "specs": [],
+          "suites": [
+            {
+              "title": "User Story: Create a New Project",
+              "file": "ProjectService.functional.test.js",
+              "line": 93,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should create a new project with valid title and description",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-d62d381ce1969b2f41c1",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 105,
+                  "column": 5
+                },
+                {
+                  "title": "should not create project with empty title",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-b3a6c281b56779c649a8",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 126,
+                  "column": 5
+                },
+                {
+                  "title": "should not create project with duplicate name",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-44bfe950287c490f13cd",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 139,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "User Story: View All User Projects",
+              "file": "ProjectService.functional.test.js",
+              "line": 155,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should display all projects owned by user",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-d7aa8b160993c95c0dc4",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 167,
+                  "column": 5
+                },
+                {
+                  "title": "should display projects where user is a collaborator",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-60fcc43ec1eea888f6ba",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 187,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "User Story: Invite Collaborators to Project",
+              "file": "ProjectService.functional.test.js",
+              "line": 212,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should successfully invite a collaborator to project",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-be0943db31109c469a2a",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 225,
+                  "column": 5
+                },
+                {
+                  "title": "should prevent inviting the same collaborator twice",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-32b361ca24b8557a4d3b",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 244,
+                  "column": 5
+                },
+                {
+                  "title": "invited collaborator should receive notification",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-df6e170d5bc9bfd0ef72",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 265,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "User Story: Remove Collaborator from Project",
+              "file": "ProjectService.functional.test.js",
+              "line": 286,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should remove collaborator from project",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-ce0be73fb449c45191a1",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 298,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "User Story: Transfer Project Ownership",
+              "file": "ProjectService.functional.test.js",
+              "line": 325,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should transfer ownership to an existing collaborator",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-5070c9e0f1383da87768",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 338,
+                  "column": 5
+                },
+                {
+                  "title": "should not allow transfer to non-collaborator",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-30c2dc3bc3eb630bf9a2",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 373,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "User Story: View Project Collaborators",
+              "file": "ProjectService.functional.test.js",
+              "line": 393,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should display all project collaborators with their details",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-485c0ae2ac168f4bd62a",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 405,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "User Story: Update Project Details",
+              "file": "ProjectService.functional.test.js",
+              "line": 437,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should allow owner to update project title and description",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-364677594f272e63f2ce",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 449,
+                  "column": 5
+                },
+                {
+                  "title": "should prevent collaborator from editing project details",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-f67d17e52fafb81d3ef3",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 474,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "User Story: Delete Project",
+              "file": "ProjectService.functional.test.js",
+              "line": 499,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should allow owner to delete project with confirmation",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-dca1d883e0f92721642a",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 512,
+                  "column": 5
+                },
+                {
+                  "title": "should prevent deletion when confirmation is cancelled",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-ddcdb4f56be7ba1a421d",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 531,
+                  "column": 5
+                },
+                {
+                  "title": "should prevent non-owner from deleting project",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-4d4ad292c443ea6a1e33",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 547,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "Edge Cases and Error Handling",
+              "file": "ProjectService.functional.test.js",
+              "line": 572,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should handle network errors gracefully",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-2149b5bebefdea67f644",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 573,
+                  "column": 5
+                },
+                {
+                  "title": "should handle concurrent project creation",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-a9041feadb4e4f4a407d",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 579,
+                  "column": 5
+                },
+                {
+                  "title": "should handle special characters in project names",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-e8da7d64d6434e21a49e",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 597,
+                  "column": 5
+                },
+                {
+                  "title": "should handle very long project descriptions",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-2f2b967b139a2b4c053e",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 605,
+                  "column": 5
+                }
+              ]
+            },
+            {
+              "title": "Performance and Scalability",
+              "file": "ProjectService.functional.test.js",
+              "line": 618,
+              "column": 8,
+              "specs": [
+                {
+                  "title": "should handle viewing many projects efficiently",
+                  "ok": true,
+                  "tags": [],
+                  "tests": [
+                    {
+                      "timeout": 60000,
+                      "annotations": [],
+                      "expectedStatus": "passed",
+                      "projectId": "chromium",
+                      "projectName": "chromium",
+                      "results": [],
+                      "status": "skipped"
+                    }
+                  ],
+                  "id": "f828e4ad772bdd3794d8-1976f5fe38ff525f2252",
+                  "file": "ProjectService.functional.test.js",
+                  "line": 619,
+                  "column": 5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2025-10-18T19:15:56.474Z",
+    "duration": 33.77800000000002,
+    "expected": 0,
+    "skipped": 22,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

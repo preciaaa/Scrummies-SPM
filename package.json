@@ -1,4 +1,7 @@
 {
+  "name": "scrummies-spm",
+  "version": "1.0.0",
+  "type": "module",
   "dependencies": {
     "@fullcalendar/core": "^6.1.19",
     "@fullcalendar/daygrid": "^6.1.19",
@@ -9,6 +12,15 @@
     "node": "^24.8.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.56.1",
     "cross-env": "^10.1.0"
+  },
+  "scripts": {
+    "test:functional": "playwright test backend/tests/functional/",
+    "test:functional:ui": "playwright test backend/tests/functional/ --ui",
+    "test:functional:headed": "playwright test backend/tests/functional/ --headed",
+    "test:functional:debug": "playwright test backend/tests/functional/ --debug",
+    "test:functional:report": "playwright show-report",
+    "test:projects": "playwright test backend/tests/functional/ProjectService.functional.test.js"
   }
 }
