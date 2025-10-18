@@ -17,6 +17,7 @@ class ProjectController {
     this.inviteCollaborator = this.inviteCollaborator.bind(this);
     this.removeCollaborator = this.removeCollaborator.bind(this);
     this.getProjectMembers = this.getProjectMembers.bind(this);
+    this.transferOwnership = this.transferOwnership.bind(this);
   }
 
   async listProjects(_req, res) {
@@ -153,6 +154,17 @@ class ProjectController {
       res.json({ members });
     } catch (error) {
       this.handleError(res, error);
+    }
+  }
+
+  async transferOwnership(req, res) {
+    try {
+      const { projectId } = req.params;
+      const { currentOwnerId, newOwnerId } = req.body || {};
+      const result = await this.projectService.transferOwnership({ projectId, currentOwnerId, newOwnerId });
+      res.json(result);
+    } catch (error) {
+      this.handleError(res, error, 400);
     }
   }
 

@@ -7,10 +7,13 @@
       </div>
 
       <div class="modal-body">
-        <!-- Invite Button Section -->
-        <div v-if="isOwner" class="invite-section">
+        <!-- Owner Actions -->
+        <div v-if="isOwner" class="invite-section" style="display:flex; gap: 8px;">
           <button class="btn-invite" @click="openInviteModal">
             <span class="icon">➕</span> Invite Collaborators
+          </button>
+          <button class="btn-invite" style="background:#334155" @click="openTransferModal">
+            <span class="icon">🔁</span> Transfer Ownership
           </button>
         </div>
 
@@ -68,6 +71,36 @@
       @close="inviteModalOpen = false"
       @invitations-sent="handleInvitationsSent"
     />
+
+    <!-- Transfer Ownership Modal -->
+    <div v-if="transferModalOpen" class="modal-overlay" @click.self="closeTransferModal">
+      <div class="confirm-dialog">
+        <div class="confirm-header">
+          <h3>Transfer Project Ownership</h3>
+        </div>
+        <div class="confirm-body">
+          <p>
+            Select a collaborator to become the new owner. You will become a regular collaborator.
+          </p>
+          <p class="warning-text">
+            ⚠️ Warning: Ownership transfer changes permissions. Only proceed if you trust the new owner.
+          </p>
+          <div class="field">
+            <label for="newOwner">New Owner</label>
+            <select id="newOwner" v-model="selectedNewOwner" class="select select-lg">
+              <option disabled value="">-- Select collaborator --</option>
+              <option v-for="c in collaborators" :key="c.id" :value="c.id">{{ c.fullname || c.id }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="confirm-footer">
+          <button class="btn-cancel" @click="closeTransferModal">Cancel</button>
+          <button class="btn-confirm" :disabled="!selectedNewOwner || transferring" @click="confirmTransfer">
+            {{ transferring ? 'Transferring...' : 'Confirm Transfer' }}
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Confirmation Dialog -->
     <div v-if="showConfirmDialog" class="modal-overlay" @click.self="cancelRemove">
@@ -130,7 +163,10 @@ export default {
       showConfirmDialog: false,
       userToRemove: null,
       removing: null,
-      inviteModalOpen: false
+      inviteModalOpen: false,
+      transferModalOpen: false,
+      selectedNewOwner: '',
+      transferring: false
     }
   },
   watch: {
@@ -245,6 +281,49 @@ export default {
 
     openInviteModal() {
       this.inviteModalOpen = true;
+    },
+
+    openTransferModal() {
+      const confirmed = window.confirm(
+        'Transferring ownership will make the selected member the new owner. Your access will change to a regular collaborator and you may lose certain permissions. Do you want to continue?'
+      );
+      if (!confirmed) return;
+      this.transferModalOpen = true;
+    },
+
+    closeTransferModal() {
+      this.transferModalOpen = false;
+      this.selectedNewOwner = '';
+    },
+
+    async confirmTransfer() {
+      if (!this.selectedNewOwner) return;
+      this.transferring = true;
+      try {
+        const currentUser = JSON.parse(sessionStorage.getItem('profile') || '{}');
+        const body = {
+          currentOwnerId: currentUser?.id,
+          newOwnerId: this.selectedNewOwner
+        };
+        const res = await fetch(`/api/projects/${this.projectId}/transfer-owner`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to transfer ownership');
+        }
+        // Refresh collaborators to reflect changes
+        await this.fetchCollaborators();
+        this.closeTransferModal();
+        this.$emit('ownership-transferred', { newOwnerId: this.selectedNewOwner });
+      } catch (e) {
+        console.error('❌ Ownership transfer failed:', e);
+        this.error = e.message;
+      } finally {
+        this.transferring = false;
+      }
     },
 
     handleInvitationsSent(count) {
@@ -583,5 +662,37 @@ export default {
 
 .btn-confirm:hover {
   background-color: #b91c1c;
+}
+
+/* Transfer ownership modal select styling */
+.field {
+  margin-top: 0.75rem;
+}
+
+.select {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #e4e4e7;
+  border-radius: 0.375rem;
+}
+
+.select.select-lg {
+  font-size: 1.125rem; /* larger font for better readability */
+  line-height: 1.6;
+  padding: 0.75rem 1rem; /* increase padding for touch targets */
+}
+
+/* Ensure dropdown items also scale */
+.select.select-lg option {
+  font-size: inherit;
+}
+
+/* Improve field label readability */
+.field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #18181b;
 }
 </style>

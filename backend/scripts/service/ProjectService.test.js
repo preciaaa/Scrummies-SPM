@@ -300,4 +300,52 @@ describe('ProjectService', () => {
     const result = await service.removeCollaborator(1, 'u1');
     expect(result.success).toBe(true);
   });
+
+  // ---------------------------------------------------
+  // transferOwnership()
+  // ---------------------------------------------------
+  test('transferOwnership() validates inputs and ownership', async () => {
+    await expect(service.transferOwnership({})).rejects.toThrow(/required/);
+
+    const fromMock = jest.fn()
+      // get project (owner mismatch)
+      .mockReturnValueOnce(createSupabaseMock({ data: { id: 1, owner: 'ownerA' } }))
+    supabase.from = fromMock;
+
+    await expect(service.transferOwnership({ projectId: 1, currentOwnerId: 'ownerB', newOwnerId: 'u2' }))
+      .rejects.toThrow(/Only the current project owner/);
+  });
+
+  test('transferOwnership() requires newOwner be collaborator', async () => {
+    const fromMock = jest.fn()
+      // get project (owner ok)
+      .mockReturnValueOnce(createSupabaseMock({ data: { id: 1, owner: 'ownerA' } }))
+      // collaborator check (none)
+      .mockReturnValueOnce(createSupabaseMock({ data: null }));
+    supabase.from = fromMock;
+
+    await expect(service.transferOwnership({ projectId: 1, currentOwnerId: 'ownerA', newOwnerId: 'u2' }))
+      .rejects.toThrow(/existing project collaborator/);
+  });
+
+  test('transferOwnership() updates owner and adjusts collaborators', async () => {
+    const fromMock = jest.fn()
+      // get project
+      .mockReturnValueOnce(createSupabaseMock({ data: { id: 1, owner: 'ownerA' } }))
+      // collaborator check (exists)
+      .mockReturnValueOnce(createSupabaseMock({ data: { id: 10 } }))
+      // update owner
+      .mockReturnValueOnce(createSupabaseMock({ data: { id: 1, owner: 'u2' } }))
+      // prev owner collab check (none)
+      .mockReturnValueOnce(createSupabaseMock({ data: null }))
+      // insert prev owner collab
+      .mockReturnValueOnce(createSupabaseMock({ data: { id: 11 } }))
+      // cleanup remove new owner from collabs
+      .mockReturnValueOnce(createSupabaseMock({ data: null }));
+    supabase.from = fromMock;
+
+    const result = await service.transferOwnership({ projectId: 1, currentOwnerId: 'ownerA', newOwnerId: 'u2' });
+    expect(result.success).toBe(true);
+    expect(result.project.owner).toBe('u2');
+  });
 });

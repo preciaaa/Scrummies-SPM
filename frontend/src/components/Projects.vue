@@ -70,6 +70,7 @@
       :currentUserId="currentUser ? currentUser.id : null"
       :currentUserDepartment="currentUser ? currentUser.department_id : null"
       :isOwner="isCurrentUserOwner"
+      @ownership-transferred="handleOwnershipTransferred"
     />
 
     <!-- Notification -->
@@ -266,6 +267,20 @@ export default {
       console.log('👤 Current user:', this.currentUser);
       console.log('🔑 Is owner:', this.isCurrentUserOwner);
       this.collaboratorModalOpen = true;
+    },
+
+    async handleOwnershipTransferred({ newOwnerId }) {
+      try {
+        // Refresh projects from server so owner field updates
+        await this.fetchProjects();
+        // Update selectedProject with refreshed data
+        this.selectedProject = this.projects.find(p => p.id === this.selectedProjectId) || null;
+        this.showNotification('Ownership transferred successfully.');
+      } catch (e) {
+        console.error('Error refreshing projects after ownership transfer:', e);
+      } finally {
+        this.collaboratorModalOpen = false;
+      }
     },
 
     viewDetails(projectId) {
