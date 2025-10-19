@@ -51,6 +51,19 @@ class NotificationService {
     return data[0];
   }
 
+  async deleteNotification(id) {
+    if (!id) throw this.createError('Notification ID is required', 400);
+
+    const { error } = await this.supabase
+      .from('notification')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw this.createError(error.message, error.status || 500);
+
+    return true;
+  }
+
   async createTaskAssignmentNotification(taskId, assignerId, newOwnerId) {
     try {
       // Get task details
