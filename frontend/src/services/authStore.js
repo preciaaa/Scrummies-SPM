@@ -6,10 +6,11 @@ const user = ref(null)
 const session = ref(null)
 const loading = ref(true)
 const initialized = ref(false)
+const profile = ref(null) // Store the full profile from database
 
 // Computed properties
 const isAuthenticated = computed(() => !!session.value && !!user.value)
-const userProfile = computed(() => user.value ? getUserProfile(user.value) : null)
+const userProfile = computed(() => profile.value || (user.value ? getUserProfile(user.value) : null))
 
 // Authentication store
 export const useAuthStore = () => {
@@ -27,9 +28,22 @@ export const useAuthStore = () => {
         session.value = currentSession
         user.value = currentSession.user
         
-        // Update sessionStorage for backward compatibility
-        sessionStorage.setItem('isLoggedIn', 'true')
-        sessionStorage.setItem('profile', JSON.stringify(getUserProfile(currentSession.user)))
+        // Fetch full profile data from database
+        if (currentSession.user?.id) {
+          const fullProfile = await authService.getProfile(currentSession.user.id)
+          if (fullProfile) {
+            profile.value = fullProfile
+            // Update sessionStorage with full profile
+            sessionStorage.setItem('isLoggedIn', 'true')
+            sessionStorage.setItem('profile', JSON.stringify(fullProfile))
+          } else {
+            // Fallback to user metadata if profile not found
+            const metadataProfile = getUserProfile(currentSession.user)
+            profile.value = metadataProfile
+            sessionStorage.setItem('isLoggedIn', 'true')
+            sessionStorage.setItem('profile', JSON.stringify(metadataProfile))
+          }
+        }
       } else {
         // Clear storage if no session
         sessionStorage.removeItem('isLoggedIn')
@@ -37,17 +51,26 @@ export const useAuthStore = () => {
       }
 
       // Listen for auth changes
-      authService.onAuthStateChange((event, newSession) => {
+      authService.onAuthStateChange(async (event, newSession) => {
         console.log('Auth state change:', event, newSession)
         
         session.value = newSession
         user.value = newSession?.user || null
 
         if (newSession?.user) {
+          // Fetch full profile from database
+          const fullProfile = await authService.getProfile(newSession.user.id)
+          if (fullProfile) {
+            profile.value = fullProfile
+            sessionStorage.setItem('profile', JSON.stringify(fullProfile))
+          } else {
+            profile.value = getUserProfile(newSession.user)
+            sessionStorage.setItem('profile', JSON.stringify(getUserProfile(newSession.user)))
+          }
           sessionStorage.setItem('isLoggedIn', 'true')
-          sessionStorage.setItem('profile', JSON.stringify(getUserProfile(newSession.user)))
           window.dispatchEvent(new Event('login-success'))
         } else {
+          profile.value = null
           sessionStorage.removeItem('isLoggedIn')
           sessionStorage.removeItem('profile')
           window.dispatchEvent(new Event('logout'))
@@ -66,6 +89,10 @@ export const useAuthStore = () => {
   const login = async (email, password) => {
     try {
       const authResponse = await authService.signIn(email, password)
+      // Store the full profile data
+      if (authResponse.profile) {
+        profile.value = authResponse.profile
+      }
       // State will be updated automatically via onAuthStateChange
       return authResponse
     } catch (error) {
@@ -77,6 +104,10 @@ export const useAuthStore = () => {
   const signup = async (email, password, fullname, role_id, department_id) => {
     try {
       const authResponse = await authService.signUp(email, password, fullname, role_id, department_id)
+      // Store the profile data
+      if (authResponse.profile) {
+        profile.value = authResponse.profile
+      }
       // State will be updated automatically via onAuthStateChange
       return authResponse
     } catch (error) {
@@ -88,6 +119,7 @@ export const useAuthStore = () => {
   const logout = async () => {
     try {
       await authService.signOut()
+      profile.value = null
       // State will be updated automatically via onAuthStateChange
     } catch (error) {
       console.error('Logout error:', error)
