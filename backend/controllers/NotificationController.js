@@ -6,8 +6,11 @@ class NotificationController {
 
     this.getNotificationByUser = this.getNotificationByUser.bind(this);
     this.updateNotificationStatus = this.updateNotificationStatus.bind(this);
+    this.deleteNotification = this.deleteNotification.bind(this);
     this.createTaskAssignmentNotification = this.createTaskAssignmentNotification.bind(this);
     this.createTaskCollaboratorNotification = this.createTaskCollaboratorNotification.bind(this);
+    this.createProjectOwnershipChangeNotifications = this.createProjectOwnershipChangeNotifications.bind(this);
+    this.createCollaborationInviteNotification = this.createCollaborationInviteNotification.bind(this);
   }
 
   async getNotificationByUser(req, res) {
@@ -43,6 +46,19 @@ class NotificationController {
     }
   }
 
+  async deleteNotification(req, res) {
+    try {
+      const { id } = req.params;
+      const success = await this.notificationService.deleteNotification(id);
+      if (success) {
+        res.status(200).json({ message: 'Notification deleted successfully' });
+      } else {
+        res.status(400).json({ error: 'Failed to delete notification' });
+      }
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
 
   async createTaskAssignmentNotification(req, res) {
     try {
@@ -71,6 +87,38 @@ class NotificationController {
       this.handleError(res, error);
     }
   }
+
+  async createProjectOwnershipChangeNotifications(req, res) {
+    try {
+      const { projectId, currentOwnerId, newOwnerId } = req.body;
+      const success = await this.notificationService.createProjectOwnershipChangeNotifications({ projectId, currentOwnerId, newOwnerId });
+      if (success) {
+        res.status(201).json({ message: 'Project ownership change notifications created successfully' });
+      } else {
+        res.status(400).json({ error: 'Failed to create project ownership change notifications' });
+      }
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
+  async createCollaborationInviteNotification(req, res) {
+    try {
+      const { taskTitle, inviterName, deadline, receivedBy, isSubtask } = req.body;
+      const notification = await this.notificationService.createCollaborationInviteNotification({
+        taskTitle,
+        inviterName,
+        deadline,
+        receivedBy,
+        isSubtask
+      });
+      res.status(201).json({ notification });
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
+
 
   handleError(res, error, defaultStatus = 500) {
     const status = error?.statusCode || error?.status || defaultStatus;
