@@ -19,6 +19,7 @@
       <div class="notification-header d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
         <strong>Notifications</strong>
         <button class="btn btn-link btn-sm" @click="markAllRead">Mark all read</button>
+        <button class="btn btn-link btn-sm" @click="clearAll">Clear all</button>
       </div>
 
       <div class="notification-list">
@@ -42,6 +43,14 @@
                 <small v-if="notification.type" class="badge" :class="getTypeBadgeClass(notification.type)">
                   {{ formatType(notification.type) }}
                 </small>
+                <button 
+                  class="btn btn-sm btn-outline-danger p-0 ms-2"
+                  style="width: 20px; height: 20px; font-size: 0.8rem; line-height: 1;"
+                  @click="deleteNotification(notification.id)"
+                  title="Delete notification"
+                >
+                  &times;
+                </button>
               </div>
             </div>
           </div>
@@ -108,6 +117,7 @@ async function fetchNotifications() {
       type: n.type,
       date: new Date(n.created_at || n.date)
     }))
+    .sort((a, b) => b.date - a.date)
   } catch (err) {
     console.error(err)
   }
@@ -139,6 +149,45 @@ async function markAllRead() {
     await Promise.all(unreadNotifications.map(n => toggleRead(n)));
   } catch (err) {
     console.error('Failed to mark all notifications as read', err);
+  }
+}
+
+async function clearAll() {
+  if (!notifications.value.length) {
+    alert("No notifications to clear.");
+    return;
+  }
+
+  const confirmed = confirm("Are you sure you want to delete all notifications?");
+  if (!confirmed) return;
+
+  try {
+    await Promise.all(
+      notifications.value.map(n =>
+        fetch(`http://localhost:5000/api/notifications/${n.id}`, { method: 'DELETE' })
+      )
+    );
+    notifications.value = [];
+    console.log("✅ All notifications cleared.");
+  } catch (err) {
+    console.error("❌ Failed to clear notifications:", err);
+    alert("Failed to clear notifications. Please try again.");
+  }
+}
+
+
+async function deleteNotification(id) {
+  try {
+    const res = await fetch(`http://localhost:5000/api/notifications/${id}`, {
+      method: 'DELETE'
+    });
+    if (!res.ok) throw new Error('Failed to delete notification');
+
+    // Remove from local list
+    notifications.value = notifications.value.filter(n => n.id !== id);
+    console.log('Deleted notification', id);
+  } catch (err) {
+    console.error(err);
   }
 }
 

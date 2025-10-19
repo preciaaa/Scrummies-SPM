@@ -366,6 +366,19 @@ function toggleCollaborator(collaboratorId: string) {
     }
   }
 }
+function getChangedFields(): string[] {
+  const changes: string[] = []
+
+  if (!props.task) return changes
+
+  if (form.title !== props.task.title) changes.push('title')
+  if ((form.description || '') !== (props.task.description || '')) changes.push('description')
+  if (form.priority !== (props.task.priority || '5')) changes.push('priority')
+  if (form.deadline !== (props.task.deadline?.split('T')[0] || '')) changes.push('deadline')
+  if (form.status !== (props.task.status || 'ongoing')) changes.push('status')
+
+  return changes
+}
 
 // Sync props → form when editing existing task
 watch(
@@ -457,34 +470,27 @@ function close() {
 }
 
 async function save() {
-  // Validation
   if (titleError.value || deadlineError.value) {
     alert("⚠️ Please fix the errors before saving.")
     return
   }
 
   if (!props.task?.id) {
-    console.error("No task ID provided")
     alert("❌ Error: No task ID provided")
     return
   }
 
-  // Additional confirmation if completing task with subtasks
+  // Confirmation if completing task with subtasks
   if (form.status === 'completed' && originalStatus.value !== 'completed' && subtaskCount.value > 0) {
     const confirmed = confirm(
       `⚠️ This task has ${subtaskCount.value} subtask(s).\n\n` +
       `Marking it as completed will automatically complete all subtasks.\n\n` +
       `Do you want to continue?`
     )
-    if (!confirmed) {
-      return
-    }
+    if (!confirmed) return
   }
 
   try {
-    console.log("Saving task with ID:", props.task.id)
-    console.log("Form data:", form)
-
     const updatedTask: Task = {
       ...props.task,
       title: form.title,
@@ -494,14 +500,11 @@ async function save() {
       status: form.status,
     }
 
-    let statusChanged = false
     if (form.status === "completed" && originalStatus.value !== "completed") {
       updatedTask.completed_datetime = new Date().toISOString()
-      statusChanged = true
     } else if (form.status !== "completed" && originalStatus.value === "completed") {
       updatedTask.completed_datetime = undefined
-      statusChanged = true
-    } else if (form.status === "completed" && originalStatus.value === "completed") {
+    } else {
       updatedTask.completed_datetime = props.task.completed_datetime
     }
 
@@ -529,56 +532,57 @@ async function save() {
     const response = await res.json()
     const savedTask = response.task || updatedTask
 
-    // Update collaborators if owner and there are changes
-    if (isOwner.value && (collaboratorsToAdd.value.length > 0 || collaboratorsToRemove.value.length > 0)) {
-      await updateCollaborators(props.task.id)
+    const changedFields = getChangedFields()
+    const finalCollaboratorIds = Array.from(selectedCollaboratorIds.value).map(String)
+    let notifyIds: string[] = []
+    if (!isOwner.value) {
+      const ownerId = typeof props.task.owner === 'object' ? String(props.task.owner.id) : String(props.task.owner)
+      notifyIds = Array.from(new Set([...finalCollaboratorIds, ownerId]))
+    } else {
+      notifyIds = finalCollaboratorIds
     }
 
-    // Notify collaborators in batch (excluding current user)
-    if (form.status === 'completed' && originalStatus.value !== 'completed') {
-      try {
-        // Use the UI's selected collaborator IDs as the source of truth.
-        // This reflects the final selection after the user made changes.
-        const finalCollaboratorIds = Array.from(selectedCollaboratorIds.value).map(String);
+    notifyIds = notifyIds.filter(id => id !== String(props.currentUserId))
+    for (const field of changedFields) {
+      let message = ''
+      switch (field) {
+        case 'title': message = `Task "${form.title}" title was updated.`; break
+        case 'description': message = `Task "${form.title}" description was updated.`; break
+        case 'priority': message = `Task "${form.title}" priority changed to ${form.priority}.`; break
+        case 'deadline': message = `Task "${form.title}" deadline changed to ${form.deadline}.`; break
+        case 'status': message = `Task "${form.title}" status changed to ${form.status}.`; break
+      }
 
-        // Remove current user from notify list
-        const notifyIds = finalCollaboratorIds.filter(id => String(id) !== String(props.currentUserId));
-
-        console.log('Notifying these collaborator IDs:', notifyIds);
-
-        for (const receivedBy of notifyIds) {
-          try {
-            console.log(`Sending notification to: ${receivedBy}`);
-            await fetch('http://localhost:5000/api/notifications', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                notification: `Task "${form.title}" has been completed.`,
-                type: 'task update',
-                received_by: receivedBy,    // make sure backend expects this field name
-                read_status: false
-              })
-            });
-          } catch (err) {
-            console.error(`Failed to send notification to ${receivedBy}:`, err);
-          }
+      for (const receivedBy of notifyIds) {
+        try {
+          await fetch('http://localhost:5000/api/notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              notification: message,
+              type: 'task update',
+              received_by: receivedBy,
+              read_status: false
+            })
+          })
+        } catch (err) {
+          console.error(`Failed to send notification to ${receivedBy}:`, err)
         }
-      } catch (err) {
-        console.error('Error preparing notifications:', err);
       }
     }
 
-
     emit("save", savedTask)
-    if (statusChanged) emit("statusChanged", savedTask)
+    if ((form.status === "completed" || originalStatus.value === "completed") && form.status !== originalStatus.value) {
+      emit("statusChanged", savedTask)
+    }
 
-    // Show success message with subtask info if applicable
+    // Success message
     if (form.status === 'completed' && subtaskCount.value > 0) {
       alert(`✅ Task updated successfully!\n${subtaskCount.value} subtask(s) have been marked as completed.`)
     } else {
       alert("✅ Task updated successfully")
     }
-    
+
     close()
   } catch (err) {
     console.error("Save error:", err)

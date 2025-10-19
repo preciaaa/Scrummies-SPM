@@ -7,9 +7,13 @@ const controller = new NotificationController();
 router.get('/:userId', controller.getNotificationByUser.bind(controller));
 router.post('/', controller.createNotification.bind(controller));
 router.patch('/updateStatus/:id', controller.updateNotificationStatus.bind(controller));
+router.delete('/:id', controller.deleteNotification);
 
 // Task-related notification routes
 router.post('/task-assignment', controller.createTaskAssignmentNotification.bind(controller));
 router.post('/task-collaborator', controller.createTaskCollaboratorNotification.bind(controller));
+
+router.post('/project-ownership-change', controller.createProjectOwnershipChangeNotifications);
+router.post('/collaboration-invite', controller.createCollaborationInviteNotification);
 
 export default router;
