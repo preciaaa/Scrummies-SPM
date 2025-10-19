@@ -294,6 +294,63 @@ class ReportController {
       });
     }
   };
+
+  /**
+   * Generate team report with employee tasks from the same department
+   * POST /api/reports/team
+   * Access: Managers only (role_id = 2)
+   */
+  generateTeamReport = async (req, res) => {
+    try {
+      const { 
+        fromDate, 
+        toDate, 
+        outputFormat = 'pdf',
+        requestingUserId // ID of manager making the request
+      } = req.body;
+
+      // Validate required fields
+      if (!fromDate || !toDate) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing required fields: fromDate, toDate'
+        });
+      }
+
+      // Validate requestingUserId
+      if (!requestingUserId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing requestingUserId - unable to verify manager permissions'
+        });
+      }
+
+      const filters = {
+        fromDate,
+        toDate,
+        outputFormat,
+        requestingUserId
+      };
+
+      const reportData = await this.reportService.generateTeamReport(filters);
+
+      res.status(200).json({
+        success: true,
+        data: reportData,
+        message: 'Team report generated successfully'
+      });
+    } catch (error) {
+      console.error('Error generating team report:', error);
+      
+      // Handle specific error status codes
+      const statusCode = error.statusCode || 500;
+      res.status(statusCode).json({
+        success: false,
+        message: error.message || 'Failed to generate team report'
+      });
+    }
+  };
 }
 
 export default ReportController;
+

@@ -59,4 +59,12 @@ router.get('/projects/user/:userId', reportController.getUserProjects);
  */
 router.post('/project', reportController.generateProjectReport);
 
+/**
+ * @route   POST /api/reports/team
+ * @desc    Generate team report with employee tasks from the same department
+ * @body    { fromDate, toDate, outputFormat, requestingUserId }
+ * @access  Manager only (role_id = 2) - can only access their own department's employees
+ */
+router.post('/team', reportController.generateTeamReport);
+
 export default router;
