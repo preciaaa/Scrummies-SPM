@@ -108,3 +108,69 @@ describe("Deadline notifier", () => {
     expect(notificationServiceInstance.createNotification).not.toHaveBeenCalled();
   });
 });
+
+describe("Overdue notifier", () => {
+  let notificationServiceInstance;
+  let mockSupabase;
+  let mockTasks;
+
+  beforeEach(() => {
+    mockTasks = [
+      {
+        id: "task-1",
+        title: "Task 1",
+        owner: "user-1",
+        createdBy: "user-2",
+        status: "ongoing",
+        deadline: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+      },
+    ];
+
+    notificationServiceInstance = {
+      createNotification: jest.fn().mockResolvedValue(true),
+    };
+
+    mockSupabase = {
+      from: jest.fn().mockImplementation((table) => {
+        if (table === "task") {
+          return {
+            select: jest.fn().mockReturnThis(),
+            lt: jest.fn().mockReturnThis(),
+            is: jest.fn().mockResolvedValue({ data: mockTasks, error: null }),
+          };
+        } else if (table === "task_collaborators") {
+          return {
+            select: jest.fn().mockReturnThis(),
+            eq: jest.fn().mockResolvedValue({ data: [], error: null }), // return empty collaborators
+          };
+        } else if (table === "notification") {
+          return {
+            insert: jest.fn().mockResolvedValue({ data: [], error: null }),
+          };
+        }
+        return { select: jest.fn().mockReturnThis(), eq: jest.fn().mockResolvedValue({ data: [], error: null }) };
+      }),
+    };
+
+  });
+
+  it("creates notifications for overdue tasks", async () => {
+    // Mark task as overdue
+    mockTasks[0].deadline = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+    const tasks = await dueTasksLib.checkOverdueTasks(
+      notificationServiceInstance,
+      mockSupabase
+    );
+
+    expect(tasks).toHaveLength(1);
+    expect(notificationServiceInstance.createNotification).toHaveBeenCalledTimes(1);
+    expect(notificationServiceInstance.createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "overdue_task",
+        received_by: expect.any(String),
+        notification: expect.stringContaining("Task"),
+      })
+    );
+  });
+});

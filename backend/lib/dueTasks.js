@@ -61,6 +61,51 @@ export async function checkUpcomingDeadlines(
   return tasks;
 }
 
+export async function checkOverdueTasks(notificationService, supabase) {
+  const now = new Date().toISOString();
+
+  // Fetch tasks/subtasks that are overdue and not completed
+  const { data: tasks, error } = await supabase
+    .from("task")
+    .select("*")
+    .lt("deadline", now)
+    .is("completed_datetime", null);
+
+  if (error) {
+    console.error("Error fetching overdue tasks:", error);
+    return [];
+  }
+
+  for (const task of tasks) {
+    const isSubtask = !!task.parent_task_id;
+
+    // Determine recipients: owner + collaborators
+    let recipients = [task.owner];
+
+    const { data: collabs } = await supabase
+      .from("task_collaborators")
+      .select("collaborator_id")
+      .eq("task_id", task.id);
+
+    if (collabs?.length) {
+      recipients = [...recipients, ...collabs.map(c => c.collaborator_id)];
+    }
+
+    // Remove duplicates and current user if needed
+    const uniqueRecipients = [...new Set(recipients)];
+
+    for (const userId of uniqueRecipients) {
+      await notificationService.createNotification({
+        type: "overdue_task",
+        received_by: userId,
+        notification: `${isSubtask ? "Subtask" : "Task"} "${task.title}" is overdue!`,
+      });
+    }
+  }
+
+  return tasks;
+}
+
 // Cron scheduling remains unchanged
 if (process.env.NODE_ENV !== "test") {
   cron.schedule("0 * * * *", () => {
