@@ -397,12 +397,25 @@ function handleStatusChange(task: any) {
   background-color: #198754 !important; /* Bootstrap success */
   color: #fff !important;
 }
+
+/* Task item hover effect */
+.list-group-item {
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.list-group-item:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
+  z-index: 1;
+}
   
 .task-link {
   color: inherit;
   text-decoration: none;
   cursor: pointer;
 }
+
 .task-link:hover {
   text-decoration: underline;
 }

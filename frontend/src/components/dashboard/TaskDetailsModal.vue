@@ -4,26 +4,28 @@
     <div class="task-sidebar-overlay" :class="{ 'active': true }" @click.self="handleClose">
       <div class="task-sidebar">
         <!-- Header -->
-        <div class="task-sidebar-header">
-          <h5 class="task-title mb-0">
-            <span v-if="task?.parent_task_id" class="d-flex align-items-center">
-              <button class="back-button me-2" @click="backToParentTask">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                  <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z"/>
-                </svg>
-              </button>
-              Subtask Details
-            </span>
-            <span v-else>Task Details</span>
-          </h5>
+        <div class="task-sidebar-header d-flex justify-content-between align-items-center">
+          <div class="d-flex align-items-center gap-2">
+            <button 
+              v-if="task?.parent_task_id" 
+              class="back-button"
+              @click="backToParentTask"
+              title="Back to parent task"
+            >
+              ←
+            </button>
+            <h5 class="task-title mb-0">
+              {{ task?.parent_task_id ? 'Subtask Details' : 'Task Details' }}
+            </h5>
+          </div>
           <button type="button" class="btn-close" @click="handleClose"></button>
         </div>
-
+        
         <!-- Body -->
         <div v-if="task" class="task-sidebar-body">
           <template v-if="currentView === 'task'">
             <!-- Task Details -->
-            <h6 class="mb-2">{{ task.title }}</h6>
+            <h5 class="mb-3 fw-bold text-primary">{{ task.title }}</h5>
             <p><strong>Description:</strong> {{ task.description || "No description provided." }}</p>
             <p><strong>Project:</strong> {{ task.project?.title || task.project?.name || "—" }}</p>
             <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
@@ -54,9 +56,7 @@
                 'bg-secondary': task.status === 'unassigned'
               }">{{ task.status }}</span>
             </p>
-
             <hr />
-
             <!-- Subtasks Section -->
             <div v-if="!task.parent_task_id && taskId">
               <SubtaskList 
@@ -65,22 +65,19 @@
                 :currentUser="currentUser"
                 @viewSubtask="viewSubtaskDetails"
                 @showToast="showToast"
+                @editSubtask="handleEditSubtask"
               />
             </div>
-
             <hr v-if="!task.parent_task_id" />
-
             <!-- Activity History -->
             <h6>Activity History</h6>
             <div v-if="task.auditLog?.length">
               <div v-for="entry in task.auditLog" :key="entry.id" class="mb-2 p-2 border-bottom">
                 <div class="d-flex justify-content-between">
-                  <div>
-                    <strong>{{ entry.user?.fullname || 'System' }}</strong>
-                    <span class="text-muted ms-2">{{ formatDate(entry.created_at) }}</span>
-                  </div>
+                  <strong>{{ entry.user?.fullname || 'System' }}</strong>
+                  <span class="text-muted">{{ formatDate(entry.created_at) }}</span>
                 </div>
-                <p class="mb-0">{{ entry.description }}</p>
+                <p class="mb-0 mt-1">{{ entry.description }}</p>
               </div>
             </div>
             <div v-else class="text-muted">No activity history available.</div>
@@ -96,13 +93,12 @@
               @showToast="showToast"
             />
           </template>
-
           <!-- Task Edit View -->
           <template v-else-if="currentView === 'editSubtask' && selectedSubtaskForEdit">
             <button class="btn btn-link p-0 mb-3" @click="goBackToTask">← Back</button>
             <TaskEditModal 
               :task="selectedSubtaskForEdit" 
-              :currentUser="currentUser" 
+              :currentUserId="currentUser.id" 
               :parentTaskId="task?.id" 
               type="subtask"
               @close="goBackToTask"
@@ -117,7 +113,7 @@
         </div>
       </div>
     </div>
-
+    
     <!-- Modals -->
     <Teleport to="body">
       <!-- Remove Task Collaborator Modal -->
@@ -139,7 +135,7 @@
           </div>
         </div>
       </div>
-
+      
       <!-- Toast Message -->
       <div class="position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 1055">
         <div v-if="toastMessage" class="toast show align-items-center text-bg-success border-0" role="alert">
@@ -152,7 +148,6 @@
     </Teleport>
   </div>
 </template>
-
 <script setup lang="ts">
 import { ref, onMounted, watch, onBeforeUnmount } from 'vue'
 import axios from 'axios'
@@ -327,6 +322,11 @@ function handleSubtaskSave(updatedSubtask) {
   showToast('✅ Subtask updated successfully!')
 }
 
+function handleEditSubtask(subtask: any) {
+  selectedSubtaskForEdit.value = subtask
+  currentView.value = 'editSubtask'
+}
+
 function showToast(message: string, duration = 3000) {
   toastMessage.value = message
   setTimeout(() => toastMessage.value = '', duration)
@@ -361,7 +361,8 @@ function showToast(message: string, duration = 3000) {
   max-width: 800px;
   min-width: 375px;
   background: white;
-  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 24px rgba(26,35,64,0.10), -2px 0 8px rgba(0,0,0,0.10);
+  border-radius: 12px 0 0 12px;
   transform: translateX(100%);
   transition: transform 0.3s ease;
   z-index: 1050;
@@ -391,12 +392,13 @@ function showToast(message: string, duration = 3000) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border: 1px solid #dee2e6;
   background-color: white;
-  border-radius: 6px;
-  color: #6c757d;
+  border-radius: 8px;
+  color: #1a2340;
+  font-size: 1.25rem;
   transition: all 0.2s ease;
   padding: 0;
   cursor: pointer;
@@ -422,6 +424,15 @@ function showToast(message: string, duration = 3000) {
 .task-sidebar-body::-webkit-scrollbar-thumb {
   background-color: rgba(0, 0, 0, 0.2);
   border-radius: 3px;
+}
+
+.btn {
+  border-radius: 8px;
+  padding: 0.5rem 1.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+  transition: box-shadow 0.2s, background 0.2s;
+  box-shadow: 0 2px 8px rgba(26,35,64,0.04);
 }
 
 @media (max-width: 768px) {

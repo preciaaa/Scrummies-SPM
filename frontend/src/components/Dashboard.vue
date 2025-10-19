@@ -5,12 +5,79 @@
     <main class="container-fluid flex-grow-1 py-4">
       <ActivityLog v-if="activeTab === 'activity'" :entries="allAuditEntries" />
       <div v-else>
-        <input
-          type="text"
-          v-model="searchQuery"
-          class="form-control mb-3"
-          placeholder="Search tasks..."
-        />
+        <!-- Enhanced Search and Filter Bar -->
+        <div class="search-filter-container mb-4">
+          <div class="search-box">
+            <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.35-4.35"></path>
+            </svg>
+            <input
+              type="text"
+              v-model="searchQuery"
+              class="search-input"
+              placeholder="Search tasks by title, description, or assignee..."
+            />
+            <button v-if="searchQuery" @click="searchQuery = ''" class="clear-search">
+              ×
+            </button>
+          </div>
+          
+          <div class="filter-controls">
+            <div class="filter-group">
+              <label class="filter-label">Status:</label>
+              <select v-model="filterStatus" class="filter-select">
+                <option value="all">All Status</option>
+                <option value="unassigned">Unassigned</option>
+                <option value="ongoing">Ongoing</option>
+                <option value="under review">Under Review</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+            
+            <div class="filter-group">
+              <label class="filter-label">Priority:</label>
+              <select v-model="filterPriority" class="filter-select">
+                <option value="all">All Priority</option>
+                <option value="high">High Priority</option>
+                <option value="medium">Medium Priority</option>
+                <option value="low">Low Priority</option>
+              </select>
+            </div>
+            
+            <div class="filter-group">
+              <label class="filter-label">Sort:</label>
+              <select v-model="sortBy" class="filter-select">
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+                <option value="priority-high">Priority (High → Low)</option>
+                <option value="priority-low">Priority (Low → High)</option>
+                <option value="deadline">Deadline</option>
+              </select>
+            </div>
+            
+            <button 
+              v-if="filterStatus !== 'all' || filterPriority !== 'all' || sortBy !== 'newest'" 
+              @click="resetFilters" 
+              class="reset-filters-btn"
+              title="Reset all filters"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
+              Reset
+            </button>
+          </div>
+          
+          <!-- Active Filters Indicator -->
+          <div v-if="activeFiltersCount > 0" class="active-filters-badge">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            {{ activeFiltersCount }} filter{{ activeFiltersCount > 1 ? 's' : '' }} active
+          </div>
+        </div>
         
         <TaskStats :cards="statsCards" />
 
@@ -94,6 +161,9 @@ const allProfiles = ref<any[]>([])
 
 const activeTab = ref<"tasks" | "activity">("tasks")
 const searchQuery = ref("")
+const filterStatus = ref("all")
+const filterPriority = ref("all")
+const sortBy = ref("newest")
 
 // Delete modal
 const showDeleteModal = ref(false)
@@ -296,14 +366,76 @@ async function deleteTask() {
 }
 
 /* ---------------- Computed ---------------- */
-const filteredTasks = computed(() =>
-  tasks.value.filter(t =>
+const filteredTasks = computed(() => {
+  let filtered = tasks.value.filter(t =>
     !searchQuery.value ||
     t.title.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
     (t.description?.toLowerCase().includes(searchQuery.value.toLowerCase())) ||
     (collaborators.value.find(c => c.id === t.owner)?.fullname.toLowerCase().includes(searchQuery.value.toLowerCase()))
   )
-)
+
+  // Apply status filter
+  if (filterStatus.value !== 'all') {
+    filtered = filtered.filter(t => t.status === filterStatus.value)
+  }
+
+  // Apply priority filter
+  if (filterPriority.value !== 'all') {
+    filtered = filtered.filter(t => {
+      const priority = getPriorityLevel(t.priority)
+      return priority === filterPriority.value
+    })
+  }
+
+  // Apply sorting
+  switch(sortBy.value) {
+    case 'newest':
+      filtered.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+      break
+    case 'oldest':
+      filtered.sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime())
+      break
+    case 'priority-high':
+      filtered.sort((a, b) => (b.priority || 0) - (a.priority || 0))
+      break
+    case 'priority-low':
+      filtered.sort((a, b) => (a.priority || 0) - (b.priority || 0))
+      break
+    case 'deadline':
+      filtered.sort((a, b) => {
+        const dateA = new Date(a.deadline || a.dueDate || '9999-12-31').getTime()
+        const dateB = new Date(b.deadline || b.dueDate || '9999-12-31').getTime()
+        return dateA - dateB
+      })
+      break
+  }
+
+  return filtered
+})
+
+function getPriorityLevel(priority: string | number | undefined): string {
+  if (!priority) return 'low'
+  if (typeof priority === 'string') return priority
+  const num = parseInt(priority.toString())
+  if (num > 7) return 'high'
+  if (num > 4) return 'medium'
+  return 'low'
+}
+
+function resetFilters() {
+  searchQuery.value = ''
+  filterStatus.value = 'all'
+  filterPriority.value = 'all'
+  sortBy.value = 'newest'
+}
+
+const activeFiltersCount = computed(() => {
+  let count = 0
+  if (filterStatus.value !== 'all') count++
+  if (filterPriority.value !== 'all') count++
+  if (sortBy.value !== 'newest') count++
+  return count
+})
 
 const unassignedTasks = computed(() =>
   (filteredTasks.value || []).filter((t) => t.status === "unassigned")
@@ -378,3 +510,173 @@ function getEmployeeName(id: number) {
 
 
 </script>
+
+<style scoped>
+/* Enhanced Search and Filter Bar */
+.search-filter-container {
+  background: white;
+  border-radius: 16px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.search-box {
+  position: relative;
+  margin-bottom: 1rem;
+}
+
+.search-icon {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #6b7280;
+  pointer-events: none;
+  stroke-width: 2;
+}
+
+.search-input {
+  width: 100%;
+  padding: 0.875rem 3rem 0.875rem 3rem;
+  border: 2px solid #e5e7eb;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  transition: all 0.2s;
+  background: #f9fafb;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  background: white;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+}
+
+.clear-search {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #e5e7eb;
+  border: none;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1.5rem;
+  color: #6b7280;
+  transition: all 0.2s;
+  line-height: 1;
+}
+
+.clear-search:hover {
+  background: #d1d5db;
+  color: #374151;
+}
+
+.filter-controls {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.filter-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #6b7280;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.filter-select {
+  padding: 0.625rem 1rem;
+  border: 2px solid #e5e7eb;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  background: white;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #374151;
+  font-weight: 500;
+  min-width: 160px;
+}
+
+.filter-select:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.filter-select:hover {
+  border-color: #cbd5e1;
+}
+
+.active-filters-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: #dbeafe;
+  color: #1e40af;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+.active-filters-badge svg {
+  stroke-width: 2.5;
+}
+
+.reset-filters-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  background: #fee2e2;
+  color: #dc2626;
+  border: 2px solid #fecaca;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.reset-filters-btn:hover {
+  background: #fecaca;
+  border-color: #fca5a5;
+  transform: translateY(-1px);
+}
+
+.reset-filters-btn svg {
+  stroke-width: 2.5;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .filter-controls {
+    flex-direction: column;
+  }
+  
+  .filter-select {
+    width: 100%;
+  }
+  
+  .reset-filters-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+</style>
