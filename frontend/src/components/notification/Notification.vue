@@ -2,7 +2,7 @@
   <div class="notification-dropdown" ref="dropdown">
     <!-- Bell icon -->
     <button class="btn position-relative" @click.stop="toggleDropdown" ref="bellIcon">
-      <i class="bi bi-bell fs-4 text-dark"></i>
+  <i class="bi bi-bell fs-4 text-white"></i>
       <span
         v-if="unreadCount > 0"
         class="badge bg-danger position-absolute top-0 start-100 translate-middle rounded-pill"

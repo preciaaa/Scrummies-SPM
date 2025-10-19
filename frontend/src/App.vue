@@ -207,15 +207,16 @@ a {
 /* Layout */
 #app {
     font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-    background: #f9f9fb;
+    background: #f8f5f2;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
+    font-size: 18px;
 }
 
 /* Header */
 .app-header {
-    background: #fff;
+    background: #1a2340;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
     padding: 1rem 2rem;
     position: sticky;
@@ -232,7 +233,7 @@ a {
 .brand {
     font-size: 1.5rem;
     font-weight: 600;
-    color: #222;
+    color: #fff;
     margin: 0;
 }
 
@@ -304,19 +305,19 @@ a {
 }
 
 .nav-links a {
-    color: #444;
+    color: #fff;
     font-weight: 500;
     transition: color 0.2s ease;
 }
 
 .nav-links a:hover,
 .nav-links a.router-link-exact-active {
-    color: #000;
+    color: #e0e7ff;
     font-weight: 600;
 }
 
 .user-greeting {
-    color: #666;
+    color: #fff;
     font-size: 0.9rem;
     font-style: italic;
 }
@@ -333,8 +334,14 @@ a {
 /* Main Content */
 /* After main.css is loaded */
 
+.app-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
 .app-main > * {
-    justify-content: flex-center;
+    flex: 1;
     width: 100%;
 }
 

@@ -1,20 +1,34 @@
 <template>
   <div>
-    <h6>Comments</h6>
+    <h6 class="comments-header">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      </svg>
+      Comments
+      <span class="comment-count">{{ comments.length }}</span>
+    </h6>
     <div v-if="comments.length > 0" class="comments-container mb-3">
       <div class="comments-list">
-        <div v-for="comment in comments" :key="comment.id" class="mb-3 p-2 border-bottom">
-          <div class="d-flex justify-content-between align-items-start">
-            <div>
-              <strong>{{ comment.author?.fullname || 'Unknown' }}</strong>
-              <small class="text-muted ms-2">{{ formatDate(comment.created_at) }}</small>
-            </div>
+        <div v-for="comment in comments" :key="comment.id" class="comment-item">
+          <div class="comment-avatar">
+            {{ getInitials(comment.author?.fullname || 'Unknown') }}
           </div>
-          <p class="mb-0 mt-1" v-html="highlightMentions(comment.content)"></p>
+          <div class="comment-content">
+            <div class="comment-header">
+              <strong class="comment-author">{{ comment.author?.fullname || 'Unknown' }}</strong>
+              <small class="comment-time">{{ formatDate(comment.created_at) }}</small>
+            </div>
+            <p class="comment-text" v-html="highlightMentions(comment.content)"></p>
+          </div>
         </div>
       </div>
     </div>
-    <div v-else class="text-muted small mb-3">No comments yet.</div>
+    <div v-else class="empty-comments">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      </svg>
+      <p>No comments yet. Be the first to comment!</p>
+    </div>
 
     <!-- Add Comment Form -->
     <div class="mb-3">
@@ -183,6 +197,15 @@ function highlightMentions(content: string): string {
   return content.replace(mentionRegex, '<span class="text-primary fw-bold">$&</span>');
 }
 
+function getInitials(name: string): string {
+  if (!name) return '?';
+  const parts = name.trim().split(' ');
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return name.substring(0, 2).toUpperCase();
+}
+
 async function handleCommentInput(event: Event) {
   const textarea = event.target as HTMLTextAreaElement;
   const cursorPos = textarea.selectionStart;
@@ -279,9 +302,37 @@ function formatDate(date: string | Date): string {
 </script>
 
 <style scoped>
+.comments-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: 1.1rem;
+  color: #1a2340;
+}
+
+.comments-header svg {
+  color: #6b7280;
+}
+
+.comment-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e5e7eb;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border-radius: 12px;
+  min-width: 24px;
+  height: 20px;
+}
+
 .comments-container {
   max-height: 400px;
   overflow-y: auto;
+  margin-bottom: 1.5rem;
 }
 
 .comments-container::-webkit-scrollbar {
@@ -291,6 +342,87 @@ function formatDate(date: string | Date): string {
 .comments-container::-webkit-scrollbar-thumb {
   background-color: rgba(0, 0, 0, 0.2);
   border-radius: 3px;
+}
+
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.comment-item {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: #f9fafb;
+  border-radius: 12px;
+  transition: all 0.2s;
+}
+
+.comment-item:hover {
+  background: #f3f4f6;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.comment-avatar {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 0.875rem;
+  box-shadow: 0 2px 4px rgba(102, 126, 234, 0.3);
+}
+
+.comment-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.comment-author {
+  color: #1f2937;
+  font-size: 0.9rem;
+}
+
+.comment-time {
+  color: #9ca3af;
+  font-size: 0.8rem;
+}
+
+.comment-text {
+  margin: 0;
+  color: #4b5563;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  word-wrap: break-word;
+}
+
+.empty-comments {
+  text-align: center;
+  padding: 2rem 1rem;
+  color: #9ca3af;
+}
+
+.empty-comments svg {
+  margin: 0 auto 1rem;
+  opacity: 0.5;
+}
+
+.empty-comments p {
+  margin: 0;
+  font-size: 0.95rem;
 }
 
 .mention-suggestions {

@@ -29,9 +29,34 @@
       </div>
     </div>
 
+    <!-- Search and Filter Bar -->
+    <div class="search-filter-bar">
+      <div class="search-box">
+        <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.35-4.35"></path>
+        </svg>
+        <input 
+          type="text" 
+          v-model="searchQuery"
+          placeholder="Search projects by name or description..."
+          class="search-input"
+        />
+        <button v-if="searchQuery" @click="searchQuery = ''" class="clear-search">
+          ×
+        </button>
+      </div>
+      <select v-model="sortBy" class="sort-select">
+        <option value="newest">Newest First</option>
+        <option value="oldest">Oldest First</option>
+        <option value="name-asc">Name (A-Z)</option>
+        <option value="name-desc">Name (Z-A)</option>
+      </select>
+    </div>
+
     <div class="projects-grid">
       <div 
-        v-for="project in projects" 
+        v-for="project in filteredProjects" 
         :key="project.id" 
         class="project-card"
       >
@@ -100,6 +125,8 @@ export default {
       currentUser: null,
       userProfile: null, // Full user profile with role_id
       projects: [],
+      searchQuery: '',
+      sortBy: 'newest',
       notification: {
         show: false,
         message: '',
@@ -108,6 +135,36 @@ export default {
     }
   },
   computed: {
+    filteredProjects() {
+      let filtered = [...this.projects];
+
+      // Apply search filter
+      if (this.searchQuery.trim()) {
+        const query = this.searchQuery.toLowerCase();
+        filtered = filtered.filter(project => 
+          project.title?.toLowerCase().includes(query) ||
+          project.description?.toLowerCase().includes(query)
+        );
+      }
+
+      // Apply sorting
+      switch(this.sortBy) {
+        case 'newest':
+          filtered.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+          break;
+        case 'oldest':
+          filtered.sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+          break;
+        case 'name-asc':
+          filtered.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+          break;
+        case 'name-desc':
+          filtered.sort((a, b) => (b.title || '').localeCompare(a.title || ''));
+          break;
+      }
+
+      return filtered;
+    },
     isCurrentUserOwner() {
       if (!this.selectedProject || !this.currentUser) {
         return false;
@@ -356,6 +413,86 @@ export default {
 .plus-icon {
   font-size: 1.2em;
   margin-right: 0.5em;
+}
+
+/* Search and Filter Bar */
+.search-filter-bar {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  align-items: center;
+}
+
+.search-box {
+  position: relative;
+  flex: 1;
+  max-width: 600px;
+}
+
+.search-icon {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #6b7280;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  padding: 0.75rem 1rem 0.75rem 3rem;
+  border: 2px solid #e5e7eb;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  transition: all 0.2s;
+  background: white;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.clear-search {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #e5e7eb;
+  border: none;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1.25rem;
+  color: #6b7280;
+  transition: all 0.2s;
+}
+
+.clear-search:hover {
+  background: #d1d5db;
+  color: #374151;
+}
+
+.sort-select {
+  padding: 0.75rem 1rem;
+  border: 2px solid #e5e7eb;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  background: white;
+  cursor: pointer;
+  transition: all 0.2s;
+  min-width: 180px;
+}
+
+.sort-select:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
 /* UPDATED: 3 columns per line */

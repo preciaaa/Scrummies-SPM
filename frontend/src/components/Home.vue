@@ -16,7 +16,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="home">
+  <div class="home" style="min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center;">
     <Dashboard v-if="profile" :user="profile" :project-id="profile.default_project_id || 1"/>
   </div>
 </template>
