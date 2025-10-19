@@ -137,13 +137,14 @@
           <h3 class="section-title">Project Selection</h3>
           
           <div class="form-group">
-            <label for="selectedProject">Select Project</label>
+            <label for="selectedProject" class="required">Select Project</label>
             <select 
               id="selectedProject" 
               v-model="formData.selectedProjectId"
               class="form-input"
+              required
             >
-              <option value="all">All Projects</option>
+              <option value="">Select a project</option>
               <option 
                 v-for="project in availableProjects"
                 :key="project.id"
@@ -152,12 +153,12 @@
                 {{ project.title }}
               </option>
             </select>
-            <p class="helper-text">Select a specific project or all projects you have access to</p>
+            <p class="helper-text">Select a project you own or collaborate on</p>
           </div>
         </div>
 
-        <!-- Task Source Filter -->
-        <div class="form-section">
+        <!-- Task Source Filter (only for Personal and Department reports) -->
+        <div v-if="formData.reportType !== 'project'" class="form-section">
           <h3 class="section-title">Task Source Filter</h3>
           
           <div class="checkbox-group">
@@ -225,7 +226,7 @@ export default {
       formData: {
         reportType: '',
         selectedUserId: null,
-        selectedProjectId: 'all',
+        selectedProjectId: '',
         fromDate: '',
         toDate: '',
         outputFormat: 'pdf',
@@ -297,6 +298,12 @@ export default {
       const hasRequiredFields = this.formData.reportType && 
                                this.formData.fromDate && 
                                this.formData.toDate
+
+      // Project reports don't need task source filters (only project tasks are shown)
+      // but require a project to be selected
+      if (this.formData.reportType === 'project') {
+        return hasRequiredFields && this.formData.selectedProjectId
+      }
 
       const hasTaskSource = this.formData.includeProjectTasks || 
                            this.formData.includeNonProjectTasks
@@ -420,10 +427,13 @@ export default {
 
     async loadAvailableProjects() {
       try {
-        const response = await fetch('http://localhost:5000/api/projects')
-        if (response.ok) {
-          const data = await response.json()
-          this.availableProjects = data.projects || []
+        // Load projects that the user is a member of (owner or collaborator)
+        if (this.currentUser?.id) {
+          const response = await fetch(`http://localhost:5000/api/reports/projects/user/${this.currentUser.id}`)
+          if (response.ok) {
+            const result = await response.json()
+            this.availableProjects = result.data || []
+          }
         }
       } catch (error) {
         console.error('Error loading projects:', error)
@@ -482,6 +492,11 @@ export default {
       // Reset selections when report type changes
       if (this.formData.reportType === 'personal') {
         this.formData.selectedUserId = this.currentUser?.id
+        this.selectedPreset = 'custom'
+        this.formData.fromDate = ''
+        this.formData.toDate = ''
+      } else if (this.formData.reportType === 'project') {
+        this.formData.selectedProjectId = ''
         this.selectedPreset = 'custom'
         this.formData.fromDate = ''
         this.formData.toDate = ''
@@ -626,14 +641,20 @@ export default {
         }
       }
 
-      // Check task sources
-      if (!this.formData.includeProjectTasks && !this.formData.includeNonProjectTasks) {
-        errors.push('At least one task source must be selected')
+      // Check task sources (not applicable for project reports - only project tasks are shown)
+      if (this.formData.reportType !== 'project') {
+        if (!this.formData.includeProjectTasks && !this.formData.includeNonProjectTasks) {
+          errors.push('At least one task source must be selected')
+        }
       }
 
       // Report type specific validation
       if (this.formData.reportType === 'personal' && !this.formData.selectedUserId) {
         errors.push('User selection is required for personal reports')
+      }
+
+      if (this.formData.reportType === 'project' && !this.formData.selectedProjectId) {
+        errors.push('Project selection is required for project reports')
       }
 
       return errors
@@ -744,47 +765,49 @@ export default {
     },
 
     async generateProjectReport(params) {
-      const endpoint = 'http://localhost:5000/api/reports/projects'
-      const queryParams = new URLSearchParams()
+      try {
+        const requestBody = {
+          projectId: params.projectId && params.projectId !== 'all' ? params.projectId : null,
+          fromDate: params.fromDate,
+          toDate: params.toDate,
+          outputFormat: params.outputFormat,
+          requestingUserId: this.currentUser?.id
+        }
 
-      queryParams.append('startDate', params.fromDate)
-      queryParams.append('endDate', params.toDate)
-      queryParams.append('format', params.outputFormat)
+        console.log('Generating project report with data:', requestBody)
 
-      if (!params.includeProjectTasks) {
-        queryParams.append('excludeProjectTasks', 'true')
+        const response = await fetch('http://localhost:5000/api/reports/project', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(requestBody)
+        })
+
+        if (!response.ok) {
+          const errorText = await response.text()
+          throw new Error(`Server error: ${response.status} - ${errorText}`)
+        }
+
+        const result = await response.json()
+
+        if (!result.success) {
+          throw new Error(result.message || 'Failed to generate project report')
+        }
+
+        console.log('Project report data received:', result.data)
+
+        if (params.outputFormat === 'xlsx') {
+          this.downloadExcel(result.data, params)
+        } else {
+          this.downloadPDF(result.data, params)
+        }
+
+        this.showNotification('Project report generated successfully!', 'success')
+      } catch (error) {
+        console.error('Project report generation error:', error)
+        throw error
       }
-      if (!params.includeNonProjectTasks) {
-        queryParams.append('excludeNonProjectTasks', 'true')
-      }
-      if (params.projectId) {
-        queryParams.append('projectId', params.projectId)
-      }
-
-      const fullUrl = `${endpoint}?${queryParams.toString()}`
-
-      console.log('Generating project report with URL:', fullUrl)
-
-      const response = await fetch(fullUrl)
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`Server error: ${response.status} - ${errorText}`)
-      }
-
-      const result = await response.json()
-
-      if (!result.success) {
-        throw new Error(result.message || 'Failed to generate project report')
-      }
-
-      if (params.outputFormat === 'xlsx') {
-        this.downloadExcel(result.data, params)
-      } else {
-        this.downloadPDF(result.data, params)
-      }
-
-      this.showNotification('Project report generated successfully!', 'success')
     },
 
     // Personal Report Download Methods
@@ -1175,22 +1198,288 @@ export default {
       XLSX.writeFile(wb, fileName)
     },
 
-    // Legacy methods for other report types
+    // Project Report Download Methods
     downloadPDF(data, params) {
-      // Implementation would depend on your backend response format
-      // For now, just simulate download
-      console.log('Downloading PDF report:', data)
+      try {
+        import('jspdf').then(({ jsPDF }) => {
+          import('jspdf-autotable').then((autoTable) => {
+            this.generateProjectReportPDF(data, params, jsPDF, autoTable.default)
+          })
+        })
+      } catch (error) {
+        console.error('Error loading PDF libraries for project report:', error)
+        this.showNotification('PDF generation library not available', 'error')
+      }
+    },
+
+    generateProjectReportPDF(data, params, jsPDF, autoTable) {
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4'
+      })
+
+      const { project, projectOwner, requestingUser, summary, tasks } = data
+
+      // Header
+      doc.setFontSize(18)
+      doc.setFont(undefined, 'bold')
+      doc.text('Project Portfolio Report', 14, 20)
+
+      // Project Information
+      doc.setFontSize(12)
+      doc.setFont(undefined, 'normal')
+      doc.text(`Project: ${project?.title || 'N/A'}`, 14, 30)
+      doc.text(`Owner: ${projectOwner?.fullname || 'N/A'}`, 14, 36)
+      doc.text(`Report Generated By: ${requestingUser?.fullname || 'N/A'} (${requestingUser?.role || 'N/A'})`, 14, 42)
+      doc.text(`Report Period: ${params.fromDate} to ${params.toDate}`, 14, 48)
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 54)
+
+      let yPosition = 65
+
+      // Summary Section
+      doc.setFontSize(14)
+      doc.setFont(undefined, 'bold')
+      doc.text('Portfolio Summary', 14, yPosition)
+      yPosition += 8
+
+      doc.setFontSize(10)
+      doc.setFont(undefined, 'normal')
+      
+      // First row of summary stats
+      doc.text(`Total Tasks: ${summary.totalTasks || 0}`, 14, yPosition)
+      doc.text(`Completed: ${summary.completedTasks || 0}`, 70, yPosition)
+      doc.text(`Ongoing: ${summary.ongoingTasks || 0}`, 120, yPosition)
+      doc.text(`Overdue: ${summary.overdueTasks || 0}`, 170, yPosition)
+      doc.text(`Under Review: ${summary.underReviewTasks || 0}`, 220, yPosition)
+      yPosition += 6
+
+      // Second row of summary stats
+      const completionRate = summary?.completionRate ?? '0.00'
+      doc.text(`Unassigned: ${summary.unassignedTasks || 0}`, 14, yPosition)
+      doc.text(`Completion Rate: ${completionRate}%`, 70, yPosition)
+      doc.text(`Completed On Time: ${summary.completedOnTime || 0}`, 170, yPosition)
+      yPosition += 6
+      doc.text(`Completed Late: ${summary.completedLate || 0}`, 14, yPosition)
+      yPosition += 10
+
+      // Task Breakdown by Project Member
+      if (summary.tasksByAssignee && Object.keys(summary.tasksByAssignee).length > 0) {
+        doc.setFontSize(12)
+        doc.setFont(undefined, 'bold')
+        doc.text('Tasks by Project Member', 14, yPosition)
+        yPosition += 6
+
+        doc.setFontSize(9)
+        doc.setFont(undefined, 'normal')
+        const assignees = Object.entries(summary.tasksByAssignee)
+        assignees.forEach(([assignee, count], index) => {
+          const xPos = 14 + (index % 4) * 70
+          if (index > 0 && index % 4 === 0) yPosition += 5
+          doc.text(`${assignee}: ${count}`, xPos, yPosition)
+        })
+        yPosition += 10
+      }
+
+      // Average Completion Time Per Member
+      if (summary.averageCompletionTimePerMember && Object.keys(summary.averageCompletionTimePerMember).length > 0) {
+        doc.setFontSize(12)
+        doc.setFont(undefined, 'bold')
+        doc.text('Avg Completion Time per Project Member', 14, yPosition)
+        yPosition += 6
+
+        doc.setFontSize(9)
+        doc.setFont(undefined, 'normal')
+        const members = Object.entries(summary.averageCompletionTimePerMember)
+        members.forEach(([member, avgDays], index) => {
+          const xPos = 14 + (index % 3) * 95
+          if (index > 0 && index % 3 === 0) yPosition += 5
+          doc.text(`${member}: ${avgDays} days`, xPos, yPosition)
+        })
+        yPosition += 10
+      }
+
+      // Detailed Project Tasks Table
+      if (tasks && tasks.length > 0) {
+        doc.setFontSize(14)
+        doc.setFont(undefined, 'bold')
+        doc.text('Detailed Task List', 14, yPosition)
+        yPosition += 5
+
+        const sortedTasks = this.sortTasksByDeadline(tasks)
+        const tableData = sortedTasks.map(task => {
+          const title = task.title || 'Untitled Task'
+          const displayTitle = title.length > 35 ? `${title.substring(0, 35)}...` : title
+
+          return [
+            displayTitle,
+            task.status || 'N/A',
+            task.priority || 'N/A',
+            task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No deadline',
+            task.deadlineStatus || 'No deadline',
+            task.owner_profile?.fullname || 'Unassigned'
+          ]
+        })
+
+        autoTable(doc, {
+          startY: yPosition,
+          head: [['Task Name', 'Status', 'Priority', 'Deadline', 'Deadline Status', 'Assigned To']],
+          body: tableData,
+          theme: 'striped',
+          headStyles: {
+            fillColor: [41, 128, 185],
+            textColor: 255,
+            fontStyle: 'bold'
+          },
+          styles: {
+            fontSize: 8,
+            cellPadding: 2
+          },
+          columnStyles: {
+            0: { cellWidth: 70 },  // Task Name
+            1: { cellWidth: 30 },  // Status
+            2: { cellWidth: 25 },  // Priority
+            3: { cellWidth: 30 },  // Deadline
+            4: { cellWidth: 40 },  // Deadline Status
+            5: { cellWidth: 38 }   // Assigned To
+          }
+        })
+      } else {
+        doc.setFontSize(10)
+        doc.setFont(undefined, 'italic')
+        doc.text('No tasks found for the selected period.', 14, yPosition)
+      }
+
+      // Save the PDF
       const fileName = this.getReportFileName(params, 'pdf')
-      // Actual implementation would create and download the PDF
-      this.showNotification(`PDF report "${fileName}" downloaded`, 'success')
+      doc.save(fileName)
     },
 
     downloadExcel(data, params) {
-      // Implementation would depend on your backend response format
-      console.log('Downloading Excel report:', data)
+      try {
+        import('xlsx').then((XLSX) => {
+          this.generateProjectReportExcel(data, params, XLSX)
+        })
+      } catch (error) {
+        console.error('Error loading Excel library for project report:', error)
+        this.showNotification('Excel generation library not available', 'error')
+      }
+    },
+
+    generateProjectReportExcel(data, params, XLSX) {
+      const { project, projectOwner, requestingUser, summary, tasks } = data
+      const wb = XLSX.utils.book_new()
+
+      // Summary Sheet
+      const completionRateValue = summary?.completionRate ?? '0.00'
+      
+      const summaryData = [
+        ['Project Portfolio Report'],
+        [''],
+        ['Project', project?.title || 'N/A'],
+        ['Project Description', project?.description || 'N/A'],
+        ['Project Owner', projectOwner?.fullname || 'N/A'],
+        ['Owner Email', projectOwner?.email || 'N/A'],
+        ['Report Generated By', requestingUser?.fullname || 'N/A'],
+        ['Generator Role', requestingUser?.role || 'N/A'],
+        ['Generator Email', requestingUser?.email || 'N/A'],
+        ['Report Period', `${params.fromDate} to ${params.toDate}`],
+        ['Generated', new Date().toLocaleString()],
+        [''],
+        ['Summary Statistics'],
+        ['Total Tasks', summary.totalTasks || 0],
+        ['Completed Tasks', summary.completedTasks || 0],
+        ['Ongoing Tasks', summary.ongoingTasks || 0],
+        ['Overdue Tasks', summary.overdueTasks || 0],
+        ['Under Review Tasks', summary.underReviewTasks || 0],
+        ['Unassigned Tasks', summary.unassignedTasks || 0],
+        ['Completed On Time Tasks', summary.completedOnTime || 0],
+        ['Completed Late Tasks', summary.completedLate || 0],
+        ['Completion Rate (%)', completionRateValue],
+        ['']
+      ]
+
+      // Add task breakdown by project member
+      if (summary.tasksByAssignee && Object.keys(summary.tasksByAssignee).length > 0) {
+        summaryData.push(['Tasks by Project Member'])
+        Object.entries(summary.tasksByAssignee).forEach(([assignee, count]) => {
+          summaryData.push([assignee, count])
+        })
+        summaryData.push([''])
+      }
+
+      // Add average completion time per member
+      if (summary.averageCompletionTimePerMember && Object.keys(summary.averageCompletionTimePerMember).length > 0) {
+        summaryData.push(['Average Completion Time per Project Member'])
+        Object.entries(summary.averageCompletionTimePerMember).forEach(([member, avgDays]) => {
+          summaryData.push([member, `${avgDays} days`])
+        })
+        summaryData.push([''])
+      }
+
+      // Add task breakdown by status
+      if (summary.tasksByStatus && Object.keys(summary.tasksByStatus).length > 0) {
+        summaryData.push(['Tasks by Status'])
+        Object.entries(summary.tasksByStatus).forEach(([status, count]) => {
+          summaryData.push([status, count])
+        })
+        summaryData.push([''])
+      }
+
+      // Add task breakdown by priority
+      if (summary.tasksByPriority && Object.keys(summary.tasksByPriority).length > 0) {
+        summaryData.push(['Tasks by Priority'])
+        Object.entries(summary.tasksByPriority).forEach(([priority, count]) => {
+          summaryData.push([priority, count])
+        })
+      }
+
+      const summaryWs = XLSX.utils.aoa_to_sheet(summaryData)
+      summaryWs['!cols'] = [{ wch: 30 }, { wch: 25 }]
+      XLSX.utils.book_append_sheet(wb, summaryWs, 'Summary')
+
+      // Project Detail Sheet - Tasks
+      if (tasks && tasks.length > 0) {
+        const taskData = [
+          ['Task Name', 'Description', 'Status', 'Priority', 'Deadline', 'Deadline Status', 'Created At', 'Completed At', 'Assigned To']
+        ]
+
+        const sortedTasks = this.sortTasksByDeadline(tasks)
+
+        sortedTasks.forEach(task => {
+          const title = task.title || 'Untitled Task'
+
+          taskData.push([
+            title,
+            task.description || '',
+            task.status || 'N/A',
+            task.priority || 'N/A',
+            task.deadline || 'No deadline',
+            task.deadlineStatus || 'No deadline',
+            task.created_at || '',
+            task.completed_datetime || '',
+            task.owner_profile?.fullname || 'Unassigned'
+          ])
+        })
+
+        const tasksWs = XLSX.utils.aoa_to_sheet(taskData)
+        tasksWs['!cols'] = [
+          { wch: 35 }, // Task Name
+          { wch: 45 }, // Description
+          { wch: 15 }, // Status
+          { wch: 12 }, // Priority
+          { wch: 20 }, // Deadline
+          { wch: 25 }, // Deadline Status
+          { wch: 20 }, // Created At
+          { wch: 20 }, // Completed At
+          { wch: 25 }  // Assigned To
+        ]
+        XLSX.utils.book_append_sheet(wb, tasksWs, 'Project Tasks')
+      }
+
+      // Save file
       const fileName = this.getReportFileName(params, 'xlsx')
-      // Actual implementation would create and download the Excel file
-      this.showNotification(`Excel report "${fileName}" downloaded`, 'success')
+      XLSX.writeFile(wb, fileName)
     },
 
     getReportFileName(params, extension) {
