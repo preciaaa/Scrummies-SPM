@@ -10,97 +10,102 @@ const { isAuthenticated, logout, initializeAuth, loading, userProfile } = useAut
 
 // Initialize authentication when app loads
 onMounted(async () => {
-  await initializeAuth()
+    await initializeAuth()
 })
 
 const roleMapping = {
-  1: 'director',
-  2: 'manager',
-  3: 'employee',
-  4: 'intern'
+    1: 'director',
+    2: 'manager',
+    3: 'employee',
+    4: 'intern',
+    5: 'hr'
 }
 
 const resolvedRole = computed(() => {
-  const profile = userProfile.value
-  
-  if (!profile) {
+    const profile = userProfile.value
+
+    if (!profile) {
+        return null
+    }
+
+    // Priority 1: Check for role object from database (most reliable for old accounts)
+    if (profile.role?.name) {
+        return profile.role.name.toLowerCase()
+    }
+
+    // Priority 2: Check for role_id and map it
+    const roleId = Number(profile.role_id ?? profile.roleId)
+    if (!Number.isNaN(roleId) && roleMapping[roleId]) {
+        return roleMapping[roleId]
+    }
+
+    // Priority 3: Check for string role
+    if (typeof profile.role === 'string') {
+        return profile.role.toLowerCase()
+    }
+
+    // Priority 4: Check for metadata role names
+    const metadataRole = profile.role_name || profile.roleName
+    if (typeof metadataRole === 'string') {
+        return metadataRole.toLowerCase()
+    }
+
     return null
-  }
-
-  if (profile.role?.name) {
-    return profile.role.name.toLowerCase()
-  }
-
-  if (typeof profile.role === 'string') {
-    return profile.role.toLowerCase()
-  }
-
-  const metadataRole = profile.role_name || profile.roleName
-  if (typeof metadataRole === 'string') {
-    return metadataRole.toLowerCase()
-  }
-
-  const roleId = Number(profile.role_id ?? profile.roleId)
-  if (!Number.isNaN(roleId) && roleMapping[roleId]) {
-    return roleMapping[roleId]
-  }
-
-  return null
 })
 
 const calendarMenu = computed(() => {
-  const items = {
-    personal: { label: 'Personal Schedule', name: 'PersonalCalendar' },
-    department: { label: 'Department Schedule', name: 'DepartmentCalendar' },
-    team: { label: 'Team Schedule', name: 'TeamCalendar' }
-  }
-
-  if (resolvedRole.value === 'director') {
-    return {
-      type: 'dropdown',
-      items: [items.personal, items.department]
+    const items = {
+        personal: { label: 'Personal Schedule', name: 'PersonalCalendar' },
+        department: { label: 'Department Schedule', name: 'DepartmentCalendar' },
+        team: { label: 'Team Schedule', name: 'TeamCalendar' }
     }
-  }
 
-  if (resolvedRole.value === 'manager') {
-    return {
-      type: 'dropdown',
-      items: [items.personal, items.team]
+    if (resolvedRole.value === 'director') {
+        return {
+            type: 'dropdown',
+            items: [items.personal, items.department]
+        }
     }
-  }
 
-  return {
-    type: 'link',
-    name: items.personal.name
-  }
+    if (resolvedRole.value === 'manager') {
+        return {
+            type: 'dropdown',
+            items: [items.personal, items.team]
+        }
+    }
+
+    return {
+        type: 'link',
+        name: items.personal.name
+    }
 })
 
 const calendarMenuOpen = ref(false)
 
 const isCalendarRouteActive = computed(() => {
-  const current = route.name
-  if (!current) return false
+    const current = route.name
+    if (!current) return false
 
-  if (calendarMenu.value.type === 'dropdown') {
-    return calendarMenu.value.items.some(item => item.name === current)
-  }
+    if (calendarMenu.value.type === 'dropdown') {
+        return calendarMenu.value.items.some(item => item.name === current)
+    }
 
-  return calendarMenu.value.name === current
+    return calendarMenu.value.name === current
 })
 
 watch(() => route.fullPath, () => {
-  calendarMenuOpen.value = false
+    calendarMenuOpen.value = false
 })
 
 watch(() => calendarMenu.value.type, () => {
-  calendarMenuOpen.value = false
+    calendarMenuOpen.value = false
 })
 
 function handleDropdownLeave() {
-  // Add a small delay to prevent immediate closing when moving between elements
-  setTimeout(() => {
-    calendarMenuOpen.value = false
-  }, 350)
+    // Add a small delay to prevent immediate closing when moving between elements
+    setTimeout(() => {
+        calendarMenuOpen.value = false
+    }, 350)
 }
 
 async function handleLogout() {
@@ -131,48 +136,26 @@ async function handleLogout() {
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
                     <router-link to="/reports"> Reports </router-link>
-                    <div
-                        v-if="calendarMenu.type === 'dropdown'"
-                        class="nav-dropdown"
-                        @mouseenter="calendarMenuOpen = true"
-                        @mouseleave="handleDropdownLeave"
-                    >
-                        <button
-                            type="button"
-                            class="dropdown-toggle"
-                            :class="{ active: isCalendarRouteActive }"
-                            @click="calendarMenuOpen = !calendarMenuOpen"
-                        >
+                    <div v-if="calendarMenu.type === 'dropdown'" class="nav-dropdown"
+                        @mouseenter="calendarMenuOpen = true" @mouseleave="handleDropdownLeave">
+                        <button type="button" class="dropdown-toggle" :class="{ active: isCalendarRouteActive }"
+                            @click="calendarMenuOpen = !calendarMenuOpen">
                             <span>Calendar</span>
-                            <svg
-                                class="dropdown-icon"
-                                width="10"
-                                height="10"
-                                viewBox="0 0 12 12"
-                                aria-hidden="true"
-                                :class="{ open: calendarMenuOpen }"
-                            >
+                            <svg class="dropdown-icon" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"
+                                :class="{ open: calendarMenuOpen }">
                                 <path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" />
                             </svg>
                         </button>
                         <div v-if="calendarMenuOpen" class="dropdown-menu" @mouseenter="calendarMenuOpen = true">
-                            <router-link
-                                v-for="item in calendarMenu.items"
-                                :key="item.name"
-                                class="dropdown-item"
-                                :class="{ active: route.name === item.name }"
-                                :to="{ name: item.name }"
-                                @click="calendarMenuOpen = false"
-                            >
+                            <router-link v-for="item in calendarMenu.items" :key="item.name" class="dropdown-item"
+                                :class="{ active: route.name === item.name }" :to="{ name: item.name }"
+                                @click="calendarMenuOpen = false">
                                 {{ item.label }}
                             </router-link>
                         </div>
                     </div>
-                    <router-link
-                        v-else
-                        :to="{ name: calendarMenu.name }"
-                        :class="{ 'router-link-exact-active': isCalendarRouteActive }"
-                    >
+                    <router-link v-else :to="{ name: calendarMenu.name }"
+                        :class="{ 'router-link-exact-active': isCalendarRouteActive }">
                         Calendar
                     </router-link>
                     <router-link to="/role-test" class="test-link">🧪 Role Test</router-link>
@@ -251,25 +234,33 @@ a {
 .dropdown-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.4rem;
     background: transparent;
     border: none;
-    color: #444;
+    color: #fff;
     font: inherit;
     font-weight: 500;
     cursor: pointer;
     padding: 0;
     transition: color 0.2s ease;
+    appearance: none;
 }
 
 .dropdown-toggle:hover,
 .dropdown-toggle.active {
-    color: #000;
+    color: #e0e7ff;
     font-weight: 600;
+}
+
+.dropdown-toggle::after {
+    display: none;
 }
 
 .dropdown-icon {
     transition: transform 0.2s ease;
+    flex-shrink: 0;
+    margin-left: 2px;
+    color: inherit;
 }
 
 .dropdown-icon.open {
@@ -292,16 +283,30 @@ a {
 }
 
 .dropdown-item {
-    padding: 8px 16px;
-    color: #444;
+    padding: 12px 16px;
+    color: #1a2340;
     font-weight: 500;
     transition: background-color 0.2s ease, color 0.2s ease;
+    cursor: pointer;
+    white-space: nowrap;
+    display: block;
 }
 
-.dropdown-item:hover,
+.dropdown-item:hover {
+    background-color: #e0e7ff;
+    color: #1a2340;
+}
+
 .dropdown-item.active {
     background-color: #f1f3f4;
-    color: #000;
+    color: #1a2340;
+    font-weight: 600;
+}
+
+.dropdown-menu .dropdown-item,
+.dropdown-menu .dropdown-item:link,
+.dropdown-menu .dropdown-item:visited {
+    color: #1a2340 !important;
 }
 
 .nav-links a {
@@ -340,7 +345,8 @@ a {
     display: flex;
     flex-direction: column;
 }
-.app-main > * {
+
+.app-main>* {
     flex: 1;
     width: 100%;
 }
@@ -365,8 +371,12 @@ a {
 }
 
 @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
 }
 </style>
-
