@@ -8,6 +8,7 @@ export default {
   testMatch: [
     '**/scripts/**/*.test.js',
     '**/tests/**/*.test.js',
+    '!**/tests/functional/**', // Exclude Playwright functional tests
   ],
   collectCoverageFrom: [
     'services/**/*.js',
