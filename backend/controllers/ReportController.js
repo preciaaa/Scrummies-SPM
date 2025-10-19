@@ -204,6 +204,96 @@ class ReportController {
       });
     }
   };
+
+  /**
+   * Get list of projects that the user is a member of
+   * GET /api/reports/projects/user/:userId
+   * Access: All authenticated users
+   */
+  getUserProjects = async (req, res) => {
+    try {
+      const { userId } = req.params;
+
+      if (!userId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing required parameter: userId'
+        });
+      }
+
+      const projects = await this.reportService.getUserProjects(userId);
+
+      res.status(200).json({
+        success: true,
+        data: projects,
+        message: 'User projects retrieved successfully'
+      });
+    } catch (error) {
+      console.error('Error fetching user projects:', error);
+      res.status(500).json({
+        success: false,
+        message: error.message || 'Failed to fetch user projects'
+      });
+    }
+  };
+
+  /**
+   * Generate project report with project tasks and project-level insights
+   * POST /api/reports/project
+   * Access: All project members (owner and collaborators)
+   */
+  generateProjectReport = async (req, res) => {
+    try {
+      const { 
+        projectId,
+        fromDate, 
+        toDate, 
+        outputFormat = 'pdf',
+        requestingUserId // ID of user making the request
+      } = req.body;
+
+      // Validate required fields
+      if (!projectId || !fromDate || !toDate) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing required fields: projectId, fromDate, toDate'
+        });
+      }
+
+      // Validate requestingUserId
+      if (!requestingUserId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing requestingUserId - unable to verify project member permissions'
+        });
+      }
+
+      const filters = {
+        projectId,
+        fromDate,
+        toDate,
+        outputFormat,
+        requestingUserId
+      };
+
+      const reportData = await this.reportService.generateProjectReport(filters);
+
+      res.status(200).json({
+        success: true,
+        data: reportData,
+        message: 'Project report generated successfully'
+      });
+    } catch (error) {
+      console.error('Error generating project report:', error);
+      
+      // Handle specific error status codes
+      const statusCode = error.statusCode || 500;
+      res.status(statusCode).json({
+        success: false,
+        message: error.message || 'Failed to generate project report'
+      });
+    }
+  };
 }
 
 export default ReportController;

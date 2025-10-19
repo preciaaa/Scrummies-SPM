@@ -43,4 +43,20 @@ router.post('/personal', reportController.generatePersonalReport);
  */
 router.post('/department', reportController.generateDepartmentReport);
 
+/**
+ * @route   GET /api/reports/projects/user/:userId
+ * @desc    Get list of projects that the user is a member of (owner or collaborator)
+ * @params  userId
+ * @access  All authenticated users
+ */
+router.get('/projects/user/:userId', reportController.getUserProjects);
+
+/**
+ * @route   POST /api/reports/project
+ * @desc    Generate project report with project tasks and project-level insights
+ * @body    { projectId, fromDate, toDate, outputFormat, requestingUserId }
+ * @access  All project members (owner and collaborators)
+ */
+router.post('/project', reportController.generateProjectReport);
+
 export default router;
