@@ -39,6 +39,51 @@ class CommentService {
     if (error) throw this.createError(error.message, error.status || 500);
     return data || [];
   }
+  async updateComment(commentId, content) {
+    if (!commentId) throw this.createError('Comment ID is required', 400);
+    if (!content || !content.trim()) throw this.createError('Comment cannot be empty', 400);
+
+    const { data, error } = await this.supabase
+      .from('comment')
+      .update({ content: content.trim() })
+      .eq('id', commentId)
+      .select(`
+        *,
+        author:author_id (
+          id,
+          fullname
+        )
+      `)
+      .single();
+
+    if (error) throw this.createError(error.message, error.status || 500);
+
+    const comment = {
+      id: data.id,
+      content: data.content,
+      created_at: data.created_at,
+      author: data.author,
+    };
+
+    // Parse mentions from content
+    const mentionedUsers = await this.parseMentions(content);
+
+    return {
+      ...comment,
+      mentionedUsers
+    };
+  }
+  async deleteComment(commentId) {
+    if (!commentId) throw this.createError('Comment ID is required', 400);
+
+    const { error } = await this.supabase
+      .from('comment')
+      .delete()
+      .eq('id', commentId);
+
+    if (error) throw this.createError(error.message, error.status || 500);
+    return true;
+  }
 
   async addComment(taskId, authorId, content) {
     if (!taskId || !authorId) throw this.createError('Task ID and Author ID are required', 400);
