@@ -17,8 +17,68 @@
             <div class="comment-header">
               <strong class="comment-author">{{ comment.author?.fullname || 'Unknown' }}</strong>
               <small class="comment-time">{{ formatDate(comment.created_at) }}</small>
+              <div v-if="comment.author?.id === currentUser.id" class="ms-auto d-flex gap-2">
+                <button 
+                  class="btn btn-sm btn-outline-primary"
+                  @click="startEdit(comment)"
+                >
+                  Edit
+                </button>
+                <button 
+                  class="btn btn-sm btn-outline-danger"
+                  @click="confirmDelete(comment.id)"
+                >
+                  Delete
+                </button>
+              </div>
             </div>
-            <p class="comment-text" v-html="highlightMentions(comment.content)"></p>
+            
+            <!-- Edit mode -->
+            <div v-if="editingCommentId === comment.id" class="mt-2">
+              <div class="position-relative">
+                <textarea 
+                  class="form-control" 
+                  v-model="editContent"
+                  :id="`edit-textarea-${comment.id}`"
+                  rows="3"
+                  @input="handleEditInput"
+                  @keydown="handleKeydown"
+                ></textarea>
+
+                <!-- Mention Suggestions for Edit -->
+                <div v-if="showMentionSuggestions && mentionSuggestions.length > 0" 
+                     class="mention-suggestions">
+                  <div v-for="(suggestion, index) in mentionSuggestions" 
+                       :key="suggestion.id"
+                       @click="selectMention(suggestion)"
+                       class="mention-suggestion"
+                       :class="{ 'active': index === highlightedSuggestion }">
+                    {{ suggestion.fullname }}
+                    <small class="text-muted" v-if="suggestion.email">{{ suggestion.email }}</small>
+                  </div>
+                </div>
+              </div>
+              <div v-if="editError" class="text-danger small mt-1">{{ editError }}</div>
+              <div class="mt-2 d-flex gap-2">
+                <button
+                  class="btn btn-sm btn-success"
+                  :disabled="!editContent.trim() || isUpdatingComment"
+                  @click="saveEdit(comment.id)"
+                >
+                  {{ isUpdatingComment ? 'Saving...' : 'Save' }}
+                </button>
+                <button
+                  class="btn btn-sm btn-secondary"
+                  @click="cancelEdit"
+                  :disabled="isUpdatingComment"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+            
+            <!-- Display mode -->
+            <p v-else class="comment-text" v-html="highlightMentions(comment.content)"></p>
           </div>
         </div>
       </div>
@@ -86,6 +146,25 @@
         </div>
       </div>
     </Teleport>
+
+    <!-- Delete Confirmation Modal -->
+    <div v-if="showDeleteConfirm" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Delete Comment</h5>
+            <button type="button" class="btn-close" @click="showDeleteConfirm = false"></button>
+          </div>
+          <div class="modal-body">
+            <p>Are you sure you want to delete this comment? This action cannot be undone.</p>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" @click="showDeleteConfirm = false">Cancel</button>
+            <button class="btn btn-danger" @click="deleteComment">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -105,7 +184,7 @@ const comments = ref<any[]>([])
 const newComment = ref('')
 const commentError = ref('')
 const isSubmittingComment = ref(false)
-const commentTextarea = ref(null)
+const commentTextarea = ref<HTMLTextAreaElement | null>(null)
 const showMentionSuggestions = ref(false)
 const mentionSuggestions = ref([])
 const mentionQuery = ref('')
@@ -113,6 +192,15 @@ const mentionStartIndex = ref(-1)
 const highlightedSuggestion = ref(0)
 const showWarningModal = ref(false)
 const warningMessage = ref('')
+const commentToDelete = ref<number | null>(null)
+const showDeleteConfirm = ref(false)
+
+// Edit-related state
+const editingCommentId = ref<number | null>(null)
+const editContent = ref('')
+const editError = ref('')
+const isUpdatingComment = ref(false)
+const isEditMode = ref(false)
 
 onMounted(async () => {
   if (props.taskId) {
@@ -127,6 +215,93 @@ async function loadComments() {
     console.log('Loaded comments:', comments.value)
   } catch (err) {
     console.error('Error loading comments:', err)
+  }
+}
+
+function startEdit(comment: any) {
+  editingCommentId.value = comment.id
+  editContent.value = comment.content
+  editError.value = ''
+  isEditMode.value = true
+  
+  // Focus the textarea after it's rendered
+  setTimeout(() => {
+    const textarea = document.getElementById(`edit-textarea-${comment.id}`) as HTMLTextAreaElement
+    if (textarea) {
+      textarea.focus()
+    }
+  }, 0)
+}
+
+function cancelEdit() {
+  editingCommentId.value = null
+  editContent.value = ''
+  editError.value = ''
+  isEditMode.value = false
+  showMentionSuggestions.value = false
+  mentionSuggestions.value = []
+}
+
+async function saveEdit(commentId: number) {
+  if (!editContent.value.trim()) {
+    editError.value = 'Comment cannot be blank.'
+    return
+  }
+
+  // Validate mentions
+  const invalidMentions = validateMentions(editContent.value.trim())
+  if (invalidMentions.length > 0) {
+    warningMessage.value = `The following users are not collaborators or assignee of this task: ${invalidMentions.join(', ')}. Please remove them or add them as collaborators first.`
+    showWarningModal.value = true
+    return
+  }
+
+  isUpdatingComment.value = true
+  editError.value = ''
+
+  try {
+    const res = await axios.put(`http://localhost:5000/api/comments/${commentId}`, {
+      content: editContent.value.trim(),
+      userId: props.currentUser.id
+    })
+
+    // Update the comment in the list
+    const index = comments.value.findIndex(c => c.id === commentId)
+    if (index !== -1) {
+      comments.value[index] = res.data.comment
+    }
+
+    cancelEdit()
+    emit('showToast', '✏️ Comment updated successfully!')
+  } catch (err) {
+    console.error('Error updating comment:', err)
+    editError.value = err.response?.data?.error || 'Failed to update comment.'
+  } finally {
+    isUpdatingComment.value = false
+  }
+}
+
+function confirmDelete(commentId: number) {
+  commentToDelete.value = commentId
+  showDeleteConfirm.value = true
+}
+
+async function deleteComment() {
+  if (!commentToDelete.value) return
+
+  try {
+    await axios.delete(`http://localhost:5000/api/comments/${commentToDelete.value}`, {
+      data: { userId: props.currentUser.id }
+    })
+
+    comments.value = comments.value.filter(c => c.id !== commentToDelete.value)
+    emit('showToast', '🗑️ Comment deleted successfully')
+  } catch (err) {
+    console.error('Error deleting comment:', err)
+    emit('showToast', '❌ Failed to delete comment')
+  } finally {
+    showDeleteConfirm.value = false
+    commentToDelete.value = null
   }
 }
 
@@ -189,118 +364,143 @@ function validateMentions(content: string): string[] {
 function closeWarningModal() {
   showWarningModal.value = false
   warningMessage.value = ''
-  newComment.value = ''
+  if (isEditMode.value) {
+    editContent.value = ''
+    cancelEdit()
+  } else {
+    newComment.value = ''
+  }
 }
 
 function highlightMentions(content: string): string {
-  const mentionRegex = /(@[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|@[a-zA-Z0-9._-\s]+)/g;
-  return content.replace(mentionRegex, '<span class="text-primary fw-bold">$&</span>');
+  const mentionRegex = /(@[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|@[a-zA-Z0-9._-\s]+)/g
+  return content.replace(mentionRegex, '<span class="text-primary fw-bold">$&</span>')
 }
 
 function getInitials(name: string): string {
-  if (!name) return '?';
-  const parts = name.trim().split(' ');
+  if (!name) return '?'
+  const parts = name.trim().split(' ')
   if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
   }
-  return name.substring(0, 2).toUpperCase();
+  return name.substring(0, 2).toUpperCase()
 }
 
 async function handleCommentInput(event: Event) {
-  const textarea = event.target as HTMLTextAreaElement;
-  const cursorPos = textarea.selectionStart;
-  const text = textarea.value;
+  await handleMentionInput(event, false)
+}
 
-  const beforeCursor = text.substring(0, cursorPos);
-  const atIndex = beforeCursor.lastIndexOf('@');
+async function handleEditInput(event: Event) {
+  await handleMentionInput(event, true)
+}
+
+async function handleMentionInput(event: Event, isEdit: boolean) {
+  const textarea = event.target as HTMLTextAreaElement
+  const cursorPos = textarea.selectionStart
+  const text = textarea.value
+
+  const beforeCursor = text.substring(0, cursorPos)
+  const atIndex = beforeCursor.lastIndexOf('@')
 
   if (atIndex !== -1) {
-    const afterAt = beforeCursor.substring(atIndex + 1);
-    const charBeforeAt = atIndex > 0 ? beforeCursor[atIndex - 1] : ' ';
-    const isValidMentionStart = /\s/.test(charBeforeAt) || atIndex === 0;
+    const afterAt = beforeCursor.substring(atIndex + 1)
+    const charBeforeAt = atIndex > 0 ? beforeCursor[atIndex - 1] : ' '
+    const isValidMentionStart = /\s/.test(charBeforeAt) || atIndex === 0
 
     if (isValidMentionStart && !afterAt.includes(' ') && !afterAt.includes('\n')) {
-      mentionQuery.value = afterAt;
-      mentionStartIndex.value = atIndex;
-      await loadMentionSuggestions();
-      showMentionSuggestions.value = true;
-      return;
+      mentionQuery.value = afterAt
+      mentionStartIndex.value = atIndex
+      await loadMentionSuggestions()
+      showMentionSuggestions.value = true
+      return
     }
   }
 
-  showMentionSuggestions.value = false;
-  mentionSuggestions.value = [];
-  mentionQuery.value = '';
-  mentionStartIndex.value = -1;
-  highlightedSuggestion.value = 0;
+  showMentionSuggestions.value = false
+  mentionSuggestions.value = []
+  mentionQuery.value = ''
+  mentionStartIndex.value = -1
+  highlightedSuggestion.value = 0
 }
 
 async function loadMentionSuggestions() {
   if (mentionQuery.value.length < 2) {
-    mentionSuggestions.value = [];
-    return;
+    mentionSuggestions.value = []
+    return
   }
 
-  const searchTerm = mentionQuery.value.toLowerCase();
+  const searchTerm = mentionQuery.value.toLowerCase()
   const filteredMembers = props.taskMembers.filter(member =>
     member.fullname.toLowerCase().includes(searchTerm) ||
     (member.email && member.email.toLowerCase().includes(searchTerm))
-  );
+  )
 
-  mentionSuggestions.value = filteredMembers.slice(0, 5);
+  mentionSuggestions.value = filteredMembers.slice(0, 5)
 }
 
 function selectMention(suggestion: any) {
-  const textarea = commentTextarea.value;
-  if (!textarea) return;
+  let textarea: HTMLTextAreaElement | null = null
+  
+  if (isEditMode.value && editingCommentId.value) {
+    textarea = document.getElementById(`edit-textarea-${editingCommentId.value}`) as HTMLTextAreaElement
+  } else {
+    textarea = commentTextarea.value
+  }
+  
+  if (!textarea) return
 
-  const text = newComment.value;
-  const beforeMention = text.substring(0, mentionStartIndex.value);
-  const afterMention = text.substring(textarea.selectionStart);
+  const text = isEditMode.value ? editContent.value : newComment.value
+  const beforeMention = text.substring(0, mentionStartIndex.value)
+  const afterMention = text.substring(textarea.selectionStart)
 
-  newComment.value = beforeMention + '@' + suggestion.fullname + ' ' + afterMention;
+  const newText = beforeMention + '@' + suggestion.fullname + ' ' + afterMention
+  
+  if (isEditMode.value) {
+    editContent.value = newText
+  } else {
+    newComment.value = newText
+  }
 
-  showMentionSuggestions.value = false;
-  mentionSuggestions.value = [];
-  mentionQuery.value = '';
-  mentionStartIndex.value = -1;
-  highlightedSuggestion.value = 0;
+  showMentionSuggestions.value = false
+  mentionSuggestions.value = []
+  mentionQuery.value = ''
+  mentionStartIndex.value = -1
+  highlightedSuggestion.value = 0
 
-  textarea.focus();
-  const newCursorPos = beforeMention.length + suggestion.fullname.length + 2;
-  textarea.setSelectionRange(newCursorPos, newCursorPos);
+  textarea.focus()
+  const newCursorPos = beforeMention.length + suggestion.fullname.length + 2
+  textarea.setSelectionRange(newCursorPos, newCursorPos)
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (!showMentionSuggestions.value || mentionSuggestions.value.length === 0) return;
+  if (!showMentionSuggestions.value || mentionSuggestions.value.length === 0) return
 
   if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    highlightedSuggestion.value = (highlightedSuggestion.value + 1) % mentionSuggestions.value.length;
+    event.preventDefault()
+    highlightedSuggestion.value = (highlightedSuggestion.value + 1) % mentionSuggestions.value.length
   } else if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    highlightedSuggestion.value = highlightedSuggestion.value <= 0 ? mentionSuggestions.value.length - 1 : highlightedSuggestion.value - 1;
+    event.preventDefault()
+    highlightedSuggestion.value = highlightedSuggestion.value <= 0 ? mentionSuggestions.value.length - 1 : highlightedSuggestion.value - 1
   } else if (event.key === 'Enter') {
-    event.preventDefault();
+    event.preventDefault()
     if (highlightedSuggestion.value >= 0 && highlightedSuggestion.value < mentionSuggestions.value.length) {
-      selectMention(mentionSuggestions.value[highlightedSuggestion.value]);
+      selectMention(mentionSuggestions.value[highlightedSuggestion.value])
     }
   } else if (event.key === 'Escape') {
-    event.preventDefault();
-    showMentionSuggestions.value = false;
-    mentionSuggestions.value = [];
-    mentionQuery.value = '';
-    mentionStartIndex.value = -1;
+    event.preventDefault()
+    showMentionSuggestions.value = false
+    mentionSuggestions.value = []
+    mentionQuery.value = ''
+    mentionStartIndex.value = -1
   }
 }
 
 function formatDate(date: string | Date): string {
-  if (!date) return '—';
-  const d = new Date(date);
-  return isNaN(d.getTime()) ? '—' : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+  if (!date) return '—'
+  const d = new Date(date)
+  return isNaN(d.getTime()) ? '—' : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
 }
 </script>
-
 <style scoped>
 .comments-header {
   display: flex;
