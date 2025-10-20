@@ -148,6 +148,50 @@ class NotificationService {
     }
   }
 
+  // Create notification for task collaboration invite
+  async createCollaborationInviteNotification({ taskTitle, inviterName, deadline, receivedBy, isSubtask = false }) {
+    if (!taskTitle || !inviterName || !receivedBy) {
+      throw this.createError('taskTitle, inviterName, and receivedBy are required', 400);
+    }
+
+    // Format deadline for display
+    let deadlineText = 'No deadline';
+    if (deadline) {
+      const deadlineDate = new Date(deadline);
+      deadlineText = deadlineDate.toLocaleDateString('en-US', { 
+        month: '2-digit', 
+        day: '2-digit', 
+        year: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    }
+
+    // Create notification message matching the acceptance criteria
+    // Differentiate between task and subtask
+    const entityType = isSubtask ? 'subtask' : 'task';
+    const notificationType = isSubtask ? 'subtask notification' : 'task notification';
+    
+    // Debug logging
+    console.log('🔍 Notification details:', { isSubtask, entityType, notificationType, taskTitle });
+    
+    const notification = `${inviterName} invited you to collaborate on ${entityType} "${taskTitle}". Due: ${deadlineText}`;
+
+    const { data, error } = await this.supabase
+      .from('notification')
+      .insert({ 
+        notification, 
+        type: notificationType,
+        received_by: receivedBy, 
+        read_status: false 
+      })
+      .select();
+
+    if (error) throw this.createError(error.message);
+    return data?.[0] || null;
+  }
+
   // Notify all project members about ownership change
   async createProjectOwnershipChangeNotifications({ projectId, currentOwnerId, newOwnerId }) {
     if (!projectId || !currentOwnerId || !newOwnerId) return false;
