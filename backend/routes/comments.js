@@ -6,4 +6,6 @@ const controller = new CommentController();
 
 router.get('/:taskId', controller.getCommentByTaskId);
 router.post('/:taskId', controller.addComment);
+router.put('/:commentId', controller.updateComment);
+router.delete('/:commentId', controller.deleteComment);
 export default router;

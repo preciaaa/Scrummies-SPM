@@ -52,3 +52,20 @@ docker-compose build
 docker compose up
 
 ```
+
+### Run functional tests using Playwright
+```sh
+# 1. Install Playwright
+npm install --save-dev @playwright/test
+npx playwright install
+
+# 2. Start your servers (in separate terminals)
+cd backend && npm start
+cd frontend && npm run dev
+
+# 3. Run tests (from root directory)
+npx playwright test backend/tests/functional/
+
+# 4. View results
+npx playwright show-report
+```

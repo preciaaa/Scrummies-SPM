@@ -8,6 +8,8 @@ class CommentController {
 
     this.getCommentByTaskId = this.getCommentByTaskId.bind(this);
     this.addComment = this.addComment.bind(this);
+    this.updateComment = this.updateComment.bind(this);
+    this.deleteComment = this.deleteComment.bind(this);
   }
 
   async getCommentByTaskId(req, res) {
@@ -36,6 +38,77 @@ class CommentController {
       }
 
       res.status(201).json({ comment });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async updateComment(req, res) {
+    try {
+      const { commentId } = req.params;
+      const { content, userId } = req.body;
+
+      if (!commentId || !userId || !content) {
+        throw this.commentService.createError('Comment ID, User ID, and content are required', 400);
+      }
+
+      // Fetch the comment to verify ownership
+      const { data: existingComment, error: commentError } = await this.commentService.supabase
+        .from('comment')
+        .select('id, author_id, task_id')
+        .eq('id', commentId)
+        .single();
+
+      if (commentError || !existingComment) {
+        throw this.commentService.createError('Comment not found', 404);
+      }
+
+      // Only author can edit
+      if (existingComment.author_id !== userId) {
+        throw this.commentService.createError('You are not authorized to edit this comment', 403);
+      }
+
+      const updatedComment = await this.commentService.updateComment(commentId, content);
+
+      // Create mention notifications for new mentions
+      if (updatedComment.mentionedUsers && updatedComment.mentionedUsers.length > 0) {
+        await this.createMentionNotifications(existingComment.task_id, userId, updatedComment, true);
+      }
+
+      res.status(200).json({ comment: updatedComment });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+
+  async deleteComment(req, res) {
+    try {
+      const { commentId } = req.params;
+      const { userId } = req.body;
+
+      if (!commentId || !userId) {
+        throw this.commentService.createError('Comment ID and User ID are required', 400);
+      }
+
+      // Fetch the comment
+      const { data: comment, error: commentError } = await this.commentService.supabase
+        .from('comment')
+        .select('id, author_id')
+        .eq('id', commentId)
+        .single();
+
+      if (commentError || !comment) {
+        throw this.commentService.createError('Comment not found', 404);
+      }
+
+      // Only author can delete
+      if (comment.author_id !== userId) {
+        throw this.commentService.createError('You are not authorized to delete this comment', 403);
+      }
+
+      await this.commentService.deleteComment(commentId);
+
+      res.status(200).json({ message: 'Comment deleted successfully' });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -104,7 +177,7 @@ class CommentController {
     }
   }
 
-  async createMentionNotifications(taskId, authorId, comment) {
+  async createMentionNotifications(taskId, authorId, comment, isEdit = false) {
     try {
       // Get task details
       const { data: task, error: taskError } = await this.commentService.supabase
