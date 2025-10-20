@@ -49,19 +49,19 @@ Create the following test accounts in your database:
 ### Run All Functional Tests
 
 ```powershell
-npx playwright test backend/tests/functional/
+npx playwright test backend/scripts/functional/
 ```
 
 ### Run Specific Test File
 
 ```powershell
-npx playwright test backend/tests/functional/ProjectService.functional.test.js
+npx playwright test backend/scripts/functional/ProjectService.functional.test.js
 ```
 
 ### Run with UI Mode (Interactive)
 
 ```powershell
-npx playwright test backend/tests/functional/ --ui
+npx playwright test backend/scripts/functional/ --ui
 ```
 
 ### Run Specific Test by Name
@@ -73,21 +73,21 @@ npx playwright test -g "should create a new project"
 ### Run in Headed Mode (See Browser)
 
 ```powershell
-npx playwright test backend/tests/functional/ --headed
+npx playwright test backend/scripts/functional/ --headed
 ```
 
 ### Run in Debug Mode
 
 ```powershell
-npx playwright test backend/tests/functional/ --debug
+npx playwright test backend/scripts/functional/ --debug
 ```
 
 ### Run on Specific Browser
 
 ```powershell
-npx playwright test backend/tests/functional/ --project=chromium
-npx playwright test backend/tests/functional/ --project=firefox
-npx playwright test backend/tests/functional/ --project=webkit
+npx playwright test backend/scripts/functional/ --project=chromium
+npx playwright test backend/scripts/functional/ --project=firefox
+npx playwright test backend/scripts/functional/ --project=webkit
 ```
 
 ## Test Reports
@@ -95,7 +95,7 @@ npx playwright test backend/tests/functional/ --project=webkit
 ### Generate HTML Report
 
 ```powershell
-npx playwright test backend/tests/functional/
+npx playwright test backend/scripts/functional/
 npx playwright show-report
 ```
 
@@ -126,7 +126,7 @@ Create `playwright.config.js` in the root directory:
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './backend/tests/functional',
+  testDir: './backend/scripts/functional',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

@@ -27,12 +27,12 @@ Add these scripts to your root `package.json`:
 ```json
 {
   "scripts": {
-    "test:functional": "playwright test backend/tests/functional/",
-    "test:functional:ui": "playwright test backend/tests/functional/ --ui",
-    "test:functional:headed": "playwright test backend/tests/functional/ --headed",
-    "test:functional:debug": "playwright test backend/tests/functional/ --debug",
+    "test:functional": "playwright test backend/scripts/functional/",
+    "test:functional:ui": "playwright test backend/scripts/functional/ --ui",
+    "test:functional:headed": "playwright test backend/scripts/functional/ --headed",
+    "test:functional:debug": "playwright test backend/scripts/functional/ --debug",
     "test:functional:report": "playwright show-report",
-    "test:projects": "playwright test backend/tests/functional/ProjectService.functional.test.js"
+    "test:projects": "playwright test backend/scripts/functional/ProjectService.functional.test.js"
   }
 }
 ```
@@ -61,7 +61,7 @@ WHERE email = 'john.doe@company.com';
 
 ## Step 5: Update Test Configuration
 
-Edit `backend/tests/functional/ProjectService.functional.test.js` and update the `TEST_USERS` object with your actual test user credentials:
+Edit `backend/scripts/functional/ProjectService.functional.test.js` and update the `TEST_USERS` object with your actual test user credentials:
 
 ```javascript
 const TEST_USERS = {
@@ -142,7 +142,7 @@ npm run test:projects
 
 4. **Run Sample Test:**
    ```powershell
-   npx playwright test backend/tests/functional/ProjectService.functional.test.js -g "should create a new project"
+   npx playwright test backend/scripts/functional/ProjectService.functional.test.js -g "should create a new project"
    ```
 
 ## Troubleshooting
@@ -201,9 +201,9 @@ curl http://localhost:5000/api/projects
 ## Additional Resources
 
 - **Playwright Documentation:** https://playwright.dev/docs/intro
-- **Test Examples:** backend/tests/functional/ProjectService.functional.test.js
-- **Test Scripts Guide:** backend/tests/functional/TEST_SCRIPTS.md
-- **Functional Tests README:** backend/tests/functional/README.md
+- **Test Examples:** backend/scripts/functional/ProjectService.functional.test.js
+- **Test Scripts Guide:** backend/scripts/functional/projLogs/TEST_SCRIPTS.md
+- **Functional Tests README:** backend/scripts/functional/projLogs/README.md
 
 ## Support
 
