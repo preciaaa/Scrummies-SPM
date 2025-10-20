@@ -8,7 +8,6 @@ export default {
   testMatch: [
     '**/scripts/**/*.test.js',
     '**/tests/**/*.test.js',
-    '!**/scripts/functional/**', // Exclude Playwright functional tests
   ],
   collectCoverageFrom: [
     'services/**/*.js',
@@ -22,5 +21,5 @@ export default {
   ],
   setupFilesAfterEnv: [],
   moduleFileExtensions: ['js', 'json'],
-  testTimeout: 10000,
+  testTimeout: 30000, // Increased timeout for functional tests
 };
