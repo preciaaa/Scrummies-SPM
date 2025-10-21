@@ -5,6 +5,8 @@
     <main class="container-fluid flex-grow-1 py-4">
       <ActivityLog v-if="activeTab === 'activity'" :entries="allAuditEntries" />
       <div v-else>
+        <TaskStats :cards="statsCards" />
+
         <!-- Enhanced Search and Filter Bar -->
         <div class="search-filter-container mb-4">
           <div class="search-box">
@@ -78,8 +80,6 @@
             {{ activeFiltersCount }} filter{{ activeFiltersCount > 1 ? 's' : '' }} active
           </div>
         </div>
-        
-        <TaskStats :cards="statsCards" />
 
         <div class="row">
           <!-- Task creation form -->
@@ -665,18 +665,90 @@ function getEmployeeName(id: number) {
 }
 
 /* Responsive adjustments */
-@media (max-width: 768px) {
-  .filter-controls {
-    flex-direction: column;
+@media (max-width: 1200px) {
+  .search-filter-container {
+    padding: 1.25rem;
   }
   
   .filter-select {
+    min-width: 140px;
+  }
+}
+
+@media (max-width: 992px) {
+  .row {
+    flex-direction: column;
+  }
+  
+  .col-lg-5,
+  .col-lg-7 {
     width: 100%;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .search-filter-container {
+    padding: 1rem;
+    border-radius: 12px;
+  }
+
+  .search-box {
+    margin-bottom: 1rem;
+  }
+
+  .search-input {
+    padding: 0.75rem 2.5rem 0.75rem 2.5rem;
+    font-size: 0.9rem;
+  }
+
+  .filter-controls {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  
+  .filter-group {
+    width: 100%;
+  }
+
+  .filter-select {
+    width: 100%;
+    min-width: 100%;
   }
   
   .reset-filters-btn {
     width: 100%;
     justify-content: center;
+  }
+
+  .active-filters-badge {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .search-filter-container {
+    padding: 0.75rem;
+  }
+
+  .search-input {
+    padding: 0.625rem 2.25rem;
+    font-size: 0.85rem;
+  }
+
+  .filter-label {
+    font-size: 0.75rem;
+  }
+
+  .filter-select {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.85rem;
+  }
+
+  .reset-filters-btn {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.85rem;
   }
 }
 </style>

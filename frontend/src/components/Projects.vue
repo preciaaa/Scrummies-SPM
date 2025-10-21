@@ -8,7 +8,7 @@
       User Profile Role ID: {{ userProfile?.role_id || 'Not available' }}<br>
       Is Director Check: {{ isDirector ? 'Yes ✅' : 'No ❌' }}<br>
       Button Should Show: {{ isDirector ? 'YES ✅' : 'NO ❌' }}<br>
-      <button @click="manualFetchProfile" style="margin-top: 10px; padding: 5px 10px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">
+      <button @click="manualFetchProfile" class="btn btn-primary mt-2">
         🔄 Refresh Profile
       </button>
     </div>
@@ -22,7 +22,7 @@
         <!-- Export Projects Overview Report Component -->
         <ExportProjectsOverview :is-director="isDirector" />
         
-        <button class="create-project-btn" @click="modalOpen = true">
+        <button class="btn btn-primary create-project-btn" @click="modalOpen = true">
           <span class="plus-icon">+</span>
           Create Project
         </button>
@@ -70,11 +70,11 @@
             </span>
           </div>
           <div class="actions">
-            <button class="btn-action" @click="openCollaboratorsModal(project.id)">
-              <span class="icon">👥</span> View Collaborators
+            <button class="btn btn-outline-secondary btn-sm btn-action" @click="openCollaboratorsModal(project.id)" title="View team members">
+              <i class="bi bi-people"></i> Collaborators
             </button>
-            <button class="btn-action" @click="viewDetails(project.id)">
-              <span class="icon">💬</span> View Details
+            <button class="btn btn-outline-primary btn-sm btn-action" @click="viewDetails(project.id)" title="View project details">
+              <i class="bi bi-eye"></i> Details
             </button>
           </div>
         </div>
@@ -393,21 +393,14 @@ export default {
   margin: 0;
 }
 
+
 .create-project-btn {
   display: flex;
   align-items: center;
-  background-color: #18181b;
-  color: #fff;
-  font-weight: 600;
-  padding: 0.625rem 1.25rem;
   border-radius: 9999px;
-  border: none;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.create-project-btn:hover {
-  background-color: #27272a;
+  justify-content: center;
+  width: auto;
+  gap: 0.5em;
 }
 
 .plus-icon {
@@ -500,6 +493,7 @@ export default {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
   gap: 1.5rem;
+  width: 100%;
 }
 
 /* For exactly 3 columns on larger screens, use media query: */
@@ -515,6 +509,9 @@ export default {
   border-radius: 0.75rem;
   padding: 1.5rem;
   transition: box-shadow 0.2s;
+  min-width: 0;
+  overflow: hidden;
+  word-wrap: break-word;
 }
 
 .project-card:hover {
@@ -533,11 +530,14 @@ export default {
   font-weight: 600;
   margin: 0;
   color: #18181b;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .badges {
   display: flex;
   gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .badge {
@@ -546,6 +546,7 @@ export default {
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: lowercase;
+  white-space: nowrap;
 }
 
 .badge-status.active {
@@ -573,6 +574,8 @@ export default {
   font-size: 0.875rem;
   line-height: 1.5;
   margin-bottom: 1rem;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .project-meta {
@@ -631,20 +634,10 @@ export default {
 }
 
 .btn-action {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: transparent;
-  border: 1px solid #e4e4e7;
-  padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  cursor: pointer;
-  font-size: 0.875rem;
-  transition: background-color 0.2s;
-}
-
-.btn-action:hover {
-  background-color: #f4f4f5;
+  white-space: nowrap;
 }
 
 .status-select {
@@ -712,10 +705,21 @@ export default {
 }
 
 /* Responsive Design */
+@media (max-width: 1024px) {
+  .projects-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 @media (max-width: 768px) {
+  .projects-container {
+    padding: 1rem;
+  }
+
   .header {
     flex-direction: column;
     gap: 1rem;
+    align-items: stretch;
   }
 
   .header-actions {
@@ -724,6 +728,57 @@ export default {
   }
 
   .create-project-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .projects-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .card-footer {
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: stretch;
+  }
+
+  .team-members {
+    flex-wrap: wrap;
+  }
+
+  .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .notification {
+    left: 20px;
+    right: 20px;
+    max-width: calc(100% - 40px);
+  }
+}
+
+@media (max-width: 480px) {
+  .projects-container {
+    padding: 0.75rem;
+  }
+
+  .header h1 {
+    font-size: 1.5rem;
+  }
+
+  .card-header h2 {
+    font-size: 1.1rem;
+  }
+
+  .actions {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .btn-action,
+  .status-select {
     width: 100%;
     justify-content: center;
   }

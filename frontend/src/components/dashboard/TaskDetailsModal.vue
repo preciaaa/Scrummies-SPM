@@ -8,11 +8,11 @@
           <div class="d-flex align-items-center gap-2">
             <button 
               v-if="task?.parent_task_id" 
-              class="back-button"
+              class="btn btn-secondary btn-icon back-button"
               @click="backToParentTask"
               title="Back to parent task"
             >
-              ←
+              <i class="bi bi-arrow-left"></i>
             </button>
             <h5 class="task-title mb-0">
               {{ task?.parent_task_id ? 'Subtask Details' : 'Task Details' }}
@@ -31,13 +31,16 @@
             <p><strong>Assigned To:</strong> {{ task.assignTo?.fullname || "Unassigned" }}</p>
             <p>
               <strong>Collaborators:</strong>
-              <span v-for="collab in task.collaborators || []" :key="collab.id" class="badge bg-primary me-1">
+              <span v-for="collab in task.collaborators || []" :key="collab.id" class="badge bg-primary me-1 collaborator-badge">
                 {{ collab.fullname || collab.name || "Unknown" }}
-                <span 
+                <button 
                   v-if="canRemoveCollaborator(collab)"
-                  style="cursor: pointer; margin-left: 4px;"
+                  class="btn-remove-collab"
                   @click.stop="openTaskCollaboratorRemoval(collab)"
-                >×</span>
+                  :title="`Remove ${collab.fullname || 'collaborator'}`"
+                >
+                  <i class="bi bi-x-lg"></i>
+                </button>
               </span>
             </p>
             <p><strong>Due Date:</strong> {{ formatDate(task.deadline || task.dueDate) }}</p>
@@ -86,8 +89,8 @@
 
             <!-- Comments Section -->
             <TaskComments 
-              v-if="taskId"
-              :taskId="taskId"
+              v-if="task?.id"
+              :taskId="task.id"
               :currentUser="currentUser"
               :taskMembers="taskMembers"
               @showToast="showToast"
@@ -95,7 +98,9 @@
           </template>
           <!-- Task Edit View -->
           <template v-else-if="currentView === 'editSubtask' && selectedSubtaskForEdit">
-            <button class="btn btn-link p-0 mb-3" @click="goBackToTask">← Back</button>
+            <button class="btn btn-secondary btn-icon mb-3" @click="goBackToTask" title="Back to task">
+              <i class="bi bi-arrow-left"></i> Back
+            </button>
             <TaskEditModal 
               :task="selectedSubtaskForEdit" 
               :currentUserId="currentUser.id" 
@@ -122,7 +127,7 @@
           <div class="modal-content">
             <div class="modal-header">
               <h5 class="modal-title">Remove Collaborator</h5>
-              <button type="button" class="btn-close" @click="closeTaskCollaboratorRemoval"></button>
+              <button type="button" class="btn-close" @click="closeTaskCollaboratorRemoval" aria-label="Close"></button>
             </div>
             <div class="modal-body">
               Are you sure you want to remove <strong>{{ selectedCollaborator?.fullname }}</strong> from this task?<br>
@@ -426,13 +431,48 @@ function showToast(message: string, duration = 3000) {
   border-radius: 3px;
 }
 
-.btn {
-  border-radius: 8px;
-  padding: 0.5rem 1.25rem;
-  font-size: 1rem;
-  font-weight: 600;
-  transition: box-shadow 0.2s, background 0.2s;
-  box-shadow: 0 2px 8px rgba(26,35,64,0.04);
+/* Unify button style with global .btn */
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.375rem 0.75rem;
+  font-size: 1.1rem;
+  border-radius: 6px;
+  background: none;
+  border: none;
+  color: #555;
+  transition: background 0.15s, color 0.15s;
+}
+.btn-icon:hover, .btn-icon:focus {
+  background: #f1f3f4;
+  color: #18181b;
+}
+
+/* Collaborator badge with remove button */
+.collaborator-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+}
+
+.btn-remove-collab {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-left: 0.25rem;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+  font-size: 0.75rem;
+  line-height: 1;
+  transition: color 0.15s;
+  display: inline-flex;
+  align-items: center;
+}
+
+.btn-remove-collab:hover {
+  color: rgba(255, 255, 255, 1);
 }
 
 @media (max-width: 768px) {

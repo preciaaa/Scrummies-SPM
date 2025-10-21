@@ -74,9 +74,15 @@
                 </div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
-                <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button class="btn btn-outline-info" @click="onEdit(t.id)" title="Edit task">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-outline-success" @click="onToggle(t)" title="Mark as complete">
+                  <i class="bi bi-check-lg"></i>
+                </button>
+                <button v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)" title="Delete task">
+                  <i class="bi bi-trash"></i>
+                </button>
             </div>
             </li>
         </ul>
@@ -111,9 +117,15 @@
                 <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
-                <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button  v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button class="btn btn-outline-info" @click="onEdit(t.id)" title="Edit task">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-outline-success" @click="onToggle(t)" title="Mark as complete">
+                  <i class="bi bi-check-lg"></i>
+                </button>
+                <button  v-if="t.owner === userId" class="btn btn-outline-danger" @click="onDelete(t)" title="Delete task">
+                  <i class="bi bi-trash"></i>
+                </button>
             </div>
             </li>
         </ul>
@@ -148,9 +160,15 @@
                 <div class="small text-muted">Due: {{ formatDate(t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-info" @click="onEdit(t.id)">✏️</button>
-                <button class="btn btn-outline-success" @click="onToggle(t)">✔</button>
-                <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+                <button class="btn btn-outline-info" @click="onEdit(t.id)" title="Edit task">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-outline-success" @click="onToggle(t)" title="Mark as complete">
+                  <i class="bi bi-check-lg"></i>
+                </button>
+                <button class="btn btn-outline-danger" @click="onDelete(t)" title="Delete task">
+                  <i class="bi bi-trash"></i>
+                </button>
             </div>
             </li>
         </ul>
@@ -191,8 +209,12 @@
               <div class="small text-muted">Completed on: {{ formatDate(t.completed_datetime || t.deadline) }}</div>
             </div>
             <div class="btn-group btn-group-sm">
-              <button class="btn btn-outline-warning" @click="onToggle(t)">↺</button>
-              <button class="btn btn-outline-danger" @click="onDelete(t)">✖</button>
+              <button class="btn btn-outline-warning" @click="onToggle(t)" title="Reopen task">
+                <i class="bi bi-arrow-counterclockwise"></i>
+              </button>
+              <button class="btn btn-outline-danger" @click="onDelete(t)" title="Delete task">
+                <i class="bi bi-trash"></i>
+              </button>
             </div>
           </li>
         </ul>

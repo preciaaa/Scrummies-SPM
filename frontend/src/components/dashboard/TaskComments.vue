@@ -21,14 +21,16 @@
                 <button 
                   class="btn btn-sm btn-outline-primary"
                   @click="startEdit(comment)"
+                  title="Edit comment"
                 >
-                  Edit
+                  <i class="bi bi-pencil"></i>
                 </button>
                 <button 
                   class="btn btn-sm btn-outline-danger"
                   @click="confirmDelete(comment.id)"
+                  title="Delete comment"
                 >
-                  Delete
+                  <i class="bi bi-trash"></i>
                 </button>
               </div>
             </div>
@@ -64,15 +66,17 @@
                   class="btn btn-sm btn-success"
                   :disabled="!editContent.trim() || isUpdatingComment"
                   @click="saveEdit(comment.id)"
+                  title="Save changes"
                 >
-                  {{ isUpdatingComment ? 'Saving...' : 'Save' }}
+                  <i class="bi bi-check-lg"></i> {{ isUpdatingComment ? 'Saving...' : 'Save' }}
                 </button>
                 <button
                   class="btn btn-sm btn-secondary"
                   @click="cancelEdit"
                   :disabled="isUpdatingComment"
+                  title="Cancel editing"
                 >
-                  Cancel
+                  <i class="bi bi-x-lg"></i> Cancel
                 </button>
               </div>
             </div>
@@ -122,8 +126,9 @@
         class="btn btn-primary mt-2"
         :disabled="!newComment.trim() || isSubmittingComment"
         @click="addComment"
+        title="Post comment"
       >
-        {{ isSubmittingComment ? 'Adding...' : 'Add Comment' }}
+        <i class="bi bi-send"></i> {{ isSubmittingComment ? 'Adding...' : 'Add Comment' }}
       </button>
     </div>
 
@@ -169,7 +174,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import axios from 'axios'
 
 const props = defineProps<{
@@ -205,6 +210,16 @@ const isEditMode = ref(false)
 onMounted(async () => {
   if (props.taskId) {
     await loadComments()
+  }
+})
+
+// Watch for taskId changes to reload comments
+watch(() => props.taskId, async (newTaskId) => {
+  if (newTaskId) {
+    comments.value = [] // Clear existing comments
+    await loadComments()
+  } else {
+    comments.value = []
   }
 })
 
@@ -373,8 +388,26 @@ function closeWarningModal() {
 }
 
 function highlightMentions(content: string): string {
-  const mentionRegex = /(@[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|@[a-zA-Z0-9._-\s]+)/g
-  return content.replace(mentionRegex, '<span class="text-primary fw-bold">$&</span>')
+  // Match mentions: @ followed by either:
+  // 1. An email address (name@domain.com)
+  // 2. A name (can contain letters, single spaces, dots, hyphens but stops at double spaces or special chars)
+  
+  // First, protect actual email mentions
+  const emailRegex = /@([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+  
+  // For name mentions: @ followed by letters/spaces but stop at:
+  // - Double spaces
+  // - Non-name characters (except single space, dot, hyphen)
+  // - Start of new sentence indicators (. followed by space, ? !, etc.)
+  const nameRegex = /@([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)*)/g;
+  
+  // Replace emails first
+  let result = content.replace(emailRegex, '<span class="text-primary fw-bold">@$1</span>');
+  
+  // Then replace name mentions
+  result = result.replace(nameRegex, '<span class="text-primary fw-bold">$&</span>');
+  
+  return result;
 }
 
 function getInitials(name: string): string {

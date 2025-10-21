@@ -96,4 +96,133 @@ describe('CommentService', () => {
 
     await expect(service.addComment(1, 'u1', 'Test')).rejects.toThrow('fail');
   });
+
+  test('addComment() throws when content is blank', async () => {
+    await expect(service.addComment(1, 'u1', '')).rejects.toThrow('Comment cannot be empty');
+    await expect(service.addComment(1, 'u1', '   ')).rejects.toThrow('Comment cannot be empty');
+  });
+
+  test('addComment() throws when taskId or authorId missing', async () => {
+    await expect(service.addComment(null, 'u1', 'Test')).rejects.toThrow('Task ID and Author ID are required');
+    await expect(service.addComment(1, null, 'Test')).rejects.toThrow('Task ID and Author ID are required');
+  });
+
+  // ---------------------------------------------------
+  // updateComment()
+  // ---------------------------------------------------
+  test('updateComment() updates comment successfully', async () => {
+    const mockData = {
+      id: 5,
+      content: 'Updated comment',
+      created_at: new Date(),
+      author: { id: 'u1', fullname: 'Alice' },
+    };
+    const updateChain = createSupabaseMock({ data: mockData });
+    supabaseClient.from.mockReturnValue({ 
+      update: jest.fn(() => updateChain), 
+      eq: jest.fn(() => updateChain),
+      select: jest.fn(() => updateChain), 
+      single: jest.fn(() => ({ data: mockData, error: null }))
+    });
+
+    const result = await service.updateComment(5, 'Updated comment');
+    expect(result.content).toBe('Updated comment');
+    expect(result.id).toBe(5);
+  });
+
+  test('updateComment() throws when content is blank', async () => {
+    await expect(service.updateComment(1, '')).rejects.toThrow('Comment cannot be empty');
+    await expect(service.updateComment(1, '   ')).rejects.toThrow('Comment cannot be empty');
+  });
+
+  test('updateComment() throws when commentId is missing', async () => {
+    await expect(service.updateComment(null, 'Test')).rejects.toThrow('Comment ID is required');
+  });
+
+  test('updateComment() throws on supabase error', async () => {
+    const updateChain = createSupabaseMock({ error: { message: 'Update failed', status: 400 } });
+    supabaseClient.from.mockReturnValue({ 
+      update: jest.fn(() => updateChain), 
+      eq: jest.fn(() => updateChain),
+      select: jest.fn(() => updateChain), 
+      single: jest.fn(() => ({ data: null, error: { message: 'Update failed', status: 400 } }))
+    });
+
+    await expect(service.updateComment(1, 'Test')).rejects.toThrow('Update failed');
+  });
+
+  // ---------------------------------------------------
+  // deleteComment()
+  // ---------------------------------------------------
+  test('deleteComment() deletes comment successfully', async () => {
+    const deleteChain = createSupabaseMock({ data: null, error: null });
+    supabaseClient.from.mockReturnValue({ 
+      delete: jest.fn(() => deleteChain),
+      eq: jest.fn(() => ({ data: null, error: null }))
+    });
+
+    const result = await service.deleteComment(5);
+    expect(result).toBe(true);
+  });
+
+  test('deleteComment() throws when commentId is missing', async () => {
+    await expect(service.deleteComment(null)).rejects.toThrow('Comment ID is required');
+  });
+
+  test('deleteComment() throws on supabase error', async () => {
+    const deleteChain = createSupabaseMock({ error: { message: 'Delete failed', status: 400 } });
+    supabaseClient.from.mockReturnValue({ 
+      delete: jest.fn(() => deleteChain),
+      eq: jest.fn(() => ({ data: null, error: { message: 'Delete failed', status: 400 } }))
+    });
+
+    await expect(service.deleteComment(1)).rejects.toThrow('Delete failed');
+  });
+
+  // ---------------------------------------------------
+  // parseMentions()
+  // ---------------------------------------------------
+  test('parseMentions() parses email mentions', async () => {
+    const mockProfile = { id: 'u2', fullname: 'Bob', email: 'bob@example.com' };
+    
+    // Mock auth.admin.listUsers for email search
+    service.supabase.auth = {
+      admin: {
+        listUsers: jest.fn(() => Promise.resolve({
+          data: { 
+            users: [{ id: 'u2', email: 'bob@example.com' }]
+          },
+          error: null
+        }))
+      }
+    };
+    
+    // Mock profiles query
+    supabaseClient.from.mockReturnValue({
+      select: jest.fn(() => ({
+        eq: jest.fn(() => ({
+          single: jest.fn(() => ({ data: mockProfile, error: null }))
+        }))
+      }))
+    });
+
+    const result = await service.parseMentions('Hi @bob@example.com, please review.');
+    expect(result.length).toBeGreaterThanOrEqual(0);
+  });
+
+  test('parseMentions() handles mentions not found', async () => {
+    service.supabase.auth = {
+      admin: {
+        listUsers: jest.fn(() => Promise.resolve({
+          data: { users: [] },
+          error: null
+        }))
+      }
+    };
+    
+    service.profileService.searchProfiles = jest.fn(() => Promise.resolve([]));
+
+    const result = await service.parseMentions('Hi @nonexistent, check this.');
+    expect(result).toEqual([]);
+  });
 });

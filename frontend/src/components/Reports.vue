@@ -2123,9 +2123,48 @@ export default {
 }
 
 /* Responsive Design */
+@media (max-width: 1024px) {
+  .reports-container {
+    padding: 1.5rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .reports-container {
+    padding: 1.25rem;
+  }
+
+  .page-header h1 {
+    font-size: 1.75rem;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .date-presets {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .action-group {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .action-group button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 @media (max-width: 640px) {
   .reports-container {
     padding: 1rem;
+  }
+
+  .page-header h1 {
+    font-size: 1.5rem;
   }
 
   .report-form-card {
