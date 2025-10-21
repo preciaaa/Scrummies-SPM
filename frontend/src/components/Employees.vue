@@ -7,13 +7,10 @@
       <button 
         v-if="canExportReports" 
         @click="showExportModal = true"
-        class="export-btn"
+        class="btn btn-primary export-btn"
+        title="Export employee task reports"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
+        <i class="bi bi-download"></i>
         Export Employee Reports
       </button>
     </div>
@@ -66,8 +63,8 @@
           </div>
 
           <!-- View Tasks Button -->
-          <button class="view-tasks-btn" @click="viewEmployeeTasks(employee)">
-            View All Tasks
+          <button class="btn btn-outline-primary btn-sm view-tasks-btn" @click="viewEmployeeTasks(employee)" title="View all tasks for this employee">
+            <i class="bi bi-list-task"></i> View All Tasks
           </button>
         </div>
       </div>
@@ -231,9 +228,9 @@
         </div>
 
         <div class="modal-footer">
-          <button @click="closeExportModal" class="btn-secondary">Cancel</button>
-          <button @click="exportReport" :disabled="exporting" class="btn-primary">
-            {{ exporting ? 'Exporting...' : 'Export Report' }}
+          <button @click="closeExportModal" class="btn btn-secondary">Cancel</button>
+          <button @click="exportReport" :disabled="exporting" class="btn btn-primary">
+            <i class="bi bi-download"></i> {{ exporting ? 'Exporting...' : 'Export Report' }}
           </button>
         </div>
       </div>
@@ -1037,25 +1034,9 @@ onMounted(async () => {
   color: #2c3e50;
 }
 
+/* Using global .btn classes */
 .export-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: #2980b9;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.export-btn:hover {
-  background: #1f6391;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  white-space: nowrap;
 }
 
 .employees-content {
@@ -1225,21 +1206,10 @@ onMounted(async () => {
   color: #495057;
 }
 
+/* Using global .btn classes */
 .view-tasks-btn {
   width: 100%;
-  padding: 10px;
-  background: #2980b9;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.view-tasks-btn:hover {
-  background: #1f6391;
+  justify-content: center;
 }
 
 /* Task Modal Styles */
@@ -1534,40 +1504,7 @@ onMounted(async () => {
   border-top: 1px solid #e9ecef;
 }
 
-.btn-secondary,
-.btn-primary {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-secondary {
-  background: #6c757d;
-  color: white;
-}
-
-.btn-secondary:hover {
-  background: #5a6268;
-}
-
-.btn-primary {
-  background: #2980b9;
-  color: white;
-}
-
-.btn-primary:hover {
-  background: #1f6391;
-}
-
-.btn-primary:disabled {
-  background: #95a5a6;
-  cursor: not-allowed;
-  opacity: 0.6;
-}
+/* Using global .btn classes from main.css */
 
 /* Notification */
 .notification {
@@ -1605,7 +1542,17 @@ onMounted(async () => {
 }
 
 /* Responsive Design */
+@media (max-width: 1024px) {
+  .employee-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 @media (max-width: 768px) {
+  .employees-container {
+    padding: 1rem;
+  }
+
   .header-section {
     flex-direction: column;
     gap: 16px;
@@ -1613,6 +1560,30 @@ onMounted(async () => {
   }
   
   .export-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .employee-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .employee-card {
+    padding: 1.25rem;
+  }
+
+  .stat-group {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .employee-actions {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .employee-actions button {
     width: 100%;
     justify-content: center;
   }

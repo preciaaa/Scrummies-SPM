@@ -18,8 +18,14 @@
     >
       <div class="notification-header d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
         <strong>Notifications</strong>
-        <button class="btn btn-link btn-sm" @click="markAllRead">Mark all read</button>
-        <button class="btn btn-link btn-sm" @click="clearAll">Clear all</button>
+        <div class="d-flex gap-2 align-items-center">
+          <button class="btn btn-icon" @click="markAllRead" title="Mark all as read">
+            <i class="bi bi-check2-all"></i>
+          </button>
+          <button class="btn btn-icon" @click="clearAll" title="Clear all notifications">
+            <i class="bi bi-trash"></i>
+          </button>
+        </div>
       </div>
 
       <div class="notification-list">
@@ -59,7 +65,9 @@
       </div>
 
       <div class="notification-footer text-center py-2 border-top">
-        <button class="btn btn-link btn-sm">View all</button>
+        <button class="btn btn-icon" title="View all notifications">
+          <i class="bi bi-list-ul"></i>
+        </button>
       </div>
     </div>
   </div>
@@ -228,6 +236,22 @@ onMounted(fetchNotifications)
 </script>
 
 <style scoped>
+/* Icon button for notification actions */
+.btn-icon {
+  background: none;
+  border: none;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  color: #555;
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  transition: background 0.15s, color 0.15s;
+}
+.btn-icon:hover, .btn-icon:focus {
+  background: #f1f3f4;
+  color: #18181b;
+}
 .notification-dropdown { position: relative; }
 .notification-panel {
   width: 33vw;

@@ -9,11 +9,11 @@
       <div class="modal-body">
         <!-- Owner Actions -->
         <div v-if="isOwner" class="invite-section" style="display:flex; gap: 8px;">
-          <button class="btn-invite" @click="openInviteModal">
-            <span class="icon">➕</span> Invite Collaborators
+          <button class="btn btn-primary btn-invite" @click="openInviteModal" title="Invite team members">
+            <i class="bi bi-person-plus"></i> Invite Collaborators
           </button>
-          <button class="btn-invite" style="background:#334155" @click="openTransferModal">
-            <span class="icon">🔁</span> Transfer Ownership
+          <button class="btn btn-secondary btn-invite" @click="openTransferModal" title="Transfer project ownership">
+            <i class="bi bi-arrow-left-right"></i> Transfer Ownership
           </button>
         </div>
 
@@ -47,18 +47,19 @@
             </div>
             <button 
               v-if="isOwner"
-              class="btn-remove"
+              class="btn btn-outline-danger btn-sm btn-remove"
               @click="confirmRemoveCollaborator(collaborator)"
               :disabled="removing === collaborator.id"
+              title="Remove collaborator"
             >
-              {{ removing === collaborator.id ? 'Removing...' : 'Remove' }}
+              <i class="bi bi-x-circle"></i> {{ removing === collaborator.id ? 'Removing...' : 'Remove' }}
             </button>
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button class="btn-secondary" @click="closeModal">Close</button>
+        <button class="btn btn-secondary" @click="closeModal">Close</button>
       </div>
     </div>
 
@@ -94,8 +95,8 @@
           </div>
         </div>
         <div class="confirm-footer">
-          <button class="btn-cancel" @click="closeTransferModal">Cancel</button>
-          <button class="btn-confirm" :disabled="!selectedNewOwner || transferring" @click="confirmTransfer">
+          <button class="btn btn-secondary" @click="closeTransferModal">Cancel</button>
+          <button class="btn btn-primary" :disabled="!selectedNewOwner || transferring" @click="confirmTransfer">
             {{ transferring ? 'Transferring...' : 'Confirm Transfer' }}
           </button>
         </div>
@@ -117,8 +118,8 @@
           </p>
         </div>
         <div class="confirm-footer">
-          <button class="btn-cancel" @click="cancelRemove">Cancel</button>
-          <button class="btn-confirm" @click="removeCollaborator">Confirm</button>
+          <button class="btn btn-secondary" @click="cancelRemove">Cancel</button>
+          <button class="btn btn-danger" @click="removeCollaborator">Confirm</button>
         </div>
       </div>
     </div>
@@ -435,26 +436,9 @@ export default {
 }
 
 .btn-invite {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  background-color: #18181b;
-  color: white;
-  border: none;
-  border-radius: 0.5rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  font-size: 0.875rem;
-}
-
-.btn-invite:hover {
-  background-color: #27272a;
-}
-
-.btn-invite .icon {
-  font-size: 1rem;
 }
 
 .collaborators-list {
@@ -569,20 +553,7 @@ export default {
   justify-content: flex-end;
 }
 
-.btn-secondary {
-  padding: 0.625rem 1.25rem;
-  background-color: #f4f4f5;
-  color: #18181b;
-  border: none;
-  border-radius: 0.5rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-secondary:hover {
-  background-color: #e4e4e7;
-}
+/* Unified button styles - using global .btn classes */
 
 /* Confirmation Dialog Styles */
 .confirm-dialog {
@@ -634,35 +605,7 @@ export default {
   gap: 0.75rem;
 }
 
-.btn-cancel {
-  padding: 0.625rem 1.25rem;
-  background-color: #f4f4f5;
-  color: #18181b;
-  border: none;
-  border-radius: 0.5rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-cancel:hover {
-  background-color: #e4e4e7;
-}
-
-.btn-confirm {
-  padding: 0.625rem 1.25rem;
-  background-color: #dc2626;
-  color: white;
-  border: none;
-  border-radius: 0.5rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-confirm:hover {
-  background-color: #b91c1c;
-}
+/* Using global .btn classes for cancel and confirm */
 
 /* Transfer ownership modal select styling */
 .field {
