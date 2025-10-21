@@ -24,6 +24,13 @@ function createSupabaseMock({ data = null, error = null } = {}) {
   return chain;
 }
 
+function createIlikeChain({ data = null, error = null } = {}) {
+  const chain = createSupabaseMock({ data, error });
+  chain.select.mockReturnValue(chain);
+  chain.ilike.mockReturnValueOnce({ data, error });
+  return chain;
+}
+
 describe('ProfileService', () => {
   let supabase;
   let authService;
@@ -64,6 +71,22 @@ describe('ProfileService', () => {
     );
   });
 
+  test('signUp() throws if Supabase returns no user', async () => {
+    authService.signUp.mockResolvedValue({ user: null });
+
+    await expect(
+      service.signUp({
+        email: 'a@b.com',
+        password: '123',
+        fullname: 'Test User',
+        role_id: 1,
+        department_id: 2,
+      })
+    ).rejects.toThrow('Signup failed: no user returned from Supabase');
+
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
   test('signUp() inserts profile and returns user+profile', async () => {
     const mockUser = { id: 'u1' };
     authService.signUp.mockResolvedValue({ user: mockUser });
@@ -82,6 +105,24 @@ describe('ProfileService', () => {
 
     expect(result).toEqual({ user: mockUser, profile: profileData });
     expect(supabase.from).toHaveBeenCalledWith('profiles');
+  });
+
+  test('signUp() propagates profile insert errors', async () => {
+    const mockUser = { id: 'u1' };
+    authService.signUp.mockResolvedValue({ user: mockUser });
+
+    const profileError = { message: 'Insert failed', status: 409 };
+    supabase.from.mockReturnValue(createSupabaseMock({ data: null, error: profileError }));
+
+    await expect(
+      service.signUp({
+        email: 'a@b.com',
+        password: '123',
+        fullname: 'Test User',
+        role_id: 1,
+        department_id: 2,
+      })
+    ).rejects.toThrow('Insert failed');
   });
 
   // ---------------------------------------------------
@@ -114,6 +155,13 @@ describe('ProfileService', () => {
     expect(result).toEqual({ user: { id: 'u1' }, profile: profileData });
   });
 
+  test('getCurrentUser() throws when profile fetch fails', async () => {
+    authService.getUser.mockResolvedValue({ user: { id: 'u1' } });
+    supabase.from.mockReturnValue(createSupabaseMock({ error: { message: 'boom', status: 500 } }));
+
+    await expect(service.getCurrentUser('token')).rejects.toThrow('Failed to fetch profile');
+  });
+
   // ---------------------------------------------------
   // getDepartmentMembers()
   // ---------------------------------------------------
@@ -144,6 +192,11 @@ describe('ProfileService', () => {
     expect(result).toEqual(data);
   });
 
+  test('getAll() throws when Supabase fails', async () => {
+    supabase.from.mockReturnValue(createSupabaseMock({ error: { message: 'DB fail', status: 500 } }));
+    await expect(service.getAll()).rejects.toThrow('DB fail');
+  });
+
   test('getById() returns profile', async () => {
     const data = { id: 'u1', fullname: 'User1' };
     supabase.from.mockReturnValue(createSupabaseMock({ data }));
@@ -158,6 +211,11 @@ describe('ProfileService', () => {
     expect(result).toEqual(payload);
   });
 
+  test('create() throws on insert error', async () => {
+    supabase.from.mockReturnValue(createSupabaseMock({ error: { message: 'Insert fail', status: 400 } }));
+    await expect(service.create({ id: 'u2' })).rejects.toThrow('Insert fail');
+  });
+
   test('update() updates profile', async () => {
     const payload = { fullname: 'Updated User' };
     const data = { id: 'u1', fullname: 'Updated User' };
@@ -166,10 +224,20 @@ describe('ProfileService', () => {
     expect(result).toEqual(data);
   });
 
+  test('update() throws on update error', async () => {
+    supabase.from.mockReturnValue(createSupabaseMock({ error: { message: 'Update fail', status: 400 } }));
+    await expect(service.update('u1', { fullname: 'x' })).rejects.toThrow('Update fail');
+  });
+
   test('delete() deletes profile', async () => {
     supabase.from.mockReturnValue(createSupabaseMock({ data: null }));
     const result = await service.delete('u1');
     expect(result.message).toMatch(/deleted successfully/);
+  });
+
+  test('delete() throws on delete error', async () => {
+    supabase.from.mockReturnValue(createSupabaseMock({ error: { message: 'Delete fail', status: 400 } }));
+    await expect(service.delete('u1')).rejects.toThrow('Delete fail');
   });
 
   // ---------------------------------------------------
@@ -179,12 +247,15 @@ describe('ProfileService', () => {
     await expect(service.searchProfiles('a')).rejects.toThrow('Search query must be at least 2 characters');
   });
 
-   test('returns profiles by name', async () => {
+  test('searchProfiles() throws when profile search fails', async () => {
+    supabase.from.mockReturnValueOnce(createIlikeChain({ error: { message: 'Search failed', status: 500 } }));
+
+    await expect(service.searchProfiles('Alice')).rejects.toThrow('Search failed');
+  });
+
+  test('returns profiles by name', async () => {
     const mockProfiles = [{ id: 'u1', fullname: 'Alice', role_id: 1, department_id: 1 }];
-    supabase.from.mockReturnValueOnce({
-      select: jest.fn().mockReturnThis(),
-      ilike: jest.fn().mockReturnValueOnce({ data: mockProfiles, error: null }),
-    });
+    supabase.from.mockReturnValueOnce(createIlikeChain({ data: mockProfiles, error: null }));
 
     supabase.auth.admin.getUserById.mockResolvedValue({ data: { user: { email: 'alice@test.com' } } });
     supabase.auth.admin.listUsers.mockResolvedValue({ data: { users: [] }, error: null });
@@ -221,13 +292,24 @@ describe('ProfileService', () => {
     expect(results).toHaveLength(0); // Both users excluded
     });
 
+  test('searchProfiles() throws when collaborator lookup fails', async () => {
+    const mockProfiles = [{ id: 'u1', fullname: 'Alice', role_id: 1, department_id: 1 }];
+
+    const profileSearchChain = createIlikeChain({ data: mockProfiles, error: null });
+    const collaboratorChain = createSupabaseMock({ error: { message: 'Collaborator fail', status: 500 } });
+
+    supabase.from.mockReturnValueOnce(profileSearchChain).mockReturnValueOnce(collaboratorChain);
+
+    supabase.auth.admin.getUserById.mockResolvedValue({ data: { user: { email: null } } });
+    supabase.auth.admin.listUsers.mockResolvedValue({ data: { users: [] }, error: null });
+
+    await expect(service.searchProfiles('Alice', 'proj1')).rejects.toThrow('Collaborator fail');
+  });
+
   test('returns profiles found by email', async () => {
     const profiles = [];
 
-    supabase.from.mockReturnValueOnce({
-      select: jest.fn().mockReturnThis(),
-      ilike: jest.fn().mockReturnValueOnce({ data: profiles, error: null }),
-    });
+    supabase.from.mockReturnValueOnce(createIlikeChain({ data: profiles, error: null }));
 
     supabase.auth.admin.getUserById.mockResolvedValue({ data: { user: { email: null } } });
     supabase.auth.admin.listUsers.mockResolvedValue({
@@ -237,10 +319,16 @@ describe('ProfileService', () => {
       error: null,
     });
 
-    supabase.from.mockReturnValueOnce({
-      select: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnValueOnce({ single: jest.fn().mockResolvedValue({ data: { id: 'u3', fullname: 'Charlie', role_id: 3, department_id: 1 }, error: null }) }),
-    });
+    const profileByEmailChain = createSupabaseMock();
+    profileByEmailChain.select.mockReturnValue(profileByEmailChain);
+    profileByEmailChain.eq.mockImplementationOnce(() => ({
+      single: jest.fn().mockResolvedValue({
+        data: { id: 'u3', fullname: 'Charlie', role_id: 3, department_id: 1 },
+        error: null,
+      }),
+    }));
+
+    supabase.from.mockReturnValueOnce(profileByEmailChain);
 
     const results = await service.searchProfiles('charlie');
     expect(results).toHaveLength(1);
@@ -254,13 +342,21 @@ describe('ProfileService', () => {
     await expect(service.searchProfilesByDepartment('Alice', null, null)).rejects.toThrow('Department ID is required');
   });
 
+  test('searchProfilesByDepartment() throws when search fails', async () => {
+    const deptSearchChain = createIlikeChain({ error: { message: 'Search failed', status: 500 } });
+    deptSearchChain.eq.mockReturnValue(deptSearchChain);
+
+    supabase.from.mockReturnValueOnce(deptSearchChain);
+
+    await expect(service.searchProfilesByDepartment('Alice', null, 1)).rejects.toThrow('Search failed');
+  });
+
   test('searchProfilesByDepartment filters by department', async () => {
     const profiles = [{ id: 'u1', fullname: 'Alice', role_id: 1, department_id: 1 }];
-    supabase.from.mockReturnValueOnce({
-      select: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      ilike: jest.fn().mockReturnValueOnce({ data: profiles, error: null }),
-    });
+    const deptSearchChain = createIlikeChain({ data: profiles, error: null });
+    deptSearchChain.eq.mockReturnValue(deptSearchChain);
+
+    supabase.from.mockReturnValueOnce(deptSearchChain);
 
     supabase.auth.admin.getUserById.mockResolvedValue({ data: { user: { email: 'alice@test.com' } } });
     supabase.auth.admin.listUsers.mockResolvedValue({ data: { users: [] }, error: null });
