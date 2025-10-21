@@ -26,16 +26,85 @@ class NotificationService {
     return data || [];
   }
 
-  async createNotification({ notification, type, received_by }) {
+  async getExistingOverdueNotification(taskId, userId) {
+    if (!taskId || !userId)
+      throw this.createError("taskId and userId are required", 400);
+
+    const { data, error } = await this.supabase
+      .from("notification")
+      .select("id, notification, created_at")
+      .eq("type", "overdue_task")
+      .eq("task_id", taskId)
+      .eq("received_by", userId)
+      .maybeSingle();
+
+    if (error) throw this.createError(error.message, error.status || 500);
+    return data || null;
+  }
+
+  async createNotification({ notification, type, received_by, task_id = null }) {
     const { data, error } = await this.supabase
       .from('notification')
-      .insert({ notification, type, received_by, read_status: false })
+      .insert({ notification, type, received_by, task_id, read_status: false })
       .select();
 
     if (error) throw this.createError(error.message);
     return data;
   }
 
+  async createOrUpdateOverdueNotification({ task, userId, isSubtask = false, assigneeName = null }) {
+    if (!task?.id || !userId)
+      throw this.createError("task and userId are required", 400);
+    
+    // No task deadline
+    if (!task.deadline) {
+      console.warn(`⚠️ Task ${task.id} ("${task.title}") has no deadline, skipping overdue notification.`);
+      return null;
+    }
+
+    const now = new Date();
+    const deadline = new Date(task.deadline);
+    const daysOverdue = Math.floor((now - deadline) / (1000 * 60 * 60 * 24));
+
+    // Build the message
+    const overdueMessage = `${isSubtask ? "Subtask" : "Task"} "${task.title}"${assigneeName ? ` assigned to ${assigneeName}` : ""} is ${daysOverdue} day${daysOverdue !== 1 ? "s" : ""} overdue!`;
+
+    // Check for existing record
+    const existing = await this.getExistingOverdueNotification(task.id, userId);
+
+    if (existing) {
+      // Update the message if changed
+      if (existing.notification !== overdueMessage) {
+        const { error: updateError } = await this.supabase
+          .from("notification")
+          .update({ notification: overdueMessage })
+          .eq("id", existing.id);
+
+        if (updateError) throw this.createError(updateError.message);
+        console.log(`🔁 Updated existing overdue notification for user ${userId} and task ${task.id}`);
+      } else {
+        console.log(`ℹ️ Overdue notification already up-to-date for user ${userId}, task ${task.id}`);
+      }
+      return existing;
+    }
+
+    // Insert new one
+    const { data, error } = await this.supabase
+      .from("notification")
+      .insert({
+        task_id: task.id,
+        type: "overdue_task",
+        received_by: userId,
+        notification: overdueMessage,
+        read_status: false,
+      })
+      .select();
+
+    if (error) throw this.createError(error.message);
+
+    console.log(`✅ Created new overdue notification for user ${userId} and task ${task.id}`);
+    return data?.[0] || null;
+  }
 
   async updateNotificationStatus(id, readStatus) {
     if (!id) throw this.createError('Notification ID is required', 400);
