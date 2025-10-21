@@ -16,11 +16,11 @@
     "cross-env": "^10.1.0"
   },
   "scripts": {
-    "test:functional": "playwright test backend/tests/functional/",
-    "test:functional:ui": "playwright test backend/tests/functional/ --ui",
-    "test:functional:headed": "playwright test backend/tests/functional/ --headed",
-    "test:functional:debug": "playwright test backend/tests/functional/ --debug",
+    "test:functional": "playwright test backend/scripts/functional/",
+    "test:functional:ui": "playwright test backend/scripts/functional/ --ui",
+    "test:functional:headed": "playwright test backend/scripts/functional/ --headed",
+    "test:functional:debug": "playwright test backend/scripts/functional/ --debug",
     "test:functional:report": "playwright show-report",
-    "test:projects": "playwright test backend/tests/functional/ProjectService.functional.test.js"
+    "test:projects": "playwright test backend/scripts/functional/ProjectService.functional.test.js"
   }
 }

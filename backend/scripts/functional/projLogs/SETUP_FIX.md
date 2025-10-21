@@ -26,7 +26,7 @@ Removed Playwright from backend node_modules to eliminate the duplicate installa
 The tests are now properly detected:
 
 ```powershell
-PS D:\GitHub\Scrummies-SPM> npx playwright test backend/tests/functional/ --list
+PS D:\GitHub\Scrummies-SPM> npx playwright test backend/scripts/functional/ --list
 Listing tests:
 Total: 22 tests in 1 file
 ```
@@ -61,7 +61,7 @@ npm run test:functional:report
 # From root directory
 cd d:\GitHub\Scrummies-SPM
 
-npx playwright test backend/tests/functional/
+npx playwright test backend/scripts/functional/
 npx playwright test --ui
 npx playwright show-report
 ```
@@ -84,10 +84,10 @@ d:\GitHub\Scrummies-SPM\
 │   ├── package.json                # ← Jest only (no Playwright)
 │   ├── node_modules/
 │   │   └── jest/                   # ← Jest here
-│   └── tests/
+│   └── scripts/
 │       ├── functional/             # ← Functional tests (use root Playwright)
 │       │   └── ProjectService.functional.test.js
-│       └── unit/                   # ← Unit tests (use backend Jest)
+│       └── service/                # ← Unit tests (use backend Jest)
 └── frontend/
     ├── package.json                # ← Vitest for frontend tests
     └── src/test/
@@ -119,7 +119,7 @@ npm run dev
 
 ### Step 2: Update Test Users
 
-Edit `backend/tests/functional/ProjectService.functional.test.js` (lines 14-34) with your test user credentials.
+Edit `backend/scripts/functional/ProjectService.functional.test.js` (lines 14-34) with your test user credentials.
 
 ### Step 3: Run Tests
 

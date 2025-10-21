@@ -17,7 +17,7 @@ import { defineConfig, devices } from '@playwright/test';
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
-  testDir: './backend/tests/functional',
+  testDir: './backend/scripts/functional',
   
   /* Run tests in files in parallel */
   fullyParallel: false, // Set to false for projects to avoid conflicts
