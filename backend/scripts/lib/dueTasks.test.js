@@ -102,7 +102,6 @@ describe("Overdue notifier", () => {
   let mockSupabase;
   let mockTasks;
   let mockProfiles;
-  let mockManagers;
 
   beforeEach(() => {
     // Sample overdue tasks
@@ -127,51 +126,49 @@ describe("Overdue notifier", () => {
       },
     ];
 
-    // Mock profiles and managers
+    // Profiles including managers
     mockProfiles = [
       { id: "user-1", role_id: 3, department_id: 10, fullname: "Alice" },
       { id: "user-3", role_id: 3, department_id: 20, fullname: "Charlie" },
       { id: "user-99", role_id: 2, department_id: 10, fullname: "Bob" },
     ];
 
-    mockManagers = [{ id: "user-99", department_id: 10 }];
-
     // Mock notification service
     notificationServiceInstance = {
       createOrUpdateOverdueNotification: jest.fn().mockResolvedValue(true),
     };
 
-    // Fully mocked Supabase client
+    const chainableQuery = {
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn(function (col, val) {
+        // If querying role_id=2, return managers
+        if (col === "role_id" && val === 2) {
+          return this; 
+        }
+        return this;
+      }),
+      in: jest.fn(function (col, vals) {
+        return this; 
+      }),
+      gte: jest.fn(function () { return this; }),
+      lte: jest.fn(function () { return this; }),
+      lt: jest.fn(function () { return this; }),
+      is: jest.fn(function () { return this; }),
+      
+      then: jest.fn(function (resolve) {
+        if (this._table === "task") resolve({ data: mockTasks, error: null });
+        else if (this._table === "task_collaborator") resolve({ data: [], error: null });
+        else if (this._table === "profiles") resolve({ data: mockProfiles, error: null });
+        else if (this._table === "notification") resolve({ data: [], error: null });
+      }),
+    };
+
+    // Supabase mock
     mockSupabase = {
       from: jest.fn((table) => {
-        switch (table) {
-          case "task":
-            return {
-              select: jest.fn().mockReturnThis(),
-              in: jest.fn().mockReturnThis(),
-              lt: jest.fn().mockReturnThis(),
-              is: jest.fn().mockResolvedValue({ data: mockTasks, error: null }),
-            };
-          case "task_collaborator":
-            return {
-              select: jest.fn().mockReturnThis(),
-              eq: jest.fn().mockResolvedValue({ data: [], error: null }),
-            };
-          case "profiles":
-            return {
-              select: jest.fn().mockReturnThis(),
-              eq: jest.fn((col, val) => {
-                if (col === "role_id" && val === 2) return { data: mockManagers, error: null };
-                return { data: mockProfiles.filter(p => p.id === val), error: null };
-              }),
-              in: jest.fn((col, vals) => ({
-                data: mockProfiles.filter(p => vals.includes(p.id)),
-                error: null,
-              })),
-            };
-          default:
-            return { select: jest.fn().mockReturnThis() };
-        }
+        const query = Object.create(chainableQuery);
+        query._table = table;
+        return query;
       }),
     };
   });
@@ -200,8 +197,6 @@ describe("Overdue notifier", () => {
         userId: expect.any(String),
         isSubtask: expect.any(Boolean),
       }));
-
-      // assigneeName can be string or null
       expect(call.assigneeName === null || typeof call.assigneeName === "string").toBe(true);
     });
   });

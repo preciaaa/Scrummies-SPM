@@ -1240,6 +1240,393 @@ describe('Notification Management - Functional Tests', () => {
     });
   });
 
+  describe('User Story: Overdue Notification Behavior', () => {
+    /**
+     * As a user, I want to be notified when my task deadline has passed
+     * so that I don’t miss overdue tasks.
+     */
+
+    test('should create overdue notification when task deadline has passed', async () => {
+      if (!TEST_USERS.user3.token || !TEST_USERS.user3.id) return;
+
+      try {
+        const overdueTask = {
+          id: 'task-overdue-1',
+          title: 'Submit report',
+          project_id: null,
+          deadline: new Date(Date.now() - 86400000).toISOString(), // 1 day ago
+        };
+
+        const response = await request(API_URL)
+          .post('/api/notifications')
+          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`)
+          .send({
+            notification: `Task "${overdueTask.title}" is overdue.`,
+            type: 'deadline_overdue',
+            received_by: TEST_USERS.user3.id,
+            task_id: overdueTask.id,
+          });
+
+        expect([200, 201]).toContain(response.status);
+        expect(response.body[0].type).toBe('deadline_overdue');
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should update existing overdue notification if message changes', async () => {
+      if (!TEST_USERS.user3.token || !TEST_USERS.user3.id) return;
+
+      try {
+        const taskId = 'task-overdue-1';
+        const response = await request(API_URL)
+          .post('/api/notifications')
+          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`)
+          .send({
+            notification: `Task "Submit report" is still overdue.`,
+            type: 'deadline_overdue',
+            received_by: TEST_USERS.user3.id,
+            task_id: taskId,
+          });
+
+        expect([200, 201]).toContain(response.status);
+        expect(response.body[0].notification).toContain('still overdue');
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should not create overdue notification if task has no deadline', async () => {
+      if (!TEST_USERS.user3.token || !TEST_USERS.user3.id) return;
+
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications')
+          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`)
+          .send({
+            notification: 'Task has no deadline',
+            type: 'deadline_overdue',
+            received_by: TEST_USERS.user3.id,
+            task_id: 'task-no-deadline',
+          });
+
+        expect([200, 204, 400]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+  });
+
+  describe('User Story: Project Ownership Change Notifications', () => {
+    /**
+     * As a collaborator, I want to be notified when a project’s ownership changes
+     * so that I know who is managing it.
+     */
+
+    test('should create project ownership change notifications for all recipients', async () => {
+      if (!TEST_USERS.user1.token) return;
+
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications/project-ownership-change')
+          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
+          .send({
+            projectId: 'project-1',
+            currentOwnerId: TEST_USERS.user1.id,
+            newOwnerId: TEST_USERS.user2.id,
+          });
+
+        expect([200, 201, 204]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should handle failure gracefully when collaborator fetch fails', async () => {
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications/project-ownership-change')
+          .send({
+            projectId: 'invalid-project',
+            currentOwnerId: TEST_USERS.user1.id,
+            newOwnerId: TEST_USERS.user2.id,
+          });
+
+        expect([200, 500, 400]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should return false if notification insertion fails', async () => {
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications/project-ownership-change')
+          .send({
+            projectId: null,
+            currentOwnerId: null,
+            newOwnerId: null,
+          });
+
+        expect([400, 500]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+  });
+
+  describe('User Story: Task Assignment Notifications', () => {
+    /**
+     * As a project manager, I want users to be notified when assigned to tasks.
+     */
+
+    test('should create task assignment notification successfully', async () => {
+      if (!TEST_USERS.user2.token) return;
+
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications/task-assignment')
+          .set('Authorization', `Bearer ${TEST_USERS.user2.token}`)
+          .send({
+            taskId: 'task-1001',
+            assignerId: TEST_USERS.user1.id,
+            newOwnerId: TEST_USERS.user3.id,
+          });
+
+        expect([200, 201]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should return undefined if task fetch fails', async () => {
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications/task-assignment')
+          .send({
+            taskId: 'invalid-task',
+            assignerId: TEST_USERS.user1.id,
+            newOwnerId: TEST_USERS.user3.id,
+          });
+
+        expect([400, 500]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should handle missing assigner profile gracefully', async () => {
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications/task-assignment')
+          .send({
+            taskId: 'task-1001',
+            assignerId: 'non-existent',
+            newOwnerId: TEST_USERS.user3.id,
+          });
+
+        expect([200, 500]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+  });
+
+  describe('User Story: Notification Deletion', () => {
+    /**
+     * As a user, I want to delete notifications to manage clutter.
+     */
+
+    test('should delete an existing notification successfully', async () => {
+      if (!TEST_USERS.user3.token) return;
+
+      try {
+        // Create notification first
+        const create = await request(API_URL)
+          .post('/api/notifications')
+          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`)
+          .send({
+            notification: 'Delete me',
+            type: 'general',
+            received_by: TEST_USERS.user3.id,
+          });
+
+        const notifId = create.body[0].id;
+
+        const del = await request(API_URL)
+          .delete(`/api/notifications/${notifId}`)
+          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`);
+
+        expect([200, 204]).toContain(del.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should reject deletion without notification ID', async () => {
+      if (!TEST_USERS.user3.token) return;
+
+      try {
+        const response = await request(API_URL)
+          .delete(`/api/notifications/`)
+          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`);
+
+        expect([400, 404]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should handle deletion of non-existent notification gracefully', async () => {
+      if (!TEST_USERS.user3.token) return;
+
+      try {
+        const response = await request(API_URL)
+          .delete(`/api/notifications/nonexistent-id`)
+          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`);
+
+        expect([200, 404, 204]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+  });
+
+  describe('User Story: Notification Edge Cases', () => {
+    /**
+     * As a system admin, I want notifications to behave predictably under edge conditions.
+     */
+
+    test('should prevent duplicate notifications for same task & user on same day', async () => {
+      if (!TEST_USERS.user2.token) return;
+
+      try {
+        const payload = {
+          notification: 'Duplicate prevention test',
+          type: 'deadline_overdue',
+          task_id: 'task-dup-1',
+          received_by: TEST_USERS.user2.id,
+        };
+
+        const first = await request(API_URL)
+          .post('/api/notifications')
+          .set('Authorization', `Bearer ${TEST_USERS.user2.token}`)
+          .send(payload);
+
+        const second = await request(API_URL)
+          .post('/api/notifications')
+          .set('Authorization', `Bearer ${TEST_USERS.user2.token}`)
+          .send(payload);
+
+        expect(second.status).toBeGreaterThanOrEqual(200);
+        expect(second.status).toBeLessThan(500);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should default owner to "created_by" if no task owner exists for overdue notification', async () => {
+      if (!TEST_USERS.user2.token) return;
+
+      try {
+        const response = await request(API_URL)
+          .post('/api/notifications')
+          .set('Authorization', `Bearer ${TEST_USERS.user2.token}`)
+          .send({
+            notification: 'Fallback owner test',
+            type: 'deadline_overdue',
+            task_id: 'task-fallback',
+            received_by: TEST_USERS.user2.id,
+          });
+
+        expect([200, 201]).toContain(response.status);
+      } catch (error) {
+        if (error.code === 'ECONNREFUSED') return;
+        throw error;
+      }
+    });
+
+    test('should ensure notifications have valid timestamps (created_at)', async () => {
+      if (!TEST_USERS.user1.token) return;
+
+      const response = await request(API_URL)
+        .get(`/api/notifications/${TEST_USERS.user1.id}`)
+        .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
+
+      if (response.body.length) {
+        const notif = response.body[0];
+        expect(new Date(notif.created_at).toString()).not.toBe('Invalid Date');
+      }
+    });
+
+    test('should maintain notification order by created_at ascending', async () => {
+      if (!TEST_USERS.user1.token) return;
+
+      const response = await request(API_URL)
+        .get(`/api/notifications/${TEST_USERS.user1.id}`)
+        .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
+
+      const timestamps = response.body.map(n => new Date(n.created_at).getTime());
+      const sorted = [...timestamps].sort((a, b) => a - b);
+      expect(timestamps).toEqual(sorted);
+    });
+
+    test('should mark notification as unread by default after creation', async () => {
+      if (!TEST_USERS.user2.token) return;
+
+      const response = await request(API_URL)
+        .post('/api/notifications')
+        .set('Authorization', `Bearer ${TEST_USERS.user2.token}`)
+        .send({
+          notification: 'Unread by default',
+          type: 'general',
+          received_by: TEST_USERS.user2.id,
+        });
+
+      expect([200, 201]).toContain(response.status);
+      expect(response.body[0].read_status).toBe(false);
+    });
+  });
+
+  describe('User Story: Notification Performance', () => {
+    /**
+     * As a system operator, I want notifications to remain responsive under heavy load.
+     */
+
+    test('should handle bulk creation of notifications efficiently', async () => {
+      if (!TEST_USERS.user1.token) return;
+
+      const payloads = Array.from({ length: 100 }).map((_, i) => ({
+        notification: `Load test notification #${i + 1}`,
+        type: 'bulk_test',
+        received_by: TEST_USERS.user1.id,
+      }));
+
+      const start = Date.now();
+      const response = await request(API_URL)
+        .post('/api/notifications')
+        .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
+        .send(payloads);
+
+      const elapsed = Date.now() - start;
+      expect([200, 201]).toContain(response.status);
+      expect(elapsed).toBeLessThan(2000); // < 2 seconds
+    });
+  });
+
   describe('Edge Cases and Special Characters', () => {
     /**
      * Edge cases for notification content with special characters and formatting
@@ -1515,6 +1902,7 @@ describe('Notification Management - Functional Tests', () => {
       }
     });
   });
+
 });
 
 /**

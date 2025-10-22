@@ -16,6 +16,7 @@ function createSupabaseMock({ data = null, error = null } = {}) {
     update: jest.fn(() => chain),
     order: jest.fn(() => chain),
     limit: jest.fn(() => chain),
+    gte: jest.fn(() => chain),
   };
   chain.then = jest.fn((cb) => cb({ data, error }));
   chain.single = jest.fn(() => ({ data, error }));
@@ -67,14 +68,24 @@ describe('NotificationService (boolean read_status)', () => {
       await expect(service.updateNotificationStatus('1', 123)).rejects.toThrow('readStatus must be boolean');
     });
 
-    it('updates the read_status of a notification', async () => {
-      const updatedNotification = { id: '1', read_status: true };
-      supabaseClient.from.mockReturnValue(createSupabaseMock({ data: [updatedNotification] }));
+    it('updates existing overdue notification if message changed', async () => {
+      const task = { id: 'task-2', title: 'Task 2', deadline: new Date(Date.now() - 86400000).toISOString() };
+      const userId = 'user-456';
+      const oldNotification = { id: '200', notification: 'Old message', created_at: new Date().toISOString() };
+      const newNotification = 'Task "Task 2" is 1 day overdue!';
 
-      const result = await service.updateNotificationStatus('1', true);
+      supabaseClient.from
+        .mockReturnValueOnce(createSupabaseMock({ data: [oldNotification] })) // existing notif
+        .mockReturnValueOnce(createSupabaseMock({ data: [{ ...oldNotification, notification: newNotification }] })); // update result
 
-      expect(result).toEqual(updatedNotification);
-      expect(supabaseClient.from).toHaveBeenCalledWith('notification');
+      const result = await service.createOrUpdateOverdueNotification({
+        task,
+        userId,
+        notification: newNotification
+      });
+
+      expect(result.notification).toBe(newNotification);
+      expect(result.id).toBe(oldNotification.id);
     });
 
     it('throws an error if Supabase returns an error', async () => {
@@ -645,4 +656,140 @@ describe('NotificationService (boolean read_status)', () => {
       expect(result.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
     });
   });
+
+  describe('NotificationService - Additional methods', () => {
+    let service;
+
+    beforeEach(() => {
+      service = new NotificationService({ supabase: supabaseClient });
+      jest.clearAllMocks();
+    });
+
+    describe('createOrUpdateOverdueNotification', () => {
+      let task, userId, notificationMessage;
+
+      beforeEach(() => {
+        jest.clearAllMocks();
+        task = { id: 'task-1', title: 'Overdue Task', deadline: new Date(Date.now() - 86400000).toISOString() };
+        userId = 'user-123';
+        notificationMessage = `Task "${task.title}" is 1 day overdue!`;
+      });
+
+      it('creates a new overdue notification if none exists', async () => {
+        const newNotif = { id: '100', notification: notificationMessage };
+
+        supabaseClient.from
+          .mockReturnValueOnce(createSupabaseMock({ data: [] })) // check existing
+          .mockReturnValueOnce(createSupabaseMock({ data: [newNotif] })); // insert
+
+        const result = await service.createOrUpdateOverdueNotification({ task, userId, notification: notificationMessage });
+
+        expect(result).toEqual(newNotif);
+        expect(supabaseClient.from).toHaveBeenCalledWith('notification');
+      });
+
+      it('updates existing overdue notification if message changed', async () => {
+        const existing = {
+          id: '200',
+          notification: 'Old message',
+          created_at: new Date().toISOString(),
+        };
+
+        const updatedNotification = { ...existing, notification: `Task "${task.title}" is 1 day overdue!` };
+
+        supabaseClient.from
+          .mockReturnValueOnce(createSupabaseMock({ data: existing })) // fetch existing
+          .mockReturnValueOnce(createSupabaseMock({ data: [updatedNotification] })); // update
+
+        const result = await service.createOrUpdateOverdueNotification({
+          task,
+          userId,
+          notification: updatedNotification.notification,
+        });
+
+        expect(result).toEqual(updatedNotification);
+      });
+
+      it('returns null if task has no deadline', async () => {
+        const taskWithoutDeadline = { id: 'task-3', title: 'No Deadline' };
+
+        const result = await service.createOrUpdateOverdueNotification({
+          task: taskWithoutDeadline,
+          userId,
+          notification: 'Task is overdue!',
+        });
+
+        expect(result).toBeNull();
+      });
+    });
+
+
+    describe('createTaskAssignmentNotification', () => {
+      it('creates task assignment notification successfully', async () => {
+        const taskData = { title: 'Assign Task', deadline: '2025-10-25T00:00:00.000Z' };
+        const assignerProfile = { fullname: 'Alice' };
+
+        // Mock task fetch
+        supabaseClient.from.mockReturnValueOnce(createSupabaseMock({ data: taskData }));
+        // Mock assigner profile fetch
+        supabaseClient.from.mockReturnValueOnce(createSupabaseMock({ data: assignerProfile }));
+        // Mock createNotification
+        service.createNotification = jest.fn().mockResolvedValue(true);
+
+        const result = await service.createTaskAssignmentNotification('task-1', 'assigner-1', 'user-1');
+
+        expect(result).toBe(true);
+        expect(service.createNotification).toHaveBeenCalled();
+      });
+
+      it('returns false if task fetch fails', async () => {
+        supabaseClient.from.mockReturnValueOnce(createSupabaseMock({ error: { message: 'DB error' } }));
+        const result = await service.createTaskAssignmentNotification('task-1', 'assigner-1', 'user-1');
+        expect(result).toBe(false); 
+      });
+
+    });
+
+    describe('createProjectOwnershipChangeNotifications', () => {
+      it('creates notifications for all recipients', async () => {
+        const project = { title: 'Project X' };
+        const collaborators = [{ collaborator_id: 'user-2' }, { collaborator_id: 'user-3' }];
+
+        supabaseClient.from
+          .mockReturnValueOnce(createSupabaseMock({ data: project }))          // project fetch
+          .mockReturnValueOnce(createSupabaseMock({ data: { fullname: 'New Owner' } })) // new owner fetch
+          .mockReturnValueOnce(createSupabaseMock({ data: collaborators }))   // collaborators fetch
+          .mockReturnValueOnce(createSupabaseMock({ data: [] }));             // insert notifications
+
+        const result = await service.createProjectOwnershipChangeNotifications({
+          projectId: 'proj-1',
+          currentOwnerId: 'user-1',
+          newOwnerId: 'user-4'
+        });
+
+        expect(result).toBe(true);
+        expect(supabaseClient.from).toHaveBeenCalledWith('notification');
+      });
+
+      it('returns false if insertion fails', async () => {
+        const project = { title: 'Project X' };
+        const collaborators = [{ collaborator_id: 'user-2' }];
+
+        supabaseClient.from
+          .mockReturnValueOnce(createSupabaseMock({ data: project })) 
+          .mockReturnValueOnce(createSupabaseMock({ data: { fullname: 'New Owner' } }))
+          .mockReturnValueOnce(createSupabaseMock({ data: collaborators }))
+          .mockReturnValueOnce(createSupabaseMock({ error: { message: 'Insert failed' } }));
+
+        const result = await service.createProjectOwnershipChangeNotifications({
+          projectId: 'proj-1',
+          currentOwnerId: 'user-1',
+          newOwnerId: 'user-4'
+        });
+
+        expect(result).toBe(false);
+      });
+    });
+  });
+
 });

@@ -12,7 +12,7 @@ async function runTest() {
   const notifier = new NotificationService({ supabase });
 
   // --- Step 1: Insert mock tasks ---
-  console.log("📝 Inserting mock tasks...");
+  console.log("\n📝 Inserting mock tasks...");
   const now = new Date();
   const soon = new Date(now.getTime() + 60 * 60 * 1000); // 1 hour from now
   const overdue = new Date(now.getTime() - 60 * 60 * 1000); // 1 hour ago
@@ -20,7 +20,7 @@ async function runTest() {
   const mockTasks = [
     {
       title: "Test upcoming task",
-      owner: "72555928-bcad-438e-a624-7911e2ed24d7", 
+      owner: "72555928-bcad-438e-a624-7911e2ed24d7",
       createdBy: "72555928-bcad-438e-a624-7911e2ed24d7",
       status: "ongoing",
       deadline: soon.toISOString(),
@@ -34,14 +34,22 @@ async function runTest() {
     },
   ];
 
+  const insertedTaskIds = [];
+
   for (const task of mockTasks) {
-    const { data, error } = await supabase
-      .from("task")
-      .insert([task])
-      .select()
-      .single();
-    if (error) console.error("❌ Failed to insert mock task:", error);
-    else console.log(`✅ Inserted task: ${data.title} (ID ${data.id})`);
+    try {
+      const { data, error } = await supabase
+        .from("task")
+        .insert([task])
+        .select()
+        .single();
+
+      if (error) throw error;
+      console.log(`✅ Inserted task: ${data.title} (ID ${data.id})`);
+      insertedTaskIds.push(data.id);
+    } catch (err) {
+      console.error("❌ Failed to insert mock task:", err);
+    }
   }
 
   // --- Step 2: Run upcoming deadlines check ---
@@ -53,29 +61,48 @@ async function runTest() {
   await checkOverdueTasks(notifier, supabase);
 
   // --- Step 4: Verify notifications in DB ---
-    console.log("\n🔍 Verifying notifications...");
-
+  console.log("\n🔍 Verifying notifications...");
+  try {
     const { data: notifications, error: notifError } = await supabase
-    .from("notification")
-    .select("id, task_id, notification, type, received_by, created_at")
-    .or(
+      .from("notification")
+      .select("id, task_id, notification, type, received_by, created_at")
+      .or(
         `notification.ilike.%Test upcoming task%,notification.ilike.%Test overdue task%`
-    )
-    .order("id", { ascending: false });
+      )
+      .order("id", { ascending: false });
 
-    if (notifError) {
-    console.error("❌ Error fetching notifications:", notifError);
-    } else if (!notifications?.length) {
-    console.warn("⚠️ No notifications found for mock tasks.");
+    if (notifError) throw notifError;
+
+    if (!notifications?.length) {
+      console.warn("⚠️ No notifications found for mock tasks.");
     } else {
-    console.log(`✅ Found ${notifications.length} notification(s) for mock tasks:`);
-    notifications.forEach(n => {
+      console.log(`✅ Found ${notifications.length} notification(s):`);
+      notifications.forEach(n => {
         console.log(
-        `  - ID: ${n.id}, Task: ${n.task_id}, Type: ${n.type}, Recipient: ${n.received_by}, Created: ${n.created_at}`
+          `  - ID: ${n.id}, Task: ${n.task_id}, Type: ${n.type}, Recipient: ${n.received_by}, Created: ${n.created_at}`
         );
-    });
+      });
     }
+  } catch (err) {
+    console.error("❌ Error fetching notifications:", err);
+  }
 
+  // --- Step 5: Cleanup mock tasks and notifications ---
+  console.log("\n🧹 Cleaning up mock data...");
+  try {
+    if (insertedTaskIds.length) {
+      await supabase.from("task").delete().in("id", insertedTaskIds);
+      console.log(`✅ Deleted ${insertedTaskIds.length} mock task(s).`);
+
+      await supabase
+        .from("notification")
+        .delete()
+        .in("task_id", insertedTaskIds);
+      console.log(`✅ Deleted notifications for mock tasks.`);
+    }
+  } catch (err) {
+    console.error("❌ Cleanup failed:", err);
+  }
 
   console.log("\n🎉 Test finished.");
 }
@@ -83,4 +110,3 @@ async function runTest() {
 runTest().catch(err => {
   console.error("❌ Test script error:", err);
 });
-

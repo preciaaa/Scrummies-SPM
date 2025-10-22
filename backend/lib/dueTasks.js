@@ -74,6 +74,7 @@ export async function checkOverdueTasks(notificationService, supabaseInstance = 
 
   const now = new Date().toISOString();
 
+  // 1️⃣ Fetch overdue, incomplete tasks
   const { data: tasks, error } = await supabaseClient
     .from("task")
     .select("*")
@@ -93,7 +94,7 @@ export async function checkOverdueTasks(notificationService, supabaseInstance = 
 
   console.log(`⚠️ Found ${tasks.length} overdue task(s).`);
 
-  // Preload managers by department
+  // 2️⃣ Preload managers by department
   const { data: allManagers, error: mgrError } = await supabaseClient
     .from("profiles")
     .select("id, department_id")
@@ -104,39 +105,43 @@ export async function checkOverdueTasks(notificationService, supabaseInstance = 
     return [];
   }
 
-  const managersByDept = allManagers?.reduce((map, m) => {
-    if (!map[m.department_id]) map[m.department_id] = [];
-    map[m.department_id].push(m.id);
-    return map;
-  }, {}) ?? {};
+  const managersByDept =
+    allManagers?.reduce((map, m) => {
+      if (!map[m.department_id]) map[m.department_id] = [];
+      map[m.department_id].push(m.id);
+      return map;
+    }, {}) ?? {};
+
+  // 3️⃣ Iterate each overdue task
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0); // only send once per day
 
   for (const task of tasks) {
     const isSubtask = !!task.parent_task_id;
 
     // --- Gather owner + collaborators
-   let recipients = [task.owner ?? task.createdBy];
+    let recipients = [task.owner ?? task.createdBy];
 
     const { data: collabs, error: collabError } = await supabaseClient
-    .from("task_collaborator")
-    .select("collaborator_id")
-    .eq("task_id", task.id);
+      .from("task_collaborator")
+      .select("collaborator_id")
+      .eq("task_id", task.id);
 
     if (collabError) console.error("Error fetching collaborators:", collabError);
     else if (collabs?.length) recipients.push(...collabs.map(c => c.collaborator_id));
 
-    // --- Remove null/undefined before querying profiles
+    // --- Clean recipients
     recipients = recipients.filter(Boolean);
-
-    if (recipients.length === 0) {
-    console.log(`ℹ️ Task ${task.id} has no valid recipients, skipping profile fetch.`);
-    continue; // skip to next task
+    if (!recipients.length) {
+      console.log(`ℹ️ Task ${task.id} has no valid recipients, skipping.`);
+      continue;
     }
 
+    // --- Get recipient profiles
     const { data: profiles, error: profileError } = await supabaseClient
-    .from("profiles")
-    .select("id, role_id, department_id, fullname")
-    .in("id", recipients);
-
+      .from("profiles")
+      .select("id, role_id, department_id, fullname")
+      .in("id", recipients);
 
     if (profileError) {
       console.error("Error fetching profiles:", profileError);
@@ -145,7 +150,7 @@ export async function checkOverdueTasks(notificationService, supabaseInstance = 
 
     const allRecipients = new Set(recipients);
 
-    // Add managers for employees
+    // --- Add managers for employees
     for (const profile of profiles) {
       if (profile.role_id === 3 && profile.department_id) {
         const deptManagers = managersByDept[profile.department_id];
@@ -153,9 +158,25 @@ export async function checkOverdueTasks(notificationService, supabaseInstance = 
       }
     }
 
-    // --- Send notifications using service
+    // --- Calculate overdue days
+    const deadlineDate = new Date(task.deadline);
+    const nowDate = new Date();
+    const diffDays = Math.ceil((nowDate - deadlineDate) / (1000 * 60 * 60 * 24));
+
+    // --- Send notifications (once per user per day per task)
+    let sent = false;
     for (const userId of allRecipients) {
       try {
+        const { data: existingNotifications } = await supabaseClient
+          .from("notification")
+          .select("id")
+          .eq("type", "deadline_overdue")
+          .eq("received_by", userId)
+          .eq("task_id", task.id)
+          .gte("created_at", startOfToday.toISOString());
+
+        if (existingNotifications?.length) continue;
+
         const assigneeProfile = profiles.find(p => p.id === task.owner);
         const assigneeName = assigneeProfile?.fullname ?? null;
 
@@ -164,12 +185,17 @@ export async function checkOverdueTasks(notificationService, supabaseInstance = 
           userId,
           isSubtask,
           assigneeName,
+          notification: `Task "${task.title}" is overdue by ${diffDays} day${diffDays > 1 ? 's' : ''}.`,
         });
 
+        sent = true;
       } catch (err) {
-        console.error(`❌ Failed to send overdue notification to user ${userId}:`, err);
+        console.error(`❌ Failed to send overdue notification:`, err);
       }
     }
+
+    if (sent)
+      console.log(`✅ Overdue notification sent for task "${task.title}" (overdue by ${diffDays} day${diffDays > 1 ? 's' : ''})`);
   }
 
   console.log("✅ Overdue task check finished.");
@@ -188,7 +214,7 @@ if (process.env.NODE_ENV !== "test") {
   });
 
   // Every hour: overdue tasks
-  cron.schedule("0 * * * *", () => {
+  cron.schedule("* * * * *", () => {
     console.log("⏰ Running scheduled overdue task check...");
     const notifier = new NotificationService({ supabase });
     checkOverdueTasks(notifier, supabase).catch(err =>

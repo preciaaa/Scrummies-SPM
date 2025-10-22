@@ -3,6 +3,15 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import './lib/recurringTasks.js';
+import './lib/dueTasks.js';
+import express from 'express';
+import cors from 'cors';
+import userRoutes from './routes/profiles.js';
+import taskRoutes from './routes/tasks.js';
+import projectRoutes from './routes/projects.js';
+import reportRoutes from './routes/reports.js';
+import commentRoutes from './routes/comments.js';
+import notificationRoutes from './routes/notifications.js';
 import app from './app.js';
 
 const PORT = process.env.PORT || 5000;
