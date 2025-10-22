@@ -69,3 +69,19 @@ npx playwright test backend/tests/functional/
 # 4. View results
 npx playwright show-report
 ```
+
+### Run backend integration tests
+```sh
+cd backend
+npm install
+# ensure TEST_DATABASE_URL points to your Postgres test database
+npm run test:integration:prepare
+# runs migrations + seeds then executes integration suite
+npm run test:integration
+# or run both sequentially in CI
+npm run test:integration:ci
+# include --reset to wipe integration tables before migrations (local only)
+npm run test:integration:reset
+```
+
+- Covers task creation, collaborator invites/removals, reassignment permissions, and comment notifications end-to-end.

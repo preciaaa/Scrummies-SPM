@@ -3,12 +3,13 @@ export default {
   testEnvironment: 'node',
   transform: {},
   moduleNameMapper: {
-    '^(\\.{1,2}/.*)\\.js$': '$1',
+    '^(\\.{1,2}/.*)\\.js$': '$1.js',
   },
   testMatch: [
     '**/scripts/**/*.test.js',
     '**/tests/**/*.test.js',
   ],
+  setupFiles: ['<rootDir>/tests/setupEnv.js'],
   collectCoverageFrom: [
     'services/**/*.js',
     'controllers/**/*.js',

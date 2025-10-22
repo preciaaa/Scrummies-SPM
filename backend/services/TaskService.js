@@ -601,7 +601,7 @@ class TaskService {
 
   // Remove collaborator from task
   async removeTaskCollaborator(taskId, collaboratorId, throwIfNotFound = true) {
-    const { error, count } = await this.supabase
+    const { data, error, count } = await this.supabase
       .from('task_collaborator')
       .delete()
       .eq('task_id', parseInt(taskId))
@@ -611,7 +611,13 @@ class TaskService {
     if (error) {
       throw this.createError(error.message, error.status || 500);
     }
-    if (count === 0 && throwIfNotFound) {
+    const removedCount = typeof count === 'number'
+      ? count
+      : Array.isArray(data)
+        ? data.length
+        : 0;
+
+    if (removedCount === 0 && throwIfNotFound) {
       throw this.createError('Collaborator is not part of this task.', 404);
     }
     return { message: 'Collaborator removed successfully' };
