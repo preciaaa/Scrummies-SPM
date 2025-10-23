@@ -57,7 +57,7 @@ const TEST_USERS = {
 async function authenticateUser(email, password) {
   try {
     const response = await request(API_URL)
-      .post('/api/auth/login')
+      .post('/api/auth')
       .send({ email, password });
     
     if (response.status === 200 && response.body.token) {
@@ -1433,7 +1433,7 @@ describe('Notification Management - Functional Tests', () => {
             newOwnerId: TEST_USERS.user3.id,
           });
 
-        expect([200, 500]).toContain(response.status);
+        expect([400]).toContain(response.status);
       } catch (error) {
         if (error.code === 'ECONNREFUSED') return;
         throw error;

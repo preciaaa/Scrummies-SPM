@@ -12,6 +12,17 @@ class CommentController {
     this.deleteComment = this.deleteComment.bind(this);
   }
 
+  async getAllComments(req, res) {
+    try {
+      if (!req.user) return res.sendStatus(403);
+
+      const comments = await this.commentService.getAll();
+      res.json(comments);
+    } catch (error) {
+      res.status(error.statusCode || 500).json({ message: error.message });
+    }
+  }
+
   async getCommentByTaskId(req, res) {
     try {
       const { taskId } = req.params;

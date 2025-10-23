@@ -62,7 +62,7 @@ let testCommentId = null;
 async function authenticateUser(email, password) {
   try {
     const response = await request(API_URL)
-      .post('/api/auth/login')
+      .post('/api/auth')
       .send({ email, password });
     
     if (response.status === 200 && response.body.token) {
