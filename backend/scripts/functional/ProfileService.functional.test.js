@@ -70,12 +70,18 @@ async function authenticateUser(email, password) {
       return null;
     }
     
-    if (response.status === 200 && response.body.token) {
-      return {
-        token: response.body.token,
-        id: response.body.user?.id || response.body.id,
-        user: response.body.user
-      };
+    if (response.status === 200) {
+      // Extract token from session.access_token or body.token
+      const token = response.body.session?.access_token || response.body.token;
+      const userId = response.body.user?.id || response.body.id;
+      
+      if (token && userId) {
+        return {
+          token: token,
+          id: userId,
+          user: response.body.user
+        };
+      }
     }
     console.warn(`Authentication failed with status: ${response.status}`);
     return null;

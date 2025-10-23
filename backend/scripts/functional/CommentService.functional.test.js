@@ -62,7 +62,7 @@ let testCommentId = null;
 async function authenticateUser(email, password) {
   try {
     const response = await request(API_URL)
-      .post('/api/auth')
+      .post('/api/profiles/auth')
       .send({ email, password });
     
     // Accept 404 if endpoint not implemented, return null to skip tests gracefully
@@ -71,12 +71,18 @@ async function authenticateUser(email, password) {
       return null;
     }
     
-    if (response.status === 200 && response.body.token) {
-      return {
-        token: response.body.token,
-        id: response.body.user?.id || response.body.id,
-        user: response.body.user
-      };
+    if (response.status === 200) {
+      // Extract token from session.access_token or body.token
+      const token = response.body.session?.access_token || response.body.token;
+      const userId = response.body.user?.id || response.body.id;
+      
+      if (token && userId) {
+        return {
+          token: token,
+          id: userId,
+          user: response.body.user
+        };
+      }
     }
     console.warn(`Authentication failed with status: ${response.status}`);
     return null;
