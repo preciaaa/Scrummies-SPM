@@ -64,8 +64,9 @@ async function authenticateUser(email, password) {
       .post('/api/profiles/auth')
       .send({ email, password });
     
-    // Accept 404 if endpoint not implemented, return null
+    // Accept 404 if endpoint not implemented, return null to skip tests gracefully
     if (response.status === 404) {
+      console.warn(`Login endpoint not available (404). Tests will be skipped.`);
       return null;
     }
     
@@ -76,11 +77,14 @@ async function authenticateUser(email, password) {
         user: response.body.user
       };
     }
-    
-    // Return null for other status codes (400, 401, etc.)
+    console.warn(`Authentication failed with status: ${response.status}`);
     return null;
   } catch (error) {
-    // Return null on any error
+    if (error.code === 'ECONNREFUSED') {
+      console.warn('Backend server not running');
+      return null;
+    }
+    console.warn(`Failed to authenticate ${email}: ${error.message}`);
     return null;
   }
 }
@@ -110,9 +114,13 @@ describe('Profile Management - Functional Tests', () => {
         TEST_USERS.manager.id = managerAuth.id;
         TEST_USERS.manager.token = managerAuth.token;
       }
+      if (managerAuth) {
+        TEST_USERS.manager.id = managerAuth.id;
+        TEST_USERS.manager.token = managerAuth.token;
+      }
     } catch (error) {
-      console.error('Failed to authenticate test users:', error.message);
-      console.warn('Some tests may be skipped. Ensure test users exist in the database.');
+      console.error('Error during setup:', error.message);
+      console.warn('Some tests may be skipped.');
     }
   });
 

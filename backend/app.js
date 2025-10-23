@@ -2,6 +2,7 @@
 import express from 'express';
 import cors from 'cors';
 
+import authRoutes from './routes/auth.js';
 import userRoutes from './routes/profiles.js';
 import taskRoutes from './routes/tasks.js';
 import projectRoutes from './routes/projects.js';
@@ -18,6 +19,7 @@ app.get('/api/health', (req, res) => {
   res.json({ message: 'Backend is running!' });
 });
 
+app.use('/api/auth', authRoutes);
 app.use('/api/profiles', userRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/projects', projectRoutes);
