@@ -61,7 +61,7 @@ const TEST_USERS = {
 async function authenticateUser(email, password) {
   try {
     const response = await request(API_URL)
-      .post('/api/auth/login')
+      .post('/api/profiles/auth')
       .send({ email, password });
     
     if (response.status === 200 && response.body.token) {
@@ -80,7 +80,7 @@ async function authenticateUser(email, password) {
 // Helper function to sign up a new user
 async function signUpUser(userData) {
   const response = await request(API_URL)
-    .post('/api/auth/signup')
+    .post('/api/profiles/auth/signup')
     .send(userData);
   
   return response;
@@ -125,7 +125,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .post('/api/auth/login')
+          .post('/api/profiles/auth')
           .send({
             email: TEST_USERS.existingUser.email,
             password: TEST_USERS.existingUser.password
@@ -149,7 +149,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .post('/api/auth/login')
+          .post('/api/profiles/auth')
           .send({
             email: 'nonexistent@company.com',
             password: 'wrongpassword'
@@ -170,7 +170,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .post('/api/auth/login')
+          .post('/api/profiles/auth')
           .send({
             email: '',
             password: 'password123'
@@ -191,7 +191,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .post('/api/auth/login')
+          .post('/api/profiles/auth')
           .send({
             email: 'user@company.com',
             password: ''
@@ -351,7 +351,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .get('/api/profiles/me')
+          .get('/api/profiles/currentUser')
           .set('Authorization', `Bearer ${TEST_USERS.existingUser.token}`);
 
         // Assert
@@ -373,7 +373,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .get('/api/profiles/me');
+          .get('/api/profiles/currentUser');
 
         // Assert
         expect([401, 403]).toContain(response.status);
@@ -390,7 +390,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .get('/api/profiles/me')
+          .get('/api/profiles/currentUser')
           .set('Authorization', 'Bearer invalid-token-12345');
 
         // Assert
@@ -702,7 +702,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .get('/api/profiles/search/department')
+          .get('/api/profiles/search/departmentId')
           .query({ query: 'User', departmentId: 1 })
           .set('Authorization', `Bearer ${TEST_USERS.existingUser.token}`);
 
@@ -736,7 +736,7 @@ describe('Profile Management - Functional Tests', () => {
       try {
         // Act
         const response = await request(API_URL)
-          .get('/api/profiles/search/department')
+          .get('/api/profiles/search/departmentId')
           .query({ query: 'User' })
           .set('Authorization', `Bearer ${TEST_USERS.existingUser.token}`);
 
