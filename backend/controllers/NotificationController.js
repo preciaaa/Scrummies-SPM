@@ -16,7 +16,7 @@ class NotificationController {
     try {
       const { userId } = req.params;
       const notifications = await this.notificationService.getNotificationByUser(userId);
-      res.json({ notifications });
+      res.json(notifications);
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -26,7 +26,7 @@ class NotificationController {
     try {
       const { notification, type, received_by } = req.body;
       const data = await this.notificationService.createNotification({ notification, type, received_by });
-      res.status(201).json({ notification: data });
+      res.status(201).json(data[0]);
     } catch (error) {
       this.handleError(res, error);
     }
@@ -53,7 +53,7 @@ class NotificationController {
       if (typeof read_status !== 'boolean') throw new Error('read_status must be boolean');
 
       const notification = await this.notificationService.updateNotificationStatus(id, read_status);
-      res.status(201).json({ notification });
+      res.status(200).json(notification);
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -108,14 +108,16 @@ class NotificationController {
   
   async createCollaborationInviteNotification(req, res) {
     try {
-      const { projectId, inviteeId, inviterId } = req.body;
-      const success = await this.notificationService.createCollaborationInviteNotification(
-        projectId,
-        inviteeId,
-        inviterId
-      );
-      if (success) {
-        res.status(201).json({ message: 'Collaboration invite notification created' });
+      const { taskTitle, inviterName, deadline, receivedBy, isSubtask } = req.body;
+      const notification = await this.notificationService.createCollaborationInviteNotification({
+        taskTitle,
+        inviterName,
+        deadline,
+        receivedBy,
+        isSubtask
+      });
+      if (notification) {
+        res.status(201).json(notification);
       } else {
         res.status(400).json({ error: 'Failed to create notification' });
       }
