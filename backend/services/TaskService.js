@@ -210,7 +210,17 @@ class TaskService {
       // User is owner → access allowed
       return;
     }
-
+describe('User Story: Get User Tasks', () => {
+    /**
+     * User Story: As a user, I want to view all my tasks
+     * so that I can see what work I need to do.
+     * 
+     * Acceptance Criteria:
+     * - User can retrieve all tasks they own
+     * - Tasks include task details
+     */
+    
+  });
     const { data: collabData, error: collabError } = await this.supabase
       .from('project_collaborator')
       .select('project_id')
@@ -410,18 +420,31 @@ class TaskService {
       return { message: 'Error completing subtasks', count: 0, error: err.message };
     }
   }
+
   async deleteTask(id) {
-    const { error } = await this.supabase
+    const { data, error, count } = await this.supabase
       .from('task')
       .delete()
-      .eq('id', id);
+      .eq('id', id)
+      .select('*', { count: 'exact' });
 
     if (error) {
       throw this.createError(error.message, error.status || 400);
     }
 
+    const removedCount = typeof count === 'number'
+      ? count
+      : Array.isArray(data)
+        ? data.length
+        : 0;
+
+    if (removedCount === 0) {
+      throw this.createError('Task not found', 404);
+    }
+
     return { message: 'Task deleted' };
   }
+
 
   async assignTask({ taskId, newOwnerId, assignerId }) {
     const {
