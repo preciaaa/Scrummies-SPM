@@ -1,3 +1,31 @@
+/**
+ * @file CommentService.functional.test.js
+ * Functional tests for Comment features using Jest and Supertest
+ * 
+ * These tests verify end-to-end user stories for comment management via API:
+ * - Retrieve all comments
+ * - Retrieve comments by task ID
+ * - Add comments to tasks
+ * - Comment with author information
+ * - Comment creation and retrieval flow
+ * - Error handling and validation
+ * 
+ * Prerequisites:
+ * Backend server running at http://localhost:5000
+ * Test user accounts exist in the database with IDs used in the tests:
+ *  testAuthorId = '72555928-bcad-438e-a624-7911e2ed24d7'
+ *  user1Id = '807de069-1a3f-4ecf-9d14-dd2550533d40'
+ *  user2Id = '72555928-bcad-438e-a624-7911e2ed24d7'
+ * Database contains comment and task tables
+ * Test data can be safely created and deleted
+
+ * 
+ * Installation:
+ * npm install --save-dev jest supertest
+ * 
+ * Run tests:
+ * npm test -- CommentService.functional.test.js
+ */
 import request from 'supertest';
 
 let testTaskId = null;
