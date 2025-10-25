@@ -29,8 +29,8 @@
   "devDependencies": {
     "cross-env": "^10.1.0",
     "jest": "^30.2.0",
-    "pg": "^8.13.0",
     "nodemon": "^3.1.10",
+    "pg": "^8.13.0",
     "supertest": "^7.1.4"
   }
 }

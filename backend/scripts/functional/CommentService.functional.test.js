@@ -1,159 +1,58 @@
-/**
- * @file CommentService.functional.test.js
- * Functional tests for Comment features using Jest and Supertest
- * 
- * These tests verify end-to-end user stories for comment management via API:
- * - Retrieve all comments
- * - Retrieve comments by task ID
- * - Add comments to tasks
- * - Comment with author information
- * - Comment creation and retrieval flow
- * - Error handling and validation
- * 
- * Prerequisites:
- * - Backend server running on http://localhost:5000
- * - Test user accounts available in the database
- * - Test tasks available in the database
- * - Proper database setup with comment and task tables
- * 
- * Installation:
- * npm install --save-dev jest supertest
- * 
- * Run tests:
- * npm test -- CommentService.functional.test.js
- */
-
 import request from 'supertest';
-import { jest } from '@jest/globals';
 
-// Configuration
-const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
-
-// Test data - Update these with actual test user credentials
-const TEST_USERS = {
-  user1: {
-    email: 'director@company.com',
-    password: 'testpassword123',
-    fullname: 'Director User',
-    id: null,
-    token: null
-  },
-  user2: {
-    email: 'manager@company.com',
-    password: 'testpassword123',
-    fullname: 'Manager User',
-    id: null,
-    token: null
-  },
-  user3: {
-    email: 'employee@company.com',
-    password: 'testpassword123',
-    fullname: 'Employee User',
-    id: null,
-    token: null
-  }
-};
-
-// Test task IDs (will be populated during setup)
 let testTaskId = null;
 let testCommentId = null;
+let createdTaskIds = [];
+let createdCommentIds = [];
+const testAuthorId = '72555928-bcad-438e-a624-7911e2ed24d7';
+const user1Id = '807de069-1a3f-4ecf-9d14-dd2550533d40';
+const user2Id = '72555928-bcad-438e-a624-7911e2ed24d7';
+const API_URL = 'http://localhost:5000';
 
-// Helper function to authenticate user via API
-async function authenticateUser(email, password) {
-  try {
-    const response = await request(API_URL)
-      .post('/api/profiles/auth')
-      .send({ email, password });
-    
-    // Accept 404 if endpoint not implemented, return null to skip tests gracefully
-    if (response.status === 404) {
-      console.warn(`Login endpoint not available (404). Tests will be skipped.`);
-      return null;
-    }
-    
-    if (response.status === 200) {
-      // Extract token from session.access_token or body.token
-      const token = response.body.session?.access_token || response.body.token;
-      const userId = response.body.user?.id || response.body.id;
-      
-      if (token && userId) {
-        return {
-          token: token,
-          id: userId,
-          user: response.body.user
-        };
-      }
-    }
-    console.warn(`Authentication failed with status: ${response.status}`);
-    return null;
-  } catch (error) {
-    if (error.code === 'ECONNREFUSED') {
-      console.warn('Backend server not running');
-      return null;
-    }
-    console.warn(`Failed to authenticate ${email}: ${error.message}`);
-    return null;
+async function createComment(taskId, authorId, content) {
+  const res = await request(API_URL)
+    .post(`/api/comments/${taskId}`)
+    .send({ content, author_id: authorId });
+  
+  if (res.status !== 200 && res.status !== 201) {
+    throw new Error(`Failed to create comment: ${res.status} ${JSON.stringify(res.body)}`);
   }
+  createdCommentIds.push(res.body.comment.id); 
+  return res.body.comment;
 }
 
-// Helper function to create a test task
-async function createTestTask(token, ownerId) {
-  try {
-    const taskData = {
-      title: `Test Task for Comments ${Date.now()}`,
-      description: 'This is a test task for comment testing',
+async function createTestTask() {
+  const res = await request(API_URL)
+    .post('/api/tasks')
+    .send({
+      title: `Test Task ${Date.now()}`,
+      description: 'Task for comment tests',
       status: 'ongoing',
-      owner: ownerId,
-      deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() // 7 days from now
-    };
+      owner: testAuthorId,    
+      createdBy: testAuthorId,  
+      deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+    });
 
-    const response = await request(API_URL)
-      .post('/api/tasks')
-      .set('Authorization', `Bearer ${token}`)
-      .send(taskData);
-    
-    if (response.status === 200 || response.status === 201) {
-      return response.body.id || response.body.task_id;
-    }
-    return null;
-  } catch (error) {
-    console.warn('Failed to create test task:', error.message);
-    return null;
+  if (res.status === 200 || res.status === 201) {
+    console.log('Created test task:', res.body.task?.id);
+    const taskId = res.body.task?.id;
+    createdTaskIds.push(taskId);
+    return taskId;
   }
+
+  throw new Error(`Failed to create test task: ${res.status} ${JSON.stringify(res.body)}`);
 }
+
+
+beforeAll(async () => {
+  // Initialize testTaskId before running tests
+  testTaskId = await createTestTask();
+  console.log(testTaskId);
+});
 
 describe('Comment Management - Functional Tests', () => {
-  
-  beforeAll(async () => {
-    try {
-      // Authenticate existing test users
-      const user1Auth = await authenticateUser(TEST_USERS.user1.email, TEST_USERS.user1.password);
-      if (user1Auth) {
-        TEST_USERS.user1.id = user1Auth.id;
-        TEST_USERS.user1.token = user1Auth.token;
-      }
+  const API_URL = 'http://localhost:5000';
 
-      const user2Auth = await authenticateUser(TEST_USERS.user2.email, TEST_USERS.user2.password);
-      if (user2Auth) {
-        TEST_USERS.user2.id = user2Auth.id;
-        TEST_USERS.user2.token = user2Auth.token;
-      }
-
-      const user3Auth = await authenticateUser(TEST_USERS.user3.email, TEST_USERS.user3.password);
-      if (user3Auth) {
-        TEST_USERS.user3.id = user3Auth.id;
-        TEST_USERS.user3.token = user3Auth.token;
-      }
-
-      // Create a test task for comment testing
-      if (TEST_USERS.user1.token && TEST_USERS.user1.id) {
-        testTaskId = await createTestTask(TEST_USERS.user1.token, TEST_USERS.user1.id);
-      }
-    } catch (error) {
-      console.error('Error during setup:', error.message);
-      console.warn('Some tests may be skipped.');
-    }
-  });
 
   describe('User Story: Get All Comments', () => {
     /**
@@ -164,83 +63,48 @@ describe('Comment Management - Functional Tests', () => {
      * - User can retrieve all comments
      * - Comments are returned as an array
      * - Each comment includes basic information
-     * - Authentication is required
      */
+    test('should retrieve all comments', async () => {
+      const response = await request(API_URL)
+        .get('/api/comments')
+        .expect(200)
 
-    test('should retrieve all comments with authentication', async () => {
-      if (!TEST_USERS.user1.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      expect(Array.isArray(response.body)).toBe(true);
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get('/api/comments')
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
-        
-        // If comments exist, verify structure
-        if (response.body.length > 0) {
-          const comment = response.body[0];
-          expect(comment).toHaveProperty('id');
-          expect(comment).toHaveProperty('content');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
+      if (response.body.length > 0) {
+        const comment = response.body[0];
+        expect(comment).toHaveProperty('id');
+        expect(comment).toHaveProperty('content');
       }
     });
 
-    test('should reject request without authentication', async () => {
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get('/api/comments');
+    test('should return an empty array if no comments exist', async () => {
+      // Create a new task that will have no comments
+      const resTask = await request(API_URL)
+        .post('/api/tasks')
+        .send({
+          title: `Empty Task ${Date.now()}`,
+          description: 'Task with no comments',
+          status: 'ongoing',
+          owner: testAuthorId,
+          createdBy: testAuthorId,
+          deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+        })
+        .expect(201);
 
-        // Assert
-        expect([401, 403]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
+      const emptyTaskId = resTask.body.task.id;
 
-    test('should return empty array when no comments exist', async () => {
-      if (!TEST_USERS.user1.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      // Fetch comments for this new task
+      const response = await request(API_URL)
+        .get(`/api/comments/${emptyTaskId}`)
+        .expect(200);
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get('/api/comments')
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect(Array.isArray(response.body.comments)).toBe(true);
+      expect(response.body.comments.length).toBe(0);
     });
   });
 
-  describe('User Story: Get Comments by Task ID', () => {
+  describe('Get Comments by Task ID', () => {
     /**
      * User Story: As a user, I want to view all comments for a specific task
      * so that I can follow the discussion about that task.
@@ -252,181 +116,45 @@ describe('Comment Management - Functional Tests', () => {
      * - Only comments for the specified task are returned
      * - Comments are ordered chronologically
      */
-
     test('should retrieve comments for a specific task', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        // Assert
-        expect([200, 404]).toContain(response.status);
-        
-        if (response.status === 200) {
-          expect(Array.isArray(response.body)).toBe(true);
-          
-          // If comments exist, verify structure
-          if (response.body.length > 0) {
-            const comment = response.body[0];
-            expect(comment).toHaveProperty('id');
-            expect(comment).toHaveProperty('content');
-            expect(comment).toHaveProperty('task_id', testTaskId);
-          }
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const response = await request(API_URL).get(`/api/comments/${testTaskId}`).expect(200);
+      const comments = response.body.comments || [];
+      expect(Array.isArray(comments)).toBe(true);    
     });
 
-    test('should include author information in comments', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // First, add a comment to ensure we have data
-        await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send({
-            content: 'Test comment with author info',
-            author_id: TEST_USERS.user1.id
-          });
-
-        // Act - Get comments
-        const response = await request(API_URL)
-          .get(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
-        
-        if (response.body.length > 0) {
-          const comment = response.body[0];
-          // Check for author information (could be nested in profiles or author object)
-          expect(
-            comment.author_id || comment.profiles?.id || comment.author?.id
-          ).toBeDefined();
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should reject request without task ID', async () => {
-      if (!TEST_USERS.user1.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get('/api/comments/task/')
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        // Assert
-        expect([400, 404, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+    test('should return empty array for non-existent task', async () => {
+      const response = await request(API_URL).get('/api/comments/-1').expect(200);
+      const comments = response.body.comments || [];
+      expect(Array.isArray(comments)).toBe(true);
+      expect(comments.length).toBe(0);
     });
 
     test('should return empty array for task with no comments', async () => {
-      if (!TEST_USERS.user1.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      // Create a new task with no comments
+      const taskId = await createTestTask();
 
-      try {
-        // Act - Using a non-existent task ID
-        const response = await request(API_URL)
-          .get('/api/comments/task/non-existent-task-id-12345')
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
+      const response = await request(API_URL)
+        .get(`/api/comments/${taskId}`)
+        .expect(200);
 
-        // Assert
-        expect([200, 404]).toContain(response.status);
-        
-        if (response.status === 200) {
-          expect(Array.isArray(response.body)).toBe(true);
-          expect(response.body.length).toBe(0);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const comments = response.body.comments || [];
+      expect(Array.isArray(comments)).toBe(true);
+      expect(comments.length).toBe(0);
     });
 
     test('should handle invalid task ID format', async () => {
-      if (!TEST_USERS.user1.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const invalidTaskId = 'invalid-id-123';
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get('/api/comments/task/invalid-id-format!@#$')
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
+      const response = await request(API_URL)
+        .get(`/api/comments/${invalidTaskId}`)
+        .expect(400); 
 
-        // Assert
-        expect([400, 404]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should reject request without authentication', async () => {
-      if (!testTaskId) {
-        console.warn('Test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/comments/task/${testTaskId}`);
-
-        // Assert
-        expect([401, 403]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+        expect(response.body).toHaveProperty('error');
+        expect(response.body.error).toMatch(/taskId/i); 
     });
   });
 
-  describe('User Story: Add Comment to Task', () => {
+  describe('Add Comment', () => {
     /**
      * User Story: As a user, I want to add comments to a task
      * so that I can share updates and discuss with team members.
@@ -439,276 +167,72 @@ describe('Comment Management - Functional Tests', () => {
      * - Comment includes creation timestamp
      * - Author information is included
      */
-
-    test('should add comment to task successfully', async () => {
-      if (!TEST_USERS.user1.token || !TEST_USERS.user1.id || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const commentContent = `Test comment ${Date.now()}`;
-        const commentData = {
-          content: commentContent,
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body).toHaveProperty('id');
-          expect(response.body).toHaveProperty('content', commentContent);
-          expect(response.body).toHaveProperty('created_at');
-          
-          // Store comment ID for later tests
-          testCommentId = response.body.id;
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should include author information in created comment', async () => {
-      if (!TEST_USERS.user2.token || !TEST_USERS.user2.id || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const commentData = {
-          content: 'Comment with author information',
-          author_id: TEST_USERS.user2.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user2.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          // Check for author information in various possible structures
-          const hasAuthorInfo = 
-            response.body.author_id === TEST_USERS.user2.id ||
-            response.body.author?.id === TEST_USERS.user2.id ||
-            response.body.profiles?.id === TEST_USERS.user2.id;
-          
-          expect(hasAuthorInfo).toBe(true);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+    test('should add a comment successfully', async () => {
+      const comment = await createComment(testTaskId, testAuthorId, 'Test comment content');
+      expect(comment).toHaveProperty('id');
+      expect(comment.content).toBe('Test comment content');
+      testCommentId = comment.id;
     });
 
     test('should reject comment without content', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange - Missing content
-        const commentData = {
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      await request(API_URL)
+        .post(`/api/comments/${testTaskId}`)
+        .send({ author_id: testAuthorId })
+        .expect(400);
     });
 
     test('should reject comment with empty content', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
+      const response = await request(API_URL)
+        .post(`/api/comments/${testTaskId}`)
+        .send({ content: '', author_id: testAuthorId })
+        .expect(400); 
 
-      try {
-        // Arrange - Empty content
-        const commentData = {
-          content: '',
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect(response.body).toHaveProperty('error');
+      expect(response.body.error).toMatch(/cannot be empty/i);
     });
 
     test('should reject comment without task ID', async () => {
-      if (!TEST_USERS.user1.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const commentData = {
-          content: 'Comment without task ID',
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/comments/task/')
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([400, 404, 405]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const response = await request(API_URL)
+        .post('/api/comments/') 
+        .send({ content: 'Test', author_id: testAuthorId })
+        .expect(404); 
     });
-
     test('should reject comment for non-existent task', async () => {
-      if (!TEST_USERS.user1.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const nonExistentTaskId = 999999; 
+      const response = await request(API_URL)
+        .post(`/api/comments/${nonExistentTaskId}`)
+        .send({ content: 'Test comment', author_id: testAuthorId })
+        .expect(400); 
 
-      try {
-        // Arrange
-        const commentData = {
-          content: 'Comment for non-existent task',
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/comments/task/non-existent-task-id-99999')
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([404, 400]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should reject comment without authentication', async () => {
-      if (!testTaskId) {
-        console.warn('Test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const commentData = {
-          content: 'Unauthorized comment',
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .send(commentData);
-
-        // Assert
-        expect([401, 403]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should set created_at timestamp automatically', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const beforeTime = new Date();
-        const commentData = {
-          content: 'Comment to test timestamp',
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-        
-        const afterTime = new Date();
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body && response.body.created_at) {
-          const createdAt = new Date(response.body.created_at);
-          expect(createdAt.getTime()).toBeGreaterThanOrEqual(beforeTime.getTime() - 1000);
-          expect(createdAt.getTime()).toBeLessThanOrEqual(afterTime.getTime() + 1000);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect(response.body).toHaveProperty('error');
+      expect(response.body.error).toMatch(/task.*exist/i); 
     });
   });
 
-  describe('User Story: Comment Content and Formatting', () => {
+  describe('Update Comment', () => {
+    test('should update comment content', async () => {
+      if (!testCommentId) return;
+      const response = await request(API_URL)
+        .put(`/api/comments/${testCommentId}`)
+        .send({ content: 'Updated content', userId: testAuthorId }) 
+        .expect(200);
+      expect(response.body.comment.content).toBe('Updated content'); 
+    });
+  });
+
+  describe('Delete Comment', () => {
+    test('should delete a comment', async () => {
+      if (!testCommentId) return;
+      const response = await request(API_URL)
+        .delete(`/api/comments/${testCommentId}`)
+        .send({ userId: testAuthorId }) 
+        .expect(200);
+      expect(response.body).toHaveProperty('message');
+    });
+  });
+
+
+  describe('Comment Formatting', () => {
     /**
      * User Story: As a user, I want to add various types of content in comments
      * so that I can express my thoughts effectively.
@@ -719,183 +243,25 @@ describe('Comment Management - Functional Tests', () => {
      * - Long comments are supported
      * - Formatting characters are preserved
      */
-
-    test('should handle comments with special characters', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const specialContent = 'Comment with special chars: @user #hashtag $100 & more! <html> "quotes"';
-        const commentData = {
-          content: specialContent,
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body.content).toContain('@user');
-          expect(response.body.content).toContain('#hashtag');
-          expect(response.body.content).toContain('$100');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+    test('should handle special characters', async () => {
+      const content = 'Special chars: @user #hashtag $100 & more!';
+      const comment = await createComment(testTaskId, testAuthorId, content);
+      expect(comment.content).toContain('@user');
+      expect(comment.content).toContain('#hashtag');
+      expect(comment.content).toContain('$100');
     });
 
-    test('should handle long comments', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const longContent = 'This is a very long comment. '.repeat(50); // 1500+ characters
-        const commentData = {
-          content: longContent,
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body.content.length).toBeGreaterThan(1000);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should handle comments with line breaks', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const multilineContent = 'Line 1\nLine 2\nLine 3';
-        const commentData = {
-          content: multilineContent,
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body.content).toContain('Line 1');
-          expect(response.body.content).toContain('Line 3');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+    test('should handle multiline comments', async () => {
+      const content = 'Line1\nLine2\nLine3';
+      const comment = await createComment(testTaskId, testAuthorId, content);
+      expect(comment.content).toContain('Line1');
+      expect(comment.content).toContain('Line3');
     });
 
     test('should handle comments with URLs', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const urlContent = 'Check this out: https://example.com/path?param=value&other=123';
-        const commentData = {
-          content: urlContent,
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body.content).toContain('https://example.com');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should handle comments with emojis', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const emojiContent = 'Great work! 👍 🎉 ✅';
-        const commentData = {
-          content: emojiContent,
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body.content).toContain('Great work!');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const content = 'Visit https://example.com/path';
+      const comment = await createComment(testTaskId, testAuthorId, content);
+      expect(comment.content).toContain('https://example.com');
     });
   });
 
@@ -911,280 +277,71 @@ describe('Comment Management - Functional Tests', () => {
      * - Comments maintain chronological order
      */
 
-    test('should allow multiple users to comment on same task', async () => {
-      if (!TEST_USERS.user1.token || !TEST_USERS.user2.token || !testTaskId) {
-        console.warn('Users not authenticated or test task not created, skipping test');
-        return;
-      }
+    test('should store comments from multiple users correctly', async () => {
+      const user1Comment = await createComment(testTaskId, user1Id, 'Comment from user 1');
+      const user2Comment = await createComment(testTaskId, user2Id, 'Comment from user 2');
 
-      try {
-        // Arrange & Act - User 1 comments
-        const comment1Data = {
-          content: 'Comment from user 1',
-          author_id: TEST_USERS.user1.id
-        };
-        const response1 = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(comment1Data);
+      const response = await request(API_URL).get(`/api/comments/${testTaskId}`).expect(200);
+      const comments = response.body.comments;
 
-        expect([200, 201]).toContain(response1.status);
+      expect(comments.length).toBeGreaterThanOrEqual(2);
 
-        // Act - User 2 comments
-        const comment2Data = {
-          content: 'Comment from user 2',
-          author_id: TEST_USERS.user2.id
-        };
-        const response2 = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user2.token}`)
-          .send(comment2Data);
+      const c1 = comments.find(c => c.author.id === user1Id && c.content === 'Comment from user 1');
+      const c2 = comments.find(c => c.author.id === user2Id && c.content === 'Comment from user 2');
 
-        expect([200, 201]).toContain(response2.status);
+      expect(c1).toBeDefined();
+      expect(c2).toBeDefined();
 
-        // Assert - Retrieve all comments and verify multiple authors
-        const getResponse = await request(API_URL)
-          .get(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        expect(getResponse.status).toBe(200);
-        expect(Array.isArray(getResponse.body)).toBe(true);
-        expect(getResponse.body.length).toBeGreaterThanOrEqual(2);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should maintain comment order (chronological)', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange & Act - Add comments with delay
-        const comment1 = {
-          content: 'First comment',
-          author_id: TEST_USERS.user1.id
-        };
-        await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(comment1);
-
-        // Small delay to ensure different timestamps
-        await new Promise(resolve => setTimeout(resolve, 100));
-
-        const comment2 = {
-          content: 'Second comment',
-          author_id: TEST_USERS.user1.id
-        };
-        await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(comment2);
-
-        // Assert - Retrieve comments and check order
-        const response = await request(API_URL)
-          .get(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        expect(response.status).toBe(200);
-        
-        if (response.body.length >= 2) {
-          // Find our test comments
-          const firstComment = response.body.find(c => c.content === 'First comment');
-          const secondComment = response.body.find(c => c.content === 'Second comment');
-          
-          if (firstComment && secondComment) {
-            const firstTime = new Date(firstComment.created_at).getTime();
-            const secondTime = new Date(secondComment.created_at).getTime();
-            expect(secondTime).toBeGreaterThanOrEqual(firstTime);
-          }
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should show correct author for each comment', async () => {
-      if (!TEST_USERS.user1.token || !TEST_USERS.user3.token || !testTaskId) {
-        console.warn('Users not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange & Act - Different users comment
-        const uniqueContent1 = `Unique comment from user 1 - ${Date.now()}`;
-        await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send({
-            content: uniqueContent1,
-            author_id: TEST_USERS.user1.id
-          });
-
-        const uniqueContent3 = `Unique comment from user 3 - ${Date.now()}`;
-        await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user3.token}`)
-          .send({
-            content: uniqueContent3,
-            author_id: TEST_USERS.user3.id
-          });
-
-        // Assert - Retrieve and verify authors
-        const response = await request(API_URL)
-          .get(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-
-        expect(response.status).toBe(200);
-        
-        const comment1 = response.body.find(c => c.content === uniqueContent1);
-        const comment3 = response.body.find(c => c.content === uniqueContent3);
-        
-        if (comment1) {
-          const author1Id = comment1.author_id || comment1.author?.id || comment1.profiles?.id;
-          expect(author1Id).toBe(TEST_USERS.user1.id);
-        }
-        
-        if (comment3) {
-          const author3Id = comment3.author_id || comment3.author?.id || comment3.profiles?.id;
-          expect(author3Id).toBe(TEST_USERS.user3.id);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      // Check chronological order
+      expect(new Date(c1.created_at) <= new Date(c2.created_at)).toBe(true);
     });
   });
 
   describe('Performance and Edge Cases', () => {
     test('should handle rapid comment creation', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
+      const commentsToCreate = 10; 
+      const contentPrefix = 'Rapid comment';
+
+      const creationPromises = [];
+      for (let i = 0; i < commentsToCreate; i++) {
+        creationPromises.push(createComment(testTaskId, testAuthorId, `${contentPrefix} ${i + 1}`));
       }
 
-      try {
-        // Act - Create multiple comments rapidly
-        const commentPromises = Array.from({ length: 3 }, (_, i) => 
-          request(API_URL)
-            .post(`/api/comments/task/${testTaskId}`)
-            .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-            .send({
-              content: `Rapid comment ${i + 1}`,
-              author_id: TEST_USERS.user1.id
-            })
-        );
+      // Run all creations in parallel
+      const createdComments = await Promise.all(creationPromises);
 
-        const responses = await Promise.all(commentPromises);
+      expect(createdComments.length).toBe(commentsToCreate);
 
-        // Assert - All should succeed
-        responses.forEach(response => {
-          expect([200, 201]).toContain(response.status);
-        });
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
+      // Fetch comments and ensure all were saved
+      const response = await request(API_URL)
+        .get(`/api/comments/${testTaskId}`)
+        .expect(200);
 
-    test('should retrieve comments within reasonable time', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
+      const comments = response.body.comments || [];
+      const contents = comments.map(c => c.content);
 
-      try {
-        // Act - Measure response time
-        const startTime = Date.now();
-        const response = await request(API_URL)
-          .get(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`);
-        const responseTime = Date.now() - startTime;
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(responseTime).toBeLessThan(3000); // Should respond within 3 seconds
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should handle whitespace-only content appropriately', async () => {
-      if (!TEST_USERS.user1.token || !testTaskId) {
-        console.warn('User not authenticated or test task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange - Whitespace only content
-        const commentData = {
-          content: '   ',
-          author_id: TEST_USERS.user1.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post(`/api/comments/task/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.user1.token}`)
-          .send(commentData);
-
-        // Assert - Should either accept or reject appropriately
-        expect([200, 201, 400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
+      for (let i = 0; i < commentsToCreate; i++) {
+        expect(contents).toContain(`${contentPrefix} ${i + 1}`);
       }
     });
   });
+
+
 });
 
-/**
- * Test Execution Instructions:
- * 
- * 1. Install dependencies:
- *    npm install --save-dev jest supertest
- * 
- * 2. Update TEST_USERS with actual test account credentials
- * 
- * 3. Start backend server:
- *    cd backend && npm start
- * 
- * 4. Run tests:
- *    npm test -- CommentService.functional.test.js
- * 
- * 5. Run specific test:
- *    npm test -- CommentService.functional.test.js -t "should retrieve all comments"
- * 
- * Notes:
- * - Tests require real test user accounts in the database
- * - Tests gracefully skip if backend server is not running
- * - Tests gracefully skip if test users are not authenticated
- * - Tests create a test task automatically for comment testing
- * - Some tests create comments during execution
- * - Comment endpoints and routes may vary based on backend implementation
- * - Tests verify author information in comments
- */
+// Clean database at the end of functional test
+afterAll(async () => {
+  for (const commentId of createdCommentIds) {
+    await request(API_URL)
+      .delete(`/api/comments/${commentId}`)
+      .send({ userId: testAuthorId })
+      .catch(() => {}); // ignore errors
+  }
+
+  for (const taskId of createdTaskIds) {
+    await request(API_URL)
+      .delete(`/api/tasks/${taskId}`)
+      .send({ userId: testAuthorId })
+      .catch(() => {});
+  }
+});

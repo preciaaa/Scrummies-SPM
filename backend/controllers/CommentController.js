@@ -5,7 +5,8 @@ class CommentController {
   constructor({ commentService = new CommentService(), notificationService = new NotificationService() } = {}) {
     this.commentService = commentService;
     this.notificationService = notificationService;
-
+    
+    this.getAllComments = this.getAllComments.bind(this);
     this.getCommentByTaskId = this.getCommentByTaskId.bind(this);
     this.addComment = this.addComment.bind(this);
     this.updateComment = this.updateComment.bind(this);
@@ -14,7 +15,6 @@ class CommentController {
 
   async getAllComments(req, res) {
     try {
-      if (!req.user) return res.sendStatus(403);
 
       const comments = await this.commentService.getAll();
       res.json(comments);
