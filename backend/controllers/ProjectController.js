@@ -20,9 +20,10 @@ class ProjectController {
     this.transferOwnership = this.transferOwnership.bind(this);
   }
 
-  async listProjects(_req, res) {
+  async listProjects(req, res) {
     try {
-      const projects = await this.projectService.getAll();
+      const token = req.headers.authorization?.split(' ')[1];
+      const projects = await this.projectService.getAll(token);
       res.json({ projects });
     } catch (error) {
       this.handleError(res, error);
@@ -31,8 +32,9 @@ class ProjectController {
 
   async listUserProjects(req, res) {
     try {
+      const token = req.headers.authorization?.split(' ')[1];
       const { userId } = req.params;
-      const projects = await this.projectService.getUserProjects(userId);
+      const projects = await this.projectService.getUserProjects(userId, token);
 
       res.json({
         success: true,
@@ -40,13 +42,10 @@ class ProjectController {
         projectIds: projects.map(p => p.id)
       });
     } catch (error) {
-      console.error('Error in listUserProjects:', error);
-      res.status(500).json({
-        success: false,
-        message: error.message
-      });
+      this.handleError(res, error);
     }
   }
+
   async checkName(req, res) {
     try {
       const exists = await this.projectService.checkNameExists(req.query.title);
@@ -58,7 +57,8 @@ class ProjectController {
 
   async getProject(req, res) {
     try {
-      const project = await this.projectService.getById(req.params.id);
+      const token = req.headers.authorization?.split(' ')[1];
+      const project = await this.projectService.getById(req.params.id, token);
       res.json({ project });
     } catch (error) {
       this.handleError(res, error, 404);
@@ -67,7 +67,7 @@ class ProjectController {
 
   async createProject(req, res) {
     try {
-      const token = req.headers.authorization || req.headers.Authorization;
+      const token = req.headers.authorization?.split(' ')[1];
       const project = await this.projectService.create(req.body, token);
       res.status(201).json({ project });
     } catch (error) {
@@ -77,7 +77,8 @@ class ProjectController {
 
   async updateProject(req, res) {
     try {
-      const project = await this.projectService.update(req.params.id, req.body);
+      const token = req.headers.authorization?.split(' ')[1];
+      const project = await this.projectService.update(req.params.id, req.body, token);
       res.json({ project });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -86,7 +87,8 @@ class ProjectController {
 
   async deleteProject(req, res) {
     try {
-      const result = await this.projectService.delete(req.params.id);
+      const token = req.headers.authorization?.split(' ')[1];
+      const result = await this.projectService.delete(req.params.id, token);
       res.json(result);
     } catch (error) {
       this.handleError(res, error, 400);
@@ -95,7 +97,8 @@ class ProjectController {
 
   async getCollaborators(req, res) {
     try {
-      const collaborators = await this.projectService.getCollaborators(req.params.id);
+      const token = req.headers.authorization?.split(' ')[1];
+      const collaborators = await this.projectService.getCollaborators(req.params.id, token);
       res.json({ collaborators });
     } catch (error) {
       this.handleError(res, error);
@@ -103,15 +106,18 @@ class ProjectController {
   }
   async listAllUserProjects(req, res) {
     try {
-      const projects = await this.projectService.getAllUserProjects(req.params.userId);
+      const token = req.headers.authorization?.split(' ')[1]; // strip 'Bearer '
+      const projects = await this.projectService.getAllUserProjects(req.params.userId, token);
       res.json({ projects });
     } catch (error) {
-      this.handleError(res, error, 400);
+      this.handleError(res, error); // service will set 401 if unauthorized
     }
   }
+
   async getCollaboratorProjects(req, res) {
     try {
-      const projects = await this.projectService.getCollaboratorProjects(req.params.userId);
+      const token = req.headers.authorization?.split(' ')[1];
+      const projects = await this.projectService.getCollaboratorProjects(req.params.userId, token);
       res.json({ projects });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -120,7 +126,8 @@ class ProjectController {
 
   async addCollaborator(req, res) {
     try {
-      const projectCollaborator = await this.projectService.addCollaborator(req.body);
+      const token = req.headers.authorization?.split(' ')[1];
+      const projectCollaborator = await this.projectService.addCollaborator(req.body, token);
       res.status(201).json({ project_collaborator: projectCollaborator });
     } catch (error) {
       this.handleError(res, error);
@@ -129,18 +136,30 @@ class ProjectController {
 
   async inviteCollaborator(req, res) {
     try {
-      const invitation = await this.projectService.inviteCollaborator(req.body);
-      res.status(201).json({ invitation });
+      const token = req.headers.authorization?.split(' ')[1];
+      const { projectId } = req.params;      
+      const { collaborator_id } = req.body;   
+
+      const invitation = await this.projectService.inviteCollaborator({
+        project_id: projectId,
+        collaborator_id,
+        token
+      });
+
+      res.status(201).json(invitation);
     } catch (error) {
-      this.handleError(res, error, 409);
+      this.handleError(res, error);
     }
   }
 
+
   async removeCollaborator(req, res) {
     try {
+      const token = req.headers.authorization?.split(' ')[1];
       const result = await this.projectService.removeCollaborator(
         req.params.projectId,
-        req.params.userId
+        req.params.userId, 
+        token
       );
       res.json(result);
     } catch (error) {
@@ -150,7 +169,8 @@ class ProjectController {
 
   async getProjectMembers(req, res) {
     try {
-      const members = await this.projectService.getProjectMembers(req.params.id);
+      const token = req.headers.authorization?.split(' ')[1];
+      const members = await this.projectService.getProjectMembers(req.params.id, token);
       res.json({ members });
     } catch (error) {
       this.handleError(res, error);
@@ -159,9 +179,10 @@ class ProjectController {
 
   async transferOwnership(req, res) {
     try {
+      const token = req.headers.authorization?.split(' ')[1];
       const { projectId } = req.params;
       const { currentOwnerId, newOwnerId } = req.body || {};
-      const result = await this.projectService.transferOwnership({ projectId, currentOwnerId, newOwnerId });
+      const result = await this.projectService.transferOwnership({ projectId, currentOwnerId, newOwnerId, token });
       res.json(result);
     } catch (error) {
       this.handleError(res, error, 400);
