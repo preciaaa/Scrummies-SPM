@@ -1,75 +1,42 @@
-/**
- * @file NotificationService.functional.test.js
- * Functional tests for Notification features using Jest and Supertest
- * 
- * These tests verify end-to-end user stories for notification management via API:
- * - User receives notifications for their account
- * - User updates notification read status
- * - System creates general notifications
- * - System creates task collaboration invite notifications
- * - System creates subtask collaboration invite notifications
- * - Notification filtering and retrieval
- * 
- * Prerequisites:
- * - Backend server running on http://localhost:5000
- * - Test user accounts available in the database
- * - Proper database setup with notification table
- * 
- * Installation:
- * npm install --save-dev jest supertest
- * 
- * Run tests:
- * npm test -- NotificationService.functional.test.js
- */
-
 import request from 'supertest';
-import { jest } from '@jest/globals';
 
 // Configuration
 const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
-
-// Test data - Using mock user IDs (no authentication required)
 const TEST_USERS = {
   user1: {
     email: 'director@company.com',
     fullname: 'Director User',
-    id: '11111111-1111-1111-1111-111111111111' // Mock UUID
+    id: '11111111-1111-1111-1111-111111111111'
   },
   user2: {
     email: 'manager@company.com',
     fullname: 'Manager User',
-    id: '22222222-2222-2222-2222-222222222222' // Mock UUID
+    id: '22222222-2222-2222-2222-222222222222'
   },
   user3: {
     email: 'employee@company.com',
     fullname: 'Employee User',
-    id: '33333333-3333-3333-3333-333333333333' // Mock UUID
+    id: '33333333-3333-3333-3333-333333333333'
   }
+};
+
+// Helper function
+const handleTestError = (error) => {
+  if (error.code === 'ECONNREFUSED') {
+    console.warn('Backend server not running, skipping test');
+    return;
+  }
+  throw error;
 };
 
 describe('Notification Management - Functional Tests', () => {
   // No authentication required - using mock user IDs
 
   describe('User Story: Get User Notifications', () => {
-    /**
-     * User Story: As a user, I want to view all my notifications
-     * so that I can stay informed about system activities.
-     * 
-     * Acceptance Criteria:
-     * - User can retrieve all their notifications
-     * - Notifications include read and unread items
-     * - Response includes notification details
-     * - User ID is required
-     * - Authentication is required
-     */
-
     test('should retrieve all notifications for logged in user', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .get(`/api/notifications/user/${TEST_USERS.user1.id}`);
-
-        // Assert
         expect(response.status).toBe(200);
         expect(Array.isArray(response.body)).toBe(true);
         
@@ -82,90 +49,43 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification).toHaveProperty('read_status');
           expect(typeof notification.read_status).toBe('boolean');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject request without userId', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .get('/api/notifications/user/');
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should return empty array for user with no notifications', async () => {
       try {
-        // Act - Using a non-existent user ID that's still valid format
         const response = await request(API_URL)
           .get('/api/notifications/user/00000000-0000-0000-0000-000000000000');
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         
         if (response.status === 200) {
           expect(Array.isArray(response.body)).toBe(true);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should include both read and unread notifications', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .get(`/api/notifications/user/${TEST_USERS.user1.id}`);
-
-        // Assert
         expect(response.status).toBe(200);
         expect(Array.isArray(response.body)).toBe(true);
-        
-        // Verify all notifications have read_status as boolean
         response.body.forEach(notification => {
           expect(typeof notification.read_status).toBe('boolean');
         });
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Update Notification Read Status', () => {
-    /**
-     * User Story: As a user, I want to mark notifications as read or unread
-     * so that I can manage which notifications I've reviewed.
-     * 
-     * Acceptance Criteria:
-     * - User can update notification read status
-     * - Status must be a boolean value
-     * - Notification ID is required
-     * - Updated status is persisted
-     * - Invalid status values are rejected
-     */
-
     let testNotificationId = null;
 
     beforeAll(async () => {
@@ -188,145 +108,71 @@ describe('Notification Management - Functional Tests', () => {
 
     test('should update notification status to read (true)', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .put(`/api/notifications/${testNotificationId}`).send({ read_status: true });
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
-        
-        // Verify the update
         if (response.status === 200) {
           expect(response.body).toHaveProperty('read_status', true);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should update notification status to unread (false)', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .put(`/api/notifications/${testNotificationId}`).send({ read_status: false });
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
-        
-        // Verify the update
         if (response.status === 200) {
           expect(response.body).toHaveProperty('read_status', false);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject update with non-boolean status value (string)', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .put(`/api/notifications/${testNotificationId}`).send({ read_status: 'read' });
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject update with non-boolean status value (number)', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .put(`/api/notifications/${testNotificationId}`).send({ read_status: 1 });
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject update without notification ID', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .put('/api/notifications/').send({ read_status: true });
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject update for non-existent notification', async () => {
       try {
-        // Act
         const response = await request(API_URL)
           .put('/api/notifications/non-existent-id-12345').send({ read_status: true });
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Create General Notification', () => {
-    /**
-     * User Story: As a system administrator, I want to create notifications for users
-     * so that they can be informed about important updates.
-     * 
-     * Acceptance Criteria:
-     * - System can create new notifications
-     * - Notification includes message, type, and recipient
-     * - New notifications default to unread status (false)
-     * - Required fields must be provided
-     */
-
     test('should create notification with all required fields', async () => {
       try {
-        // Arrange
         const notificationData = {
           notification: 'You have a new system message',
           type: 'general notification',
           received_by: TEST_USERS.user2.id
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications').send(notificationData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -338,29 +184,18 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification).toHaveProperty('received_by');
           expect(notification.read_status).toBe(false);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should set read_status to false for new notifications', async () => {
       try {
-        // Arrange
         const notificationData = {
           notification: 'New unread notification test',
           type: 'general notification',
           received_by: TEST_USERS.user2.id
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications').send(notificationData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -368,51 +203,23 @@ describe('Notification Management - Functional Tests', () => {
           const notification = Array.isArray(response.body) ? response.body[0] : response.body;
           expect(notification.read_status).toBe(false);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject notification creation without required fields', async () => {
       try {
-        // Act - Missing notification message and type
         const response = await request(API_URL)
           .post('/api/notifications').send({
             received_by: TEST_USERS.user2.id
           });
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Task Collaboration Invite Notifications', () => {
-    /**
-     * User Story: As a user, I want to receive a notification when I get invited to collaborate on a task
-     * so that I know to start working on it.
-     * 
-     * Acceptance Criteria:
-     * - User receives notification when invited to task
-     * - Notification includes task title, inviter name, and deadline
-     * - Notification type is "task notification"
-     * - Deadline is formatted correctly or shows "No deadline"
-     * - Required fields must be provided
-     */
-
     test('should create task collaboration notification with all required fields', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Implement user authentication',
           inviterName: TEST_USERS.user1.fullname,
@@ -420,12 +227,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user3.id,
           isSubtask: false
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -439,18 +242,11 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.received_by).toBe(TEST_USERS.user3.id);
           expect(notification.read_status).toBe(false);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should create task notification with "No deadline" when deadline is null', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Review code changes',
           inviterName: TEST_USERS.user2.fullname,
@@ -458,12 +254,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user3.id,
           isSubtask: false
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -472,30 +264,19 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('task notification');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should create task notification with "No deadline" when deadline is undefined', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Update documentation',
           inviterName: TEST_USERS.user1.fullname,
           receivedBy: TEST_USERS.user3.id,
           isSubtask: false
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -504,102 +285,58 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('task notification');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject task invite without taskTitle', async () => {
       try {
-        // Arrange - Missing taskTitle
         const inviteData = {
           inviterName: TEST_USERS.user1.fullname,
           deadline: '2025-10-24T00:00:00.000Z',
           receivedBy: TEST_USERS.user3.id
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject task invite without inviterName', async () => {
       try {
-        // Arrange - Missing inviterName
         const inviteData = {
           taskTitle: 'Test task',
           deadline: '2025-10-24T00:00:00.000Z',
           receivedBy: TEST_USERS.user3.id
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject task invite without receivedBy', async () => {
       try {
-        // Arrange - Missing receivedBy
         const inviteData = {
           taskTitle: 'Test task',
           inviterName: TEST_USERS.user1.fullname,
           deadline: '2025-10-24T00:00:00.000Z'
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should default isSubtask to false when not provided', async () => {
       try {
-        // Arrange - No isSubtask field
         const inviteData = {
           taskTitle: 'Main project task',
           inviterName: TEST_USERS.user1.fullname,
           deadline: '2025-11-01T00:00:00.000Z',
           receivedBy: TEST_USERS.user3.id
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -608,18 +345,11 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.type).toBe('task notification');
           expect(notification.notification).toContain('task "Main project task"');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should format deadline correctly in task notification', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Deadline formatting test',
           inviterName: TEST_USERS.user1.fullname,
@@ -627,46 +357,22 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user3.id,
           isSubtask: false
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
           const notification = Array.isArray(response.body) ? response.body[0] : response.body;
-          // Check that date is formatted (MM/DD/YY, HH:MM AM/PM)
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Subtask Collaboration Invite Notifications', () => {
-    /**
-     * User Story: As a user, I want to receive a notification when I get invited to collaborate on a subtask
-     * so that I know to start working on it.
-     * 
-     * Acceptance Criteria:
-     * - User receives notification when invited to subtask
-     * - Notification includes subtask title, inviter name, and deadline
-     * - Notification type is "subtask notification"
-     * - Notification clearly identifies it as a subtask (not task)
-     * - Deadline is formatted correctly or shows "No deadline"
-     */
-
     test('should create subtask collaboration notification with all required fields', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Write unit tests for authentication',
           inviterName: TEST_USERS.user1.fullname,
@@ -674,12 +380,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -693,18 +395,11 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.received_by).toBe(TEST_USERS.user2.id);
           expect(notification.read_status).toBe(false);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should create subtask notification with "No deadline" when deadline is null', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Debug login issue',
           inviterName: TEST_USERS.user1.fullname,
@@ -712,12 +407,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -727,30 +418,19 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('subtask notification');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should create subtask notification with "No deadline" when deadline is undefined', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Add error handling',
           inviterName: TEST_USERS.user3.fullname,
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -760,13 +440,7 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('subtask notification');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should correctly differentiate between task and subtask notifications', async () => {
@@ -812,93 +486,53 @@ describe('Notification Management - Functional Tests', () => {
           expect(subtaskNotification.type).toBe('subtask notification');
           expect(subtaskNotification.notification).toContain('subtask "Subtask Item"');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject subtask invite without taskTitle', async () => {
       try {
-        // Arrange - Missing taskTitle
         const inviteData = {
           inviterName: TEST_USERS.user1.fullname,
           deadline: '2025-10-24T00:00:00.000Z',
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject subtask invite without inviterName', async () => {
       try {
-        // Arrange - Missing inviterName
         const inviteData = {
           taskTitle: 'Test subtask',
           deadline: '2025-10-24T00:00:00.000Z',
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject subtask invite without receivedBy', async () => {
       try {
-        // Arrange - Missing receivedBy
         const inviteData = {
           taskTitle: 'Test subtask',
           inviterName: TEST_USERS.user1.fullname,
           deadline: '2025-10-24T00:00:00.000Z',
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should format deadline correctly for subtask notification', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Testing subtask notification deadline',
           inviterName: TEST_USERS.user1.fullname,
@@ -906,12 +540,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -920,18 +550,11 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
           expect(notification.notification).toContain('subtask "Testing subtask notification deadline"');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should set read_status to false for new subtask collaboration notification', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Implement feature X',
           inviterName: TEST_USERS.user1.fullname,
@@ -939,12 +562,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -952,22 +571,11 @@ describe('Notification Management - Functional Tests', () => {
           const notification = Array.isArray(response.body) ? response.body[0] : response.body;
           expect(notification.read_status).toBe(false);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Overdue Notification Behavior', () => {
-    /**
-     * As a user, I want to be notified when my task deadline has passed
-     * so that I don’t miss overdue tasks.
-     */
-
     test('should create overdue notification when task deadline has passed', async () => {
       
 
@@ -992,10 +600,7 @@ describe('Notification Management - Functional Tests', () => {
         if (response.status >= 200 && response.status < 300 && response.body) {
           expect(response.body[0].type).toBe('deadline_overdue');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should update existing overdue notification if message changes', async () => {
@@ -1016,10 +621,7 @@ describe('Notification Management - Functional Tests', () => {
         if (response.status >= 200 && response.status < 300 && response.body) {
           expect(response.body[0].notification).toContain('still overdue');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should not create overdue notification if task has no deadline', async () => {
@@ -1035,19 +637,11 @@ describe('Notification Management - Functional Tests', () => {
           });
 
         expect(response.status).toBeGreaterThanOrEqual(200);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Project Ownership Change Notifications', () => {
-    /**
-     * As a collaborator, I want to be notified when a project’s ownership changes
-     * so that I know who is managing it.
-     */
-
     test('should create project ownership change notifications for all recipients', async () => {
       
 
@@ -1061,10 +655,7 @@ describe('Notification Management - Functional Tests', () => {
 
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should handle failure gracefully when collaborator fetch fails', async () => {
@@ -1078,10 +669,7 @@ describe('Notification Management - Functional Tests', () => {
           });
 
         expect(response.status).toBeGreaterThanOrEqual(200);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should return false if notification insertion fails', async () => {
@@ -1095,18 +683,11 @@ describe('Notification Management - Functional Tests', () => {
           });
 
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Task Assignment Notifications', () => {
-    /**
-     * As a project manager, I want users to be notified when assigned to tasks.
-     */
-
     test('should create task assignment notification successfully', async () => {
       
 
@@ -1122,17 +703,12 @@ describe('Notification Management - Functional Tests', () => {
         // Both are valid responses depending on test data availability
         expect(response.status).toBeGreaterThanOrEqual(200);
         expect(response.status).toBeLessThan(500);
-        
-        // Verify response structure based on status
         if (response.status >= 200 && response.status < 300) {
           expect(response.body).toHaveProperty('message');
         } else if (response.status === 400) {
           expect(response.body).toHaveProperty('error');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should return undefined if task fetch fails', async () => {
@@ -1146,10 +722,7 @@ describe('Notification Management - Functional Tests', () => {
           });
 
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should handle missing assigner profile gracefully', async () => {
@@ -1163,18 +736,11 @@ describe('Notification Management - Functional Tests', () => {
           });
 
         expect(response.status).toBe(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Notification Deletion', () => {
-    /**
-     * As a user, I want to delete notifications to manage clutter.
-     */
-
     test('should delete an existing notification successfully', async () => {
       
 
@@ -1199,10 +765,7 @@ describe('Notification Management - Functional Tests', () => {
           // If we can't create, accept that the test environment may not support this
           expect(create.status).toBeGreaterThanOrEqual(200);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should reject deletion without notification ID', async () => {
@@ -1213,10 +776,7 @@ describe('Notification Management - Functional Tests', () => {
           .delete(`/api/notifications/`);
 
         expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should handle deletion of non-existent notification gracefully', async () => {
@@ -1227,18 +787,11 @@ describe('Notification Management - Functional Tests', () => {
           .delete(`/api/notifications/nonexistent-id`);
 
         expect(response.status).toBeGreaterThanOrEqual(200);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('User Story: Notification Edge Cases', () => {
-    /**
-     * As a system admin, I want notifications to behave predictably under edge conditions.
-     */
-
     test('should prevent duplicate notifications for same task & user on same day', async () => {
       
 
@@ -1258,10 +811,7 @@ describe('Notification Management - Functional Tests', () => {
 
         expect(second.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should default owner to "created_by" if no task owner exists for overdue notification', async () => {
@@ -1278,10 +828,7 @@ describe('Notification Management - Functional Tests', () => {
 
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') return;
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should ensure notifications have valid timestamps (created_at)', async () => {
@@ -1329,10 +876,6 @@ describe('Notification Management - Functional Tests', () => {
   });
 
   describe('User Story: Notification Performance', () => {
-    /**
-     * As a system operator, I want notifications to remain responsive under heavy load.
-     */
-
     test('should handle bulk creation of notifications efficiently', async () => {
       
 
@@ -1354,13 +897,8 @@ describe('Notification Management - Functional Tests', () => {
   });
 
   describe('Edge Cases and Special Characters', () => {
-    /**
-     * Edge cases for notification content with special characters and formatting
-     */
-
     test('should handle special characters in task title', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Fix "bug" in <script> tag & validation',
           inviterName: TEST_USERS.user1.fullname,
@@ -1368,12 +906,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: false
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -1381,18 +915,11 @@ describe('Notification Management - Functional Tests', () => {
           const notification = Array.isArray(response.body) ? response.body[0] : response.body;
           expect(notification.notification).toContain('Fix "bug" in <script> tag & validation');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should handle special characters in subtask title', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Test: API endpoint /users/{id} validation',
           inviterName: TEST_USERS.user1.fullname,
@@ -1400,12 +927,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -1414,18 +937,11 @@ describe('Notification Management - Functional Tests', () => {
           expect(notification.notification).toContain('Test: API endpoint /users/{id} validation');
           expect(notification.type).toBe('subtask notification');
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should handle very long task titles', async () => {
       try {
-        // Arrange
         const longTitle = 'Implement comprehensive authentication system with OAuth2, JWT tokens, password reset functionality, email verification, and multi-factor authentication';
         const inviteData = {
           taskTitle: longTitle,
@@ -1434,12 +950,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: false
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -1447,18 +959,11 @@ describe('Notification Management - Functional Tests', () => {
           const notification = Array.isArray(response.body) ? response.body[0] : response.body;
           expect(notification.notification).toContain(longTitle);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should handle inviter names with special characters', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'Review code',
           inviterName: "O'Connor-Smith Jr.",
@@ -1466,12 +971,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: true
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -1479,18 +980,11 @@ describe('Notification Management - Functional Tests', () => {
           const notification = Array.isArray(response.body) ? response.body[0] : response.body;
           expect(notification.notification).toContain("O'Connor-Smith Jr.");
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should handle different date formats correctly', async () => {
       try {
-        // Arrange
         const inviteData = {
           taskTitle: 'End of year review',
           inviterName: TEST_USERS.user1.fullname,
@@ -1498,12 +992,8 @@ describe('Notification Management - Functional Tests', () => {
           receivedBy: TEST_USERS.user2.id,
           isSubtask: false
         };
-
-        // Act
         const response = await request(API_URL)
           .post('/api/notifications/collaboration-invite').send(inviteData);
-
-        // Assert
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
@@ -1511,20 +1001,13 @@ describe('Notification Management - Functional Tests', () => {
           const notification = Array.isArray(response.body) ? response.body[0] : response.body;
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
   describe('Performance and Concurrency Tests', () => {
     test('should handle multiple notifications for same user efficiently', async () => {
       try {
-        // Act - Create multiple notifications concurrently
         const notifications = [
           request(API_URL)
             .post('/api/notifications').send({
@@ -1547,64 +1030,23 @@ describe('Notification Management - Functional Tests', () => {
         ];
 
         const responses = await Promise.all(notifications);
-
-        // Assert - All requests should succeed
         responses.forEach(response => {
           expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         });
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
 
     test('should retrieve notifications within reasonable time', async () => {
       try {
-        // Act - Measure response time
         const startTime = Date.now();
         const response = await request(API_URL)
           .get(`/api/notifications/user/${TEST_USERS.user1.id}`);
         const responseTime = Date.now() - startTime;
-
-        // Assert
         expect(response.status).toBe(200);
         expect(responseTime).toBeLessThan(3000); // Should respond within 3 seconds
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      } catch (error) { handleTestError(error); }
     });
   });
 
 });
-
-/**
- * Test Execution Instructions:
- * 
- * 1. Install dependencies:
- *    npm install --save-dev jest supertest
- * 
- * 2. Update TEST_USERS with actual test account credentials
- * 
- * 3. Start backend server:
- *    cd backend && npm start
- * 
- * 4. Run tests:
- *    npm test -- NotificationService.functional.test.js
- * 
- * 5. Run specific test:
- *    npm test -- NotificationService.functional.test.js -t "should retrieve all notifications"
- * 
- * Notes:
- * - Tests require real test user accounts in the database
- * - Tests gracefully skip if backend server is not running
- * - Some tests create notifications during execution
- * - Notification endpoints and routes may vary based on backend implementation
- */
