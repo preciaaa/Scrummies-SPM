@@ -91,8 +91,21 @@ describe('CommentService', () => {
   });
 
   test('addComment() throws on supabase error', async () => {
-    const insertChain = createSupabaseMock({ error: { message: 'fail', status: 400 } });
-    supabaseClient.from.mockReturnValue({ insert: jest.fn(() => insertChain), select: jest.fn(() => insertChain), single: jest.fn(() => insertChain) });
+    const taskExists = createSupabaseMock({ data: { id: 1 } });
+    const insertError = createSupabaseMock({ error: { message: 'fail', status: 400 } });
+
+    supabaseClient.from.mockImplementation((table) => {
+      if (table === 'task') {
+        return taskExists;
+      }
+      if (table === 'comment') {
+        return {
+          insert: jest.fn(() => insertError),
+          select: jest.fn(() => insertError),
+          single: jest.fn(() => insertError)
+        };
+      }
+    });
 
     await expect(service.addComment(1, 'u1', 'Test')).rejects.toThrow('fail');
   });
