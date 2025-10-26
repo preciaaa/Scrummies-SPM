@@ -13,7 +13,7 @@ router.delete('/:id', controller.deleteNotification.bind(controller));
 router.post('/task-assignment', controller.createTaskAssignmentNotification.bind(controller));
 router.post('/task-collaborator', controller.createTaskCollaboratorNotification.bind(controller));
 
-router.post('/project-ownership-change', controller.createProjectOwnershipChangeNotifications);
-router.post('/collaboration-invite', controller.createCollaborationInviteNotification);
+router.post('/project-ownership-change', controller.createProjectOwnershipChangeNotifications.bind(controller));
+router.post('/collaboration-invite', controller.createCollaborationInviteNotification.bind(controller));
 
 export default router;
