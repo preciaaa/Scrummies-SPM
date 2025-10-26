@@ -336,7 +336,14 @@ describe('TaskService', () => {
   // -----------------------------------------------
   // deleteTask
   test('deletes successfully', async () => {
-    supabaseClient.from.mockReturnValue(createSupabaseMock({}));
+    // Mock returns an array with the deleted task
+    supabaseClient.from.mockReturnValue(
+      createSupabaseMock({
+        data: [{ id: 1, title: 'Test Task' }], // array with one deleted task
+        error: null
+      })
+    );
+
     const result = await service.deleteTask(1);
     expect(result).toEqual({ message: 'Task deleted' });
   });

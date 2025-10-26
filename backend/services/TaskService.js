@@ -407,29 +407,22 @@ class TaskService {
   }
 
   async deleteTask(id) {
-    const { data, error, count } = await this.supabase
+    const { data, error } = await this.supabase
       .from('task')
       .delete()
       .eq('id', id)
-      .select('*', { count: 'exact' });
+      .select('*'); // no need for count
 
     if (error) {
       throw this.createError(error.message, error.status || 400);
     }
 
-    const removedCount = typeof count === 'number'
-      ? count
-      : Array.isArray(data)
-        ? data.length
-        : 0;
-
-    if (removedCount === 0) {
+    if (!data || data.length === 0) {
       throw this.createError('Task not found', 404);
     }
 
     return { message: 'Task deleted' };
   }
-
 
   async assignTask({ taskId, newOwnerId, assignerId }) {
     const {
