@@ -27,21 +27,39 @@ class ProjectService {
 
   async getUserProjects(userId) {
     if (!userId) {
-      throw new Error('userId parameter is required');
+      throw this.createError('userId parameter is required', 400);
     }
 
     const { data: ownedProjects, error: ownedError } = await this.supabase
       .from('project')
-      .select('id, title, owner, teamMembers');
+      .select('id, title, description, owner')
+      .eq('owner', userId);
 
-    if (ownedError) throw new Error(ownedError.message);
+    if (ownedError) {
+      throw this.createError(ownedError.message, ownedError.status || 500);
+    }
 
-    // filter projects where user is owner or team member
-    const filtered = ownedProjects.filter(
-      p => p.owner === userId || (p.teamMembers || []).includes(userId)
-    );
+    const { data: collaboratorEntries, error: collaboratorError } = await this.supabase
+      .from('project_collaborator')
+      .select('project_id, project:project_id ( id, title, description, owner )')
+      .eq('collaborator_id', userId);
 
-    return filtered;
+    if (collaboratorError) {
+      throw this.createError(collaboratorError.message, collaboratorError.status || 500);
+    }
+
+    const collaboratorProjects = (collaboratorEntries || [])
+      .map(entry => entry.project)
+      .filter(Boolean);
+
+    const allProjects = [
+      ...(ownedProjects || []),
+      ...collaboratorProjects
+    ];
+
+    const uniqueProjects = Array.from(new Map(allProjects.map(project => [project.id, project])).values());
+
+    return uniqueProjects;
   }
 
   async checkNameExists(title) {
