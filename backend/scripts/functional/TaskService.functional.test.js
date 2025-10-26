@@ -34,28 +34,29 @@ let createdTaskIds = [];
 // let createdProjectIds = [];
 const testOwnerId = '72555928-bcad-438e-a624-7911e2ed24d7';
 const testCollaboratorId = '807de069-1a3f-4ecf-9d14-dd2550533d40';
-const testProjectId = null;
+let testProjectId = null;
 let testTaskId = null;
+let createdProjectIds = [];
 
-// async function createTestProject(ownerId) {
-//   const res = await request(API_URL)
-//     .post('/api/projects')
-//     .send({
-//       title: `Test Project ${Date.now()}`,
-//       description: 'Project for task testing',
-//       owner: ownerId,
-//       start_date: new Date().toISOString(),
-//       end_date: new Date(Date.now() + 30*24*60*60*1000).toISOString() // 30 days later
-//     });
+async function createTestProject(ownerId) {
+  const res = await request(API_URL)
+    .post('/api/projects')
+    .send({
+      title: `Test Project ${Date.now()}`,
+      description: 'Project for task testing',
+      owner: ownerId
+    });
 
-//   if (res.status !== 200 && res.status !== 201) {
-//     throw new Error(`Failed to create project: ${res.status} ${JSON.stringify(res.body)}`);
-//   }
+  if (res.status !== 201) {
+    throw new Error(`Failed to create project: ${res.status} ${JSON.stringify(res.body)}`);
+  }
 
-//   const projectId = res.body.id || res.body.project_id;
-//   createdProjectIds.push(projectId);
-//   return projectId;
-// }
+  const projectId = res.body.project?.id;  
+  if (!projectId) throw new Error('Project ID missing from response');
+  
+  createdProjectIds.push(projectId);
+  return projectId;
+}
 
 // Helper to create a task
 async function createTestTask(ownerId, projectId = null) {
@@ -84,7 +85,7 @@ async function createTestTask(ownerId, projectId = null) {
 
 beforeAll(async () => {
   // Create a test project and task for functional tests
-  // testProjectId = await createTestProject(testOwnerId);
+  testProjectId = await createTestProject(testOwnerId);
   testTaskId = await createTestTask(testOwnerId, testProjectId);
 });
 
@@ -93,24 +94,26 @@ describe('Task Management - Functional Tests', () => {
   describe('User Story: Create Task', () => {
 
     test('should create task with required fields', async () => {
+      const validProjectId = await createTestProject(testOwnerId);
       const taskData = {
         title: `New Task ${Date.now()}`,
         description: 'Task description',
         status: 'ongoing',
         owner: testOwnerId,
+        createdBy: testOwnerId,
         deadline: new Date(Date.now() + 10*24*60*60*1000).toISOString()
       };
-      if (testProjectId) taskData.project_id = testProjectId;
+      taskData.project_id = validProjectId;
 
       const res = await request(API_URL)
         .post('/api/tasks')
         .send(taskData);
-
+      
       expect([200, 201]).toContain(res.status);
       expect(res.body.task).toHaveProperty('id');
       expect(res.body.task).toHaveProperty('title', taskData.title);
       expect(res.body.task).toHaveProperty('owner', testOwnerId);
-      createdTaskIds.push(res.body.task.id || res.body.task_id);
+      if (res.body.task.id) createdTaskIds.push(res.body.task.id);
     });
 
     test('should reject task without title', async () => {
@@ -123,7 +126,7 @@ describe('Task Management - Functional Tests', () => {
     });
 
     test('should reject task with past deadline', async () => {
-      const taskData = { title: 'Task with past deadline', owner: testOwnerId, deadline: '2000-01-01T00:00:00.000Z' };
+      const taskData = { title: 'Task with past deadline', owner: testOwnerId,createdBy: testOwnerId, deadline: '2000-01-01T00:00:00.000Z' };
       const res = await request(API_URL)
         .post('/api/tasks')
         .send(taskData);
@@ -132,20 +135,23 @@ describe('Task Management - Functional Tests', () => {
     });
 
     test('should create task with collaborators', async () => {
+      const validProjectId = await createTestProject(testOwnerId);
+
       const taskData = {
         title: `Task with collaborators ${Date.now()}`,
         owner: testOwnerId,
+        createdBy: testOwnerId,
         collaborators: [testCollaboratorId],
         deadline: new Date(Date.now() + 5*24*60*60*1000).toISOString()
       };
-      if (testProjectId) taskData.project_id = testProjectId;
+      taskData.project_id = validProjectId;
 
       const res = await request(API_URL)
         .post('/api/tasks')
         .send(taskData);
-
+      
       expect([200, 201]).toContain(res.status);
-      if (res.body.id) createdTaskIds.push(res.body.id || res.body.task_id);
+      if (res.body.task.id) createdTaskIds.push(res.body.task.id);
     });
   });
 
@@ -167,6 +173,7 @@ describe('Task Management - Functional Tests', () => {
         description: 'Task for testing retrieval',
         status: 'ongoing',
         owner: testOwnerId,
+        createdBy: testOwnerId,
         deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
       };
 
@@ -235,37 +242,55 @@ describe('Task Management - Functional Tests', () => {
      * - Only tasks for specified project are returned
      * - Project ID and owner are required
      */
-    const existingProjectId = 486;
+      let projectWithTasksId;
+      let projectWithoutTasksId;
+      let taskId;
 
-    let taskId;
+      beforeAll(async () => {
+        // Project with tasks
+        projectWithTasksId = await createTestProject(testOwnerId);
+        taskId = await createTestTask(testOwnerId, projectWithTasksId);
 
-    beforeAll(async () => {
-      taskId = await createTestTask(testOwnerId, existingProjectId);
-    });
+        // Project without tasks
+        projectWithoutTasksId = await createTestProject(testOwnerId);
+      });
 
-    test('should retrieve tasks for the existing project', async () => {
-      const res = await request(API_URL)
-        .get(`/api/tasks/by-project?projectId=${existingProjectId}`)
-        .send();
+      test('should retrieve tasks for the existing project', async () => {
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: projectWithTasksId })
+          .send();
+        console.log(projectWithTasksId);
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
 
-      expect([200, 201]).toContain(res.status);
-      expect(Array.isArray(res.body.task)).toBe(true);
+        const foundTask = res.body.task.find(t => t.id === taskId || t.task?.id === taskId);
+        expect(foundTask).toBeDefined();
+        expect(foundTask.project_id || foundTask.task?.project_id).toBe(projectWithTasksId);
+      });
 
-      const foundTask = res.body.task.find(t => t.id === taskId || t.task?.id === taskId);
-      expect(foundTask).toBeDefined();
-      expect(foundTask.project_id || foundTask.task?.project_id).toBe(existingProjectId);
-    });
+      test('should return empty array for existing project with no tasks', async () => {
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: projectWithoutTasksId })
+          .send();
 
-    test('should return empty array for a non-existent project', async () => {
-      const fakeProjectId = 999999;
-      const res = await request(API_URL)
-        .get(`/api/tasks/by-project?projectId=${fakeProjectId}`)
-        .send();
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
+        expect(res.body.task.length).toBe(0);
+      });
 
-      expect([200, 201]).toContain(res.status);
-      expect(Array.isArray(res.body.task)).toBe(true);
-      expect(res.body.task.length).toBe(0);
-    });
+      test('should return empty array for a non-existent project', async () => {
+        const fakeProjectId = 999999;
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: fakeProjectId })
+          .send();
+
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
+        expect(res.body.task.length).toBe(0);
+      });
   });
 
   describe('User Story: Update Task', () => {
@@ -441,8 +466,9 @@ describe('Task Management - Functional Tests', () => {
         .send(taskData);
 
       expect([200, 201]).toContain(createResponse.status);
+      if (createResponse.body.task.id) createdTaskIds.push(createResponse.body.task.id);
 
-      const newTaskId = createResponse.body.task?.id || createResponse.body.id;
+      const newTaskId = createResponse.body.task?.id;
       expect(newTaskId).toBeDefined();
 
       const response = await request(API_URL)
@@ -484,7 +510,7 @@ describe('Subtask Management - Functional Tests', () => {
     }
 
     const subtaskId = res.body.id || res.body.task?.id;
-    subtaskIds.push(subtaskId);
+    createdTaskIds.push(subtaskId);
     return subtaskId;
   }
 
@@ -619,6 +645,7 @@ describe('User Story: Recurring Tasks', () => {
     const recurringTaskData = {
       title: `Recurring Task ${Date.now()}`,
       owner: testOwnerId,
+      createdBy: testOwnerId,
       isRecurringTask: true,
       setInterval: 7, // 7 days
       deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
@@ -629,6 +656,7 @@ describe('User Story: Recurring Tasks', () => {
     expect([200, 201]).toContain(res.status);
     expect(res.body.task).toHaveProperty('isRecurringTask', true);
     expect(res.body.task).toHaveProperty('setInterval', 7);
+    if (res.body.task.id) createdTaskIds.push(res.body.task.id);
   });
 
   const invalidIntervals = [
@@ -641,6 +669,7 @@ describe('User Story: Recurring Tasks', () => {
       const recurringTaskData = {
         title: `Recurring Task invalid ${label}`,
         owner: testOwnerId,
+        createdBy: testOwnerId,
         isRecurringTask: true,
         setInterval: value
       };
@@ -651,8 +680,6 @@ describe('User Story: Recurring Tasks', () => {
     });
   });
 });
-
-
 
 describe('Performance and Edge Cases', () => {
   test('should handle rapid task creation', async () => {
@@ -674,7 +701,61 @@ describe('Performance and Edge Cases', () => {
     const results = await Promise.all(createPromises);
 
     results.forEach(res => {
+      const id = res.body.task?.id;
+      if (id) createdTaskIds.push(id);
       expect([200, 201]).toContain(res.status);
     });
   });
+});
+
+afterAll(async () => {
+  console.log('Cleaning up test tasks and projects safely...');
+
+  // Helper: delete a single task by ID
+  const deleteTask = async (taskId) => {
+    if (!taskId) return;
+    try {
+      const res = await request(API_URL).delete(`/api/tasks/${taskId}`).send();
+      if (![200, 201, 404].includes(res.status)) {
+        console.warn(`Unexpected status deleting task ${taskId}: ${res.status}`);
+      }
+    } catch (err) {
+      console.warn(`Failed to delete task ${taskId}:`, err.message);
+    }
+  };
+
+  // 1️⃣ Delete all tasks and subtasks in parallel
+  if (createdTaskIds.length > 0) {
+    await Promise.all(createdTaskIds.filter(Boolean).map(deleteTask));
+  }
+
+  // 2️⃣ Delete all projects safely
+  for (const projectId of createdProjectIds.filter(Boolean)) {
+    try {
+      // Fetch tasks under this project to ensure all are deleted
+      const resTasks = await request(API_URL)
+        .get(`/api/tasks?projectId=${projectId}`)
+        .send();
+
+      const projectTasks = resTasks.body.task || [];
+      for (const task of projectTasks) {
+        const taskId = task.id || task.task?.id;
+        await deleteTask(taskId);
+      }
+
+      // Now delete the project
+      const resDelete = await request(API_URL).delete(`/api/projects/${projectId}`).send();
+      if (![200, 201, 404].includes(resDelete.status)) {
+        console.warn(`Unexpected status deleting project ${projectId}: ${resDelete.status}`);
+      }
+    } catch (err) {
+      console.warn(`Failed to delete project ${projectId}:`, err.message);
+    }
+  }
+
+  // 3️⃣ Reset arrays
+  createdTaskIds = [];
+  createdProjectIds = [];
+
+  console.log('Cleanup finished.');
 });

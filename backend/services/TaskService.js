@@ -84,16 +84,12 @@ class TaskService {
   }
 
   async getUserTasksByProject({ owner, projectId }) {
-    let query = this.supabase.from('task').select('*');
+    if (!owner) throw this.createError('Owner is required', 400);
+    if (!projectId) throw this.createError('Project ID is required', 400);
 
-    if (owner) {
-      query = query.eq('owner', owner);
-    }
-    if (projectId) {
-      query = query.eq('project_id', projectId);
-    }
-
-    const { data, error } = await query;
+    const { data, error } = await this.supabase.from('task').select('*')
+      .eq('owner', owner)
+      .eq('project_id', projectId);
 
     if (error) {
       throw this.createError(error.message, error.status || 500);
@@ -195,7 +191,7 @@ class TaskService {
 
   async validateProjectAccess(projectId, userId) {
     if (!projectId) return;
-
+    
     const { data: project, error: projectError } = await this.supabase
       .from('project')
       .select('id, owner')
@@ -210,17 +206,6 @@ class TaskService {
       // User is owner → access allowed
       return;
     }
-describe('User Story: Get User Tasks', () => {
-    /**
-     * User Story: As a user, I want to view all my tasks
-     * so that I can see what work I need to do.
-     * 
-     * Acceptance Criteria:
-     * - User can retrieve all tasks they own
-     * - Tasks include task details
-     */
-    
-  });
     const { data: collabData, error: collabError } = await this.supabase
       .from('project_collaborator')
       .select('project_id')
