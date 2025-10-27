@@ -44,6 +44,21 @@ const TEST_USERS = {
   }
 };
 
+// Helper: wait for condition with polling (shared across tests)
+async function waitFor(predicateFn, { timeout = 5000, interval = 100 } = {}) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    try {
+      const val = await predicateFn();
+      if (val) return val;
+    } catch (e) {
+      // ignore and retry
+    }
+    await new Promise(r => setTimeout(r, interval));
+  }
+  throw new Error('Timed out waiting for condition');
+}
+
 // Track created resources for cleanup
 let createdProjectIds = [];
 
@@ -234,6 +249,13 @@ describe('Project Management - Functional Tests (No Auth)', () => {
           // Accept 201 (created) or 409 (already exists)
           expect([201, 409]).toContain(response.status);
         }
+
+        // Wait until collaborator appears in list (handles eventual consistency)
+        await waitFor(async () => {
+          const list = await request(API_URL).get(`/api/projects/${projectId}/collaborators`);
+          if (![200, 201].includes(list.status)) return false;
+          return (list.body.collaborators || []).some(c => String(c.id) === String(TEST_USERS.collaborator.id));
+        }, { timeout: 5000, interval: 200 });
       }
 
       // Finally assert collaborator present

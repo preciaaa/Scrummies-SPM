@@ -83,6 +83,21 @@ async function createTestTask(ownerId, projectId = null) {
   return taskId;
 }
 
+// Helper: wait for condition with polling
+async function waitFor(predicateFn, { timeout = 5000, interval = 100 } = {}) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    try {
+      const val = await predicateFn();
+      if (val) return val;
+    } catch (e) {
+      // ignore and retry
+    }
+    await new Promise(r => setTimeout(r, interval));
+  }
+  throw new Error('Timed out waiting for condition');
+}
+
 beforeAll(async () => {
   // Create a test project and task for functional tests
   testProjectId = await createTestProject(testOwnerId);
@@ -221,18 +236,15 @@ describe('Task Management - Functional Tests', () => {
       const collaboratorTaskId = resTask.body.id || resTask.body.task?.id || (resTask.body.task && resTask.body.task.id);
       createdTaskIds.push(collaboratorTaskId);
 
-      // Use explicit user endpoint to fetch tasks (more deterministic)
-      const res = await request(API_URL)
-        .get(`/api/tasks/user/${testOwnerId}`)
-        .send();
+      // Poll until the collaborator task shows up for the user (handles eventual DB consistency)
+      const found = await waitFor(async () => {
+        const res = await request(API_URL).get(`/api/tasks/user/${testOwnerId}`).send();
+        if (![200, 201].includes(res.status)) return false;
+        const tasksList = res.body.tasks || res.body.task || [];
+        return tasksList.find(t => t.id === collaboratorTaskId || t.task?.id === collaboratorTaskId) || false;
+      }, { timeout: 5000, interval: 200 });
 
-      expect([200, 201]).toContain(res.status);
-
-      // `getUserTasks` returns an array of tasks in `tasks` property
-      const tasksList = res.body.tasks || res.body.task || [];
-      const found = tasksList.find(t => t.id === collaboratorTaskId || t.task?.id === collaboratorTaskId);
-      expect(found).toBeDefined();
-      // If the found record is wrapped in `task` key, normalize
+      expect(found).toBeTruthy();
       const foundTask = found.task || found;
       expect(foundTask.owner).toBe(testCollaboratorId);
     });
