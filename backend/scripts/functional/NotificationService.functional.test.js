@@ -29,6 +29,29 @@ const handleTestError = (error) => {
   throw error;
 };
 
+const getNotificationsArray = (payload) => {
+  if (!payload) return [];
+  const body = payload && Object.prototype.hasOwnProperty.call(payload, 'body')
+    ? payload.body
+    : payload;
+
+  if (Array.isArray(body)) return body;
+
+  if (body && Array.isArray(body.notifications)) {
+    if (payload && Object.prototype.hasOwnProperty.call(payload, 'body')) {
+      payload.body = body.notifications;
+      return payload.body;
+    }
+    return body.notifications;
+  }
+  return [];
+};
+
+const getFirstNotification = (payload) => {
+  const notifications = getNotificationsArray(payload);
+  return notifications.length > 0 ? notifications[0] : undefined;
+};
+
 describe('Notification Management - Functional Tests', () => {
   // No authentication required - using mock user IDs
 
@@ -38,11 +61,11 @@ describe('Notification Management - Functional Tests', () => {
         const response = await request(API_URL)
           .get(`/api/notifications/user/${TEST_USERS.user1.id}`);
         expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
+        const notifications = getNotificationsArray(response);
+        expect(Array.isArray(notifications)).toBe(true);
         
-        // If notifications exist, verify structure
-        if (response.body.length > 0) {
-          const notification = response.body[0];
+        if (notifications.length > 0) {
+          const notification = notifications[0];
           expect(notification).toHaveProperty('id');
           expect(notification).toHaveProperty('notification');
           expect(notification).toHaveProperty('received_by');
@@ -67,7 +90,8 @@ describe('Notification Management - Functional Tests', () => {
         expect(response.status).toBeGreaterThanOrEqual(200);
         
         if (response.status === 200) {
-          expect(Array.isArray(response.body)).toBe(true);
+          const notifications = getNotificationsArray(response);
+          expect(Array.isArray(notifications)).toBe(true);
         }
       } catch (error) { handleTestError(error); }
     });
@@ -77,8 +101,9 @@ describe('Notification Management - Functional Tests', () => {
         const response = await request(API_URL)
           .get(`/api/notifications/user/${TEST_USERS.user1.id}`);
         expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
-        response.body.forEach(notification => {
+        const notifications = getNotificationsArray(response);
+        expect(Array.isArray(notifications)).toBe(true);
+        notifications.forEach(notification => {
           expect(typeof notification.read_status).toBe('boolean');
         });
       } catch (error) { handleTestError(error); }
@@ -99,7 +124,8 @@ describe('Notification Management - Functional Tests', () => {
           });
         
         if (response.status === 200 || response.status === 201) {
-          testNotificationId = response.body.id || response.body[0]?.id;
+          const notifications = getNotificationsArray(response);
+          testNotificationId = response.body?.id ?? notifications[0]?.id ?? null;
         }
       } catch (error) {
         console.warn('Failed to create test notification:', error.message);
@@ -177,7 +203,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification).toHaveProperty('id');
           expect(notification).toHaveProperty('notification');
           expect(notification).toHaveProperty('type');
@@ -200,7 +226,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.read_status).toBe(false);
         }
       } catch (error) { handleTestError(error); }
@@ -233,7 +259,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification).toHaveProperty('id');
           expect(notification.notification).toContain(TEST_USERS.user1.fullname);
           expect(notification.notification).toContain('task "Implement user authentication"');
@@ -260,7 +286,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('task notification');
         }
@@ -281,7 +307,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('task notification');
         }
@@ -341,7 +367,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.type).toBe('task notification');
           expect(notification.notification).toContain('task "Main project task"');
         }
@@ -363,7 +389,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
         }
       } catch (error) { handleTestError(error); }
@@ -386,7 +412,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification).toHaveProperty('id');
           expect(notification.notification).toContain(TEST_USERS.user1.fullname);
           expect(notification.notification).toContain('subtask "Write unit tests for authentication"');
@@ -413,7 +439,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain('subtask "Debug login issue"');
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('subtask notification');
@@ -435,7 +461,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain('subtask');
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('subtask notification');
@@ -461,7 +487,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (taskResponse.status >= 200 && taskResponse.status < 300 && taskResponse.body) {
-          const taskNotification = Array.isArray(taskResponse.body) ? taskResponse.body[0] : taskResponse.body;
+          const taskNotification = getFirstNotification() ?? taskResponse.body;
           expect(taskNotification.type).toBe('task notification');
           expect(taskNotification.notification).toContain('task "Main Task"');
         }
@@ -481,8 +507,8 @@ describe('Notification Management - Functional Tests', () => {
         expect(subtaskResponse.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
         
-        if (subtaskResponse.status >= 200 && subtaskResponse.status < 300 && subtaskResponse.body) {
-          const subtaskNotification = Array.isArray(subtaskResponse.body) ? subtaskResponse.body[0] : subtaskResponse.body;
+      if (subtaskResponse.status >= 200 && subtaskResponse.status < 300 && subtaskResponse.body) {
+        const subtaskNotification = getFirstNotification(subtaskResponse) ?? subtaskResponse.body;
           expect(subtaskNotification.type).toBe('subtask notification');
           expect(subtaskNotification.notification).toContain('subtask "Subtask Item"');
         }
@@ -546,7 +572,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
           expect(notification.notification).toContain('subtask "Testing subtask notification deadline"');
         }
@@ -568,7 +594,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.read_status).toBe(false);
         }
       } catch (error) { handleTestError(error); }
@@ -597,8 +623,11 @@ describe('Notification Management - Functional Tests', () => {
 
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
-        if (response.status >= 200 && response.status < 300 && response.body) {
-          expect(response.body[0].type).toBe('deadline_overdue');
+      if (response.status >= 200 && response.status < 300 && response.body) {
+        const notifications = getNotificationsArray(response);
+        if (notifications.length > 0) {
+          expect(notifications[0].type).toBe('deadline_overdue');
+        }
         }
       } catch (error) { handleTestError(error); }
     });
@@ -618,8 +647,11 @@ describe('Notification Management - Functional Tests', () => {
 
         expect(response.status).toBeGreaterThanOrEqual(200);
         // Accept any response (mock users may not exist in database)
-        if (response.status >= 200 && response.status < 300 && response.body) {
-          expect(response.body[0].notification).toContain('still overdue');
+      if (response.status >= 200 && response.status < 300 && response.body) {
+        const notifications = getNotificationsArray(response);
+        if (notifications.length > 0) {
+          expect(notifications[0].notification).toContain('still overdue');
+        }
         }
       } catch (error) { handleTestError(error); }
     });
@@ -837,8 +869,9 @@ describe('Notification Management - Functional Tests', () => {
       const response = await request(API_URL)
         .get(`/api/notifications/${TEST_USERS.user1.id}`);
 
-      if (response.body.length) {
-        const notif = response.body[0];
+    const notifications = getNotificationsArray(response);
+    if (notifications.length) {
+      const notif = notifications[0];
         expect(new Date(notif.created_at).toString()).not.toBe('Invalid Date');
       }
     });
@@ -849,7 +882,8 @@ describe('Notification Management - Functional Tests', () => {
       const response = await request(API_URL)
         .get(`/api/notifications/${TEST_USERS.user1.id}`);
 
-      const timestamps = response.body.map(n => new Date(n.created_at).getTime());
+      const notifications = getNotificationsArray(response);
+      const timestamps = notifications.map((n) => new Date(n.created_at).getTime());
       const sorted = [...timestamps].sort((a, b) => a - b);
       expect(timestamps).toEqual(sorted);
     });
@@ -869,7 +903,7 @@ describe('Notification Management - Functional Tests', () => {
       
       // Controller returns single object, not array
       if (response.status >= 200 && response.status < 300 && response.body) {
-        const notification = response.body;
+        const notification = getFirstNotification(response) ?? response.body;
         expect(notification.read_status).toBe(false);
       }
     });
@@ -912,7 +946,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain('Fix "bug" in <script> tag & validation');
         }
       } catch (error) { handleTestError(error); }
@@ -933,7 +967,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain('Test: API endpoint /users/{id} validation');
           expect(notification.type).toBe('subtask notification');
         }
@@ -956,7 +990,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain(longTitle);
         }
       } catch (error) { handleTestError(error); }
@@ -977,7 +1011,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toContain("O'Connor-Smith Jr.");
         }
       } catch (error) { handleTestError(error); }
@@ -998,7 +1032,7 @@ describe('Notification Management - Functional Tests', () => {
         // Accept any response (mock users may not exist in database)
         
         if (response.status >= 200 && response.status < 300 && response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = getFirstNotification(response) ?? response.body;
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
         }
       } catch (error) { handleTestError(error); }

@@ -181,6 +181,9 @@ class ProjectController {
   }
 
   handleError(res, error, defaultStatus = 500) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.error('[ProjectController] Error:', error);
+    }
     const status = error?.statusCode || error?.status || defaultStatus;
     res.status(status).json({ error: error?.message || 'Unexpected error occurred' });
   }

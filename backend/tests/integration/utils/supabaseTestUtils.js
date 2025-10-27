@@ -8,6 +8,8 @@ function uniqueSuffix() {
   return crypto.randomUUID();
 }
 
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function insertAndSelect({ table, values }) {
   const { data, error } = await supabase
     .from(table)
@@ -69,17 +71,45 @@ export async function ensureRole(name) {
 }
 
 export async function createAuthUser({ email, password }) {
-  const { data, error } = await supabase.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
+  const maxAttempts = 3;
+  let lastError = null;
 
-  if (error) {
-    throw new Error(`Failed to create auth user: ${error.message}`);
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const { data, error } = await supabase.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+      });
+
+      if (!error && data?.user) {
+        return data.user;
+      }
+
+      lastError = error ?? new Error('Unknown Supabase error');
+    } catch (error) {
+      lastError = error;
+    }
+
+    const retryableStatus = lastError?.status ?? lastError?.statusCode;
+    const isRetryable = [408, 409, 425, 429, 500, 502, 503, 504].includes(retryableStatus)
+      || !retryableStatus;
+
+    if (attempt < maxAttempts && isRetryable) {
+      const backoffMs = 250 * attempt;
+      await delay(backoffMs);
+      continue;
+    }
+
+    break;
   }
 
-  return data.user;
+  const serializedError = lastError?.message
+    || lastError?.error_description
+    || lastError?.error
+    || JSON.stringify(lastError ?? {});
+
+  throw new Error(`Failed to create auth user: ${serializedError}`);
 }
 
 export async function deleteAuthUser(userId) {

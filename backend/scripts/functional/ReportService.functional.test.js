@@ -2,6 +2,14 @@ import request from 'supertest';
 import { jest } from '@jest/globals';
 
 const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
+const DEFAULT_SUPERTEST_TIMEOUT = {
+  response: Number.parseInt(process.env.FUNCTIONAL_TEST_RESPONSE_TIMEOUT_MS ?? '10000', 10),
+  deadline: Number.parseInt(process.env.FUNCTIONAL_TEST_DEADLINE_TIMEOUT_MS ?? '15000', 10),
+};
+
+function withRequestTimeout(supertestRequest) {
+  return supertestRequest.timeout(DEFAULT_SUPERTEST_TIMEOUT);
+}
 
 const TEST_USERS = {
   director: { id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479', role: 'Director', roleId: 1 },
@@ -131,11 +139,15 @@ describe('Report Generation - Functional Tests', () => {
     test('should handle invalid department and date filters', async () => {
       // Run both validation tests in parallel
       const [invalidDeptRes, dateFilterRes] = await Promise.allSettled([
-        request(API_URL).get('/api/reports/employees').query({ departmentId: 99999 }),
-        request(API_URL).get('/api/reports/employees').query({ 
-          startDate: '2024-01-01',
-          endDate: '2024-12-31'
-        })
+        withRequestTimeout(
+          request(API_URL).get('/api/reports/employees').query({ departmentId: 99999 })
+        ),
+        withRequestTimeout(
+          request(API_URL).get('/api/reports/employees').query({ 
+            startDate: '2024-01-01',
+            endDate: '2024-12-31'
+          })
+        )
       ]);
 
       // Validate invalid department
@@ -524,19 +536,25 @@ describe('Report Generation - Functional Tests', () => {
       // Run all security tests in parallel to save time
       const [sqlRes, futureRes, dateRangeRes] = await Promise.allSettled([
         // SQL injection attempt
-        request(API_URL).get('/api/reports/employees').query({ departmentId: "1' OR '1'='1" }),
+        withRequestTimeout(
+          request(API_URL).get('/api/reports/employees').query({ departmentId: "1' OR '1'='1" })
+        ),
         
         // Future dates
-        request(API_URL).get('/api/reports/employees').query({ 
-          startDate: '2026-12-31',
-          endDate: '2026-12-31'
-        }),
+        withRequestTimeout(
+          request(API_URL).get('/api/reports/employees').query({ 
+            startDate: '2026-12-31',
+            endDate: '2026-12-31'
+          })
+        ),
         
         // Invalid date range (end before start)
-        request(API_URL).get('/api/reports/employees').query({ 
-          startDate: '2024-12-31',
-          endDate: '2024-01-01'
-        })
+        withRequestTimeout(
+          request(API_URL).get('/api/reports/employees').query({ 
+            startDate: '2024-12-31',
+            endDate: '2024-01-01'
+          })
+        )
       ]);
 
       // Validate SQL injection

@@ -3,12 +3,34 @@ import { supabaseClient } from '../lib/supabaseClient.js';
 class ReportService {
   constructor({ supabase = supabaseClient } = {}) {
     this.supabase = supabase;
+    const configuredTimeout = Number.parseInt(process.env.REPORT_SERVICE_QUERY_TIMEOUT_MS ?? '', 10);
+    this.queryTimeoutMs = Number.isNaN(configuredTimeout) ? 1500 : Math.max(300, configuredTimeout);
   }
 
   createError(message, status = 500) {
     const error = new Error(message);
     error.statusCode = status;
     return error;
+  }
+
+  async withTimeout(promise, timeoutMs = this.queryTimeoutMs, fallbackValue = null) {
+    let timeoutId;
+    const timeoutPromise = new Promise((resolve, reject) => {
+      timeoutId = setTimeout(() => {
+        if (fallbackValue !== null) {
+          resolve(fallbackValue);
+        } else {
+          reject(this.createError('Supabase request timed out', 504));
+        }
+      }, timeoutMs);
+    });
+
+    try {
+      const result = await Promise.race([promise, timeoutPromise]);
+      return result;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
   /** 
@@ -107,7 +129,11 @@ class ReportService {
         query = query.eq('department_id', departmentId);
       }
 
-      const { data, error } = await query;
+      const { data, error } = await this.withTimeout(
+        query,
+        this.queryTimeoutMs,
+        { data: [], error: null }
+      );
       if (error) throw error;
 
       return data || [];
@@ -122,34 +148,37 @@ class ReportService {
    */
   async fetchEmployeeTasks(employeeId, filters) {
     try {
-      // Tasks where employee is the owner
-      const { data: ownerTasks, error: ownerError } = await this.supabase
-        .from('task')
-        .select('*')
-        .eq('owner', employeeId);
+      const ownerPromise = this.withTimeout(
+        this.supabase.from('task').select('*').eq('owner', employeeId),
+        this.queryTimeoutMs,
+        { data: [], error: null }
+      );
 
-      if (ownerError) throw ownerError;
+      const collabPromise = this.withTimeout(
+        this.supabase.from('task_collaborator').select('task_id').eq('collaborator_id', employeeId),
+        this.queryTimeoutMs,
+        { data: [], error: null }
+      );
 
-      // Tasks where employee is collaborator
-      const { data: collabRecords, error: collabError } = await this.supabase
-        .from('task_collaborator')
-        .select('task_id')
-        .eq('collaborator_id', employeeId);
+      const [ownerResult, collabResult] = await Promise.all([ownerPromise, collabPromise]);
 
-      if (collabError) throw collabError;
+      if (ownerResult.error) throw ownerResult.error;
+      if (collabResult.error) throw collabResult.error;
 
-      const taskIds = (collabRecords || []).map((r) => r.task_id);
+      const ownerTasks = ownerResult.data || [];
+      const taskIds = (collabResult.data || []).map((r) => r.task_id);
       let collaboratorTasks = [];
 
       if (taskIds.length > 0) {
-        const { data: tasks, error: taskError } = await this.supabase
-          .from('task')
-          .select('*')
-          .in('id', taskIds);
+        const taskResult = await this.withTimeout(
+          this.supabase.from('task').select('*').in('id', taskIds),
+          this.queryTimeoutMs,
+          { data: [], error: null }
+        );
 
-        if (taskError) throw taskError;
+        if (taskResult.error) throw taskResult.error;
 
-        collaboratorTasks = tasks || [];
+        collaboratorTasks = taskResult.data || [];
       }
 
       // Combine and deduplicate

@@ -11,13 +11,13 @@ class ReportController {
    */
   getEmployeeReport = async (req, res) => {
     try {
-      const { startDate, endDate, departmentId } = req.query;
-
-      const filters = {
-        startDate: startDate || null,
-        endDate: endDate || null,
-        departmentId: departmentId ? parseInt(departmentId) : null
-      };
+      const { filters, error } = this.validateEmployeeReportFilters(req.query);
+      if (error) {
+        return res.status(error.status).json({
+          success: false,
+          message: error.message,
+        });
+      }
 
       const reportData = await this.reportService.generateEmployeeReport(filters);
 
@@ -34,6 +34,64 @@ class ReportController {
       });
     }
   };
+
+  validateEmployeeReportFilters(query = {}) {
+    const filters = {
+      startDate: null,
+      endDate: null,
+      departmentId: null,
+    };
+
+    const rawDepartmentId = query.departmentId;
+    if (rawDepartmentId !== undefined) {
+      const deptString = String(rawDepartmentId).trim();
+      if (!/^\d+$/.test(deptString)) {
+        return {
+          error: { status: 400, message: 'Invalid departmentId format' },
+        };
+      }
+
+      const parsedDepartmentId = Number.parseInt(deptString, 10);
+      if (Number.isNaN(parsedDepartmentId) || parsedDepartmentId <= 0) {
+        return {
+          error: { status: 400, message: 'Invalid departmentId value' },
+        };
+      }
+      filters.departmentId = parsedDepartmentId;
+    }
+
+    const { startDate, endDate } = query;
+    let parsedStart = null;
+    let parsedEnd = null;
+
+    if (startDate) {
+      parsedStart = new Date(startDate);
+      if (Number.isNaN(parsedStart.getTime())) {
+        return {
+          error: { status: 400, message: 'Invalid startDate format' },
+        };
+      }
+      filters.startDate = startDate;
+    }
+
+    if (endDate) {
+      parsedEnd = new Date(endDate);
+      if (Number.isNaN(parsedEnd.getTime())) {
+        return {
+          error: { status: 400, message: 'Invalid endDate format' },
+        };
+      }
+      filters.endDate = endDate;
+    }
+
+    if (parsedStart && parsedEnd && parsedStart > parsedEnd) {
+      return {
+        error: { status: 400, message: 'startDate must be before endDate' },
+      };
+    }
+
+    return { filters };
+  }
 
   /**
    * Get employee tasks summary

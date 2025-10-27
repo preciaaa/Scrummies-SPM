@@ -1,9 +1,16 @@
-// import { supabaseClient as supabase } from "./supabaseClient"
-// const supabase = require('./supabaseClient');
-import { supabaseClient as supabase } from './supabaseClient.js'
+let supabaseInstance
+
+const getSupabase = async () => {
+  if (!supabaseInstance) {
+    const module = await import('./supabaseClient.js')
+    supabaseInstance = module.supabaseClient
+  }
+  return supabaseInstance
+}
 
 // Sign up a new employee
 const signUpEmployee = async ({ fullname, email, password, role_id, department_id }) => {
+  const supabase = await getSupabase()
   // Step 1: sign up user in Supabase auth
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -12,20 +19,19 @@ const signUpEmployee = async ({ fullname, email, password, role_id, department_i
   if (error) throw error
 
   const user = data.user
-  console.log("New user after signup:", user)
 
   // Step 2: insert into profiles (must match RLS condition)
   if (user) {
-    const { error: profileError } = await supabase.from('profiles').upsert({
-      id: user.id,             // 👈 this must equal auth.uid()
+    const { error: profileError } = await supabase.from('profiles').upsert([{
+      id: user.id,             // this must equal auth.uid()
       fullname,
+      email,
       role_id,
       department_id,
-      created_at: new Date(),
-    })
+    }])
 
     if (profileError) {
-      console.error("Profile insert error:", profileError)
+      console.error('Profile insert error:', profileError)
       throw profileError
     }
   }
@@ -35,6 +41,7 @@ const signUpEmployee = async ({ fullname, email, password, role_id, department_i
 
 // Sign in
 const signInEmployee = async ({ email, password }) => {
+  const supabase = await getSupabase()
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) throw error
 
@@ -50,11 +57,13 @@ const signInEmployee = async ({ email, password }) => {
 
 // Sign out
 const signOutEmployee = async () => {
+  const supabase = await getSupabase()
   await supabase.auth.signOut()
 }
 
 // Get current user session
 const getUser = async () => {
+  const supabase = await getSupabase()
   const { data } = await supabase.auth.getUser()
   return data.user
 }

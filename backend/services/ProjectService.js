@@ -94,17 +94,8 @@ class ProjectService {
       throw this.createError('Project owner is required', 400);
     }
 
-    const { data: existing, error: checkError } = await this.supabase
-      .from('project')
-      .select('id')
-      .eq('title', trimmedTitle)
-      .maybeSingle(); // because 0 or 1 row expected
-
-    if (checkError) {
-      throw this.createError(checkError.message, checkError.status || 500);
-    }
-
-    if (existing) {
+    const nameExists = await this.checkNameExists(trimmedTitle);
+    if (nameExists) {
       throw this.createError('Project title already exists', 409);
     }
 
@@ -206,6 +197,16 @@ class ProjectService {
   }
 
   async delete(id) {
+    // Break notification FK references before deleting the project
+    const { error: notificationUpdateError } = await this.supabase
+      .from('notification')
+      .update({ project_id: null })
+      .eq('project_id', id);
+
+    if (notificationUpdateError) {
+      throw this.createError(notificationUpdateError.message, notificationUpdateError.status || 500);
+    }
+
     const { error } = await this.supabase.from('project').delete().eq('id', id);
 
     if (error) {
@@ -314,6 +315,7 @@ class ProjectService {
   }
 
   async inviteCollaborator({ project_id, collaborator_id, invited_by }) {
+    console.log('inviteCollaborator called', { project_id, collaborator_id, invited_by });
     if (!project_id || !collaborator_id) {
       throw this.createError('project_id and collaborator_id are required', 400);
     }
@@ -367,26 +369,11 @@ class ProjectService {
       await this.notificationService.createNotification({
         notification: 'You have been invited to collaborate on a project',
         type: 'project_invitation',
-        received_by: collaborator_id
+        received_by: collaborator_id,
+        project_id
       });
       console.log('✅ Invitation notification created');
       
-      const { error: notifError } = await this.supabase
-        .from('notification')
-        .insert([{
-          received_by: collaborator_id,
-          type: 'project_invitation',
-          notification: `You have been invited to collaborate on a project`,
-          project_id: project_id,
-          created_at: new Date().toISOString(),
-          read_status: false
-        }]);
-
-      if (notifError) {
-        console.warn('⚠️ Could not create notification (table may not exist):', notifError.message);
-      } else {
-        console.log('✅ Notification created');
-      }
     } catch (notifError) {
       console.warn('⚠️ Could not create invitation notification:', notifError?.message || notifError);
     }

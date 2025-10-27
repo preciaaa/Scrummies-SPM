@@ -44,7 +44,8 @@ describe('NotificationController', () => {
       await controller.getNotificationByUser(mockReq, mockRes);
 
       expect(NotificationService.prototype.getNotificationByUser).toHaveBeenCalledWith('user-123');
-      expect(mockRes.json).toHaveBeenCalledWith(notifications);
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+      expect(mockRes.json).toHaveBeenCalledWith({ notifications });
     });
 
     it('handles service errors with 400 status', async () => {
@@ -63,16 +64,22 @@ describe('NotificationController', () => {
     it('creates a notification and returns 201', async () => {
       const mockNotification = { id: 'n1', notification: 'Hi', type: 'task', received_by: 'u1' };
 
-      // Mock service to return an array since controller uses data[0]
-      NotificationService.prototype.createNotification = jest.fn().mockResolvedValue([mockNotification]);
+      NotificationService.prototype.createNotification = jest
+        .fn()
+        .mockResolvedValue([mockNotification]);
 
       mockReq.body = { notification: 'Hi', type: 'task', received_by: 'u1' };
       await controller.createNotification(mockReq, mockRes);
 
-      expect(NotificationService.prototype.createNotification)
-        .toHaveBeenCalledWith({ notification: 'Hi', type: 'task', received_by: 'u1' });
+      expect(NotificationService.prototype.createNotification).toHaveBeenCalledWith({
+        notification: 'Hi',
+        type: 'task',
+        received_by: 'u1',
+        task_id: null,
+        project_id: null
+      });
       expect(mockRes.status).toHaveBeenCalledWith(201);
-      expect(mockRes.json).toHaveBeenCalledWith(mockNotification); // ✅ first element
+      expect(mockRes.json).toHaveBeenCalledWith({ notification: [mockNotification] });
     });
 
     it('handles errors via handleError (500 default)', async () => {
@@ -98,8 +105,8 @@ describe('NotificationController', () => {
       await controller.updateNotificationStatus(mockReq, mockRes);
 
       expect(NotificationService.prototype.updateNotificationStatus).toHaveBeenCalledWith('n1', true);
-      expect(mockRes.status).toHaveBeenCalledWith(200);
-      expect(mockRes.json).toHaveBeenCalledWith(updated);
+      expect(mockRes.status).toHaveBeenCalledWith(201);
+      expect(mockRes.json).toHaveBeenCalledWith({ notification: updated });
     });
 
     it('returns 400 when read_status is invalid', async () => {
@@ -120,7 +127,7 @@ describe('NotificationController', () => {
       await controller.deleteNotification(mockReq, mockRes);
       expect(NotificationService.prototype.deleteNotification).toHaveBeenCalledWith('n1');
       expect(mockRes.status).toHaveBeenCalledWith(200);
-      expect(mockRes.json).toHaveBeenCalledWith({ message: 'Notification deleted successfully' });
+      expect(mockRes.json).toHaveBeenCalledWith({ success: true });
     });
 
     it('returns 404 when notification not found', async () => {
