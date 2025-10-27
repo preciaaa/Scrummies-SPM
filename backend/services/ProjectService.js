@@ -20,6 +20,8 @@ class ProjectService {
 
   async getUserProjects(userId) {
     try {
+      if (!userId) throw this.createError('userId parameter is required', 400);
+
       // Fetch projects owned by the user
       const { data: ownedProjects, error: ownedError } = await this.supabase
         .from('project')
@@ -40,7 +42,7 @@ class ProjectService {
         throw this.createError(collabError.message, 400);
       }
 
-      const collaboratorProjects = collaboratorRecords.map(record => record.project);
+      const collaboratorProjects = collaboratorRecords.map(r => r.project).filter(Boolean);
 
       const uniqueCollaboratorProjects = collaboratorProjects.filter(
         project => project.owner !== userId

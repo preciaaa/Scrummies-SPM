@@ -19,11 +19,11 @@ function createSupabaseMock({ data = null, error = null } = {}) {
     insert: jest.fn(() => chain),
     update: jest.fn(() => chain),
     delete: jest.fn(() => chain),
-    single: jest.fn(() => ({ data, error })),
-    maybeSingle: jest.fn(() => ({ data, error })),
     order: jest.fn(() => chain),
     limit: jest.fn(() => chain),
     ilike: jest.fn(() => chain),
+    single: jest.fn(async () => ({ data, error })),
+    maybeSingle: jest.fn(async () => ({ data, error })),
   };
 
   // allow `.then()` style (for async/await)
@@ -36,11 +36,18 @@ describe('ProjectService', () => {
   let supabase;
   let service;
 
+  const mockNotificationService = {
+    createNotification: jest.fn().mockResolvedValue(true),
+    createProjectOwnershipChangeNotifications: jest.fn().mockResolvedValue(true),
+  };
+
   beforeEach(() => {
-    supabase = { from: jest.fn() };
-    service = new ProjectService({ supabase });
     jest.clearAllMocks();
+    supabase = { from: jest.fn() };
+    service = new ProjectService({ supabase, notificationService: mockNotificationService });
   });
+
+
 
   // ---------------------------------------------------
   // getAll()
@@ -169,18 +176,21 @@ describe('ProjectService', () => {
   });
 
   test('getUserProjects() filters by owner and teamMembers', async () => {
-    const mockData = [
-      { id: 1, owner: 'u1', teamMembers: ['u2'] },
-      { id: 2, owner: 'u2', teamMembers: ['u1'] },
-      { id: 3, owner: 'u3', teamMembers: [] },
-    ];
-    const mockChain = createSupabaseMock({ data: mockData });
-    supabase.from.mockReturnValue(mockChain);
+    // Mock owned projects
+    const ownedMock = createSupabaseMock({ data: [{ id: 1, owner: 'u1', title: 'Owned Project' }] });
+    // Mock collaborator projects
+    const collabMock = createSupabaseMock({ data: [{ project: { id: 2, owner: 'u2', title: 'Collab Project' } }] });
 
-    const result = await service.getUserProjects('u1');
+    supabase.from
+      .mockReturnValueOnce(ownedMock) 
+      .mockReturnValueOnce(collabMock); 
 
-    // Project 1 (owner=u1) and 2 (team includes u1)
-    expect(result.map(p => p.id)).toEqual(expect.arrayContaining([1, 2]));
+    const projects = await service.getUserProjects('u1');
+
+    expect(projects).toEqual([
+      { id: 1, owner: 'u1', title: 'Owned Project' },
+      { id: 2, owner: 'u2', title: 'Collab Project' }
+    ]);
   });
 
   // ---------------------------------------------------
@@ -232,12 +242,14 @@ describe('ProjectService', () => {
   // inviteCollaborator()
   // ---------------------------------------------------
   test('inviteCollaborator() throws if user already collaborator', async () => {
-    // existing collaborator found
-    const existing = { id: 1 };
-    const fromMock = jest.fn()
-      .mockReturnValueOnce(createSupabaseMock({ data: existing })) // existing check
-      .mockReturnValueOnce(createSupabaseMock()); // insert
-    supabase.from = fromMock;
+    // Project owner check
+    const projectMock = createSupabaseMock({ data: { owner: 'u1' } });
+    // Existing collaborator found
+    const existingMock = createSupabaseMock({ data: { id: 1 } });
+
+    supabase.from
+      .mockReturnValueOnce(projectMock)   // project owner
+      .mockReturnValueOnce(existingMock); // existing collaborator
 
     await expect(
       service.inviteCollaborator({ project_id: 1, collaborator_id: 'u2', invited_by: 'u1' })
@@ -245,18 +257,22 @@ describe('ProjectService', () => {
   });
 
   test('inviteCollaborator() inserts new collaborator and creates notification', async () => {
-    // First call: check existing (none)
-    // Second: insert collaborator
-    // Third: insert notification
-    const fromMock = jest.fn()
-      .mockReturnValueOnce(createSupabaseMock({ data: null })) // existing check
-      .mockReturnValueOnce(createSupabaseMock({ data: { id: 5 } })) // insert collaborator
-      .mockReturnValueOnce(createSupabaseMock({ data: null })); // insert notification
-    supabase.from = fromMock;
+    const projectMock = createSupabaseMock({ data: { owner: 'u1' } });
+    const noExistingMock = createSupabaseMock({ data: null });
+    const insertMock = createSupabaseMock({ data: { id: 5 } });
+    const notificationMock = createSupabaseMock({ data: null });
+
+    supabase.from
+      .mockReturnValueOnce(projectMock)      // project owner check
+      .mockReturnValueOnce(noExistingMock)   // existing collaborator check
+      .mockReturnValueOnce(insertMock)       // insert collaborator
+      .mockReturnValueOnce(notificationMock);// insert notification
 
     const result = await service.inviteCollaborator({ project_id: 1, collaborator_id: 'u2', invited_by: 'u1' });
+
     expect(result).toEqual({ id: 5 });
   });
+
 
   // ---------------------------------------------------
   // getCollaborators()
