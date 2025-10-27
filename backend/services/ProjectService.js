@@ -94,6 +94,20 @@ class ProjectService {
       throw this.createError('Project owner is required', 400);
     }
 
+    const { data: existing, error: checkError } = await this.supabase
+      .from('project')
+      .select('id')
+      .eq('title', trimmedTitle)
+      .maybeSingle(); // because 0 or 1 row expected
+
+    if (checkError) {
+      throw this.createError(checkError.message, checkError.status || 500);
+    }
+
+    if (existing) {
+      throw this.createError('Project title already exists', 409);
+    }
+
     const payload = {
       title: trimmedTitle,
       description: trimmedDescription,
@@ -271,6 +285,10 @@ class ProjectService {
   }
 
   async addCollaborator({ project_id, collaborator_id }) {
+    if (!project_id || !collaborator_id) {
+      throw { status: 400, message: 'project_id and collaborator_id are required' };
+    }
+    
     // Prevent owner from being added as a collaborator
     const { data: project } = await this.supabase
       .from('project')
@@ -354,14 +372,14 @@ class ProjectService {
       console.log('✅ Invitation notification created');
       
       const { error: notifError } = await this.supabase
-        .from('notifications')
+        .from('notification')
         .insert([{
-          user_id: collaborator_id,
+          received_by: collaborator_id,
           type: 'project_invitation',
-          message: `You have been invited to collaborate on a project`,
+          notification: `You have been invited to collaborate on a project`,
           project_id: project_id,
           created_at: new Date().toISOString(),
-          read: false
+          read_status: false
         }]);
 
       if (notifError) {
@@ -449,9 +467,9 @@ class ProjectService {
       const taskIds = tasks.map(t => t.id);
 
       const { error: assignmentError } = await this.supabase
-        .from('task_assignment')
+        .from('task_collaborator')
         .delete()
-        .eq('user_id', userId)
+        .eq('collaborator_id', userId)
         .in('task_id', taskIds);
 
       if (assignmentError) {
