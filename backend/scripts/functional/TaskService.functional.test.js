@@ -208,6 +208,7 @@ describe('Task Management - Functional Tests', () => {
       const collaboratorTaskData = {
         title: `Collaborator Task ${Date.now()}`,
         owner: testCollaboratorId,
+        createdBy: testCollaboratorId, // Add createdBy field
         collaborators: [testOwnerId],
         deadline: new Date(Date.now() + 5*24*60*60*1000).toISOString()
       };

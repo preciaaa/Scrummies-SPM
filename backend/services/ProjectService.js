@@ -365,28 +365,12 @@ class ProjectService {
     // Create notification for the invited user
     try {
       await this.notificationService.createNotification({
-        notification: 'You have been invited to collaborate on a project',
+        received_by: collaborator_id,
         type: 'project_invitation',
-        received_by: collaborator_id
+        notification: `You have been invited to collaborate on a project`,
+        project_id: project_id
       });
-      console.log('✅ Invitation notification created');
-      
-      const { error: notifError } = await this.supabase
-        .from('notification')
-        .insert([{
-          received_by: collaborator_id,
-          type: 'project_invitation',
-          notification: `You have been invited to collaborate on a project`,
-          project_id: project_id,
-          created_at: new Date().toISOString(),
-          read_status: false
-        }]);
-
-      if (notifError) {
-        console.warn('⚠️ Could not create notification (table may not exist):', notifError.message);
-      } else {
-        console.log('✅ Notification created');
-      }
+      console.log('✅ Notification created');
     } catch (notifError) {
       console.warn('⚠️ Could not create invitation notification:', notifError?.message || notifError);
     }
