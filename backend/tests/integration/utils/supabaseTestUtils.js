@@ -166,7 +166,7 @@ export async function deleteTaskCollaborators(taskId) {
   }
 }
 
-async function deleteNotificationsForUser(userId) {
+export async function deleteNotificationsForUser(userId) {
   const { error } = await supabase.from('notification').delete().eq('received_by', userId);
   if (error) {
     console.warn(`Unable to delete notifications for ${userId}: ${error.message}`);
@@ -196,7 +196,7 @@ async function createProjectRecord({ title, description, ownerId }) {
   });
 }
 
-async function deleteProject(projectId) {
+export async function deleteProject(projectId) {
   await deleteProjectCollaborators(projectId);
   const { error } = await supabase.from('project').delete().eq('id', projectId);
   if (error) {
@@ -233,7 +233,7 @@ async function createTaskRecord({
   });
 }
 
-async function deleteTask(taskId) {
+export async function deleteTask(taskId) {
   await deleteTaskCollaborators(taskId);
   const { error } = await supabase.from('task').delete().eq('id', taskId);
   if (error) {
@@ -241,7 +241,7 @@ async function deleteTask(taskId) {
   }
 }
 
-async function deleteComment(commentId) {
+export async function deleteComment(commentId) {
   const { error } = await supabase.from('comment').delete().eq('id', commentId);
   if (error) {
     console.warn(`Unable to delete comment ${commentId}: ${error.message}`);
@@ -460,8 +460,5 @@ export async function addProjectCollaborator(projectId, collaboratorId) {
 }
 
 export {
-  deleteNotificationsForUser,
-  deleteComment,
-  deleteTask,
   supabase as defaultSupabaseClient,
 };

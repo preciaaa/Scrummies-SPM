@@ -590,6 +590,108 @@ class ReportService {
     return formattedTasks;
   }
 
+  async fetchProjectOwnerDetails(ownerId) {
+    const defaultProfile = {
+      fullname: 'N/A',
+      roleName: 'N/A',
+      departmentName: 'N/A'
+    };
+
+    if (!ownerId) {
+      return defaultProfile;
+    }
+
+    try {
+      const { data: profileData, error: profileError } = await this.supabase
+        .from('profiles')
+        .select(`
+          id,
+          fullname,
+          role_id,
+          department_id
+        `)
+        .eq('id', ownerId)
+        .single();
+
+      if (profileError || !profileData) {
+        if (profileError) {
+          console.error(`Error fetching profile for owner ${ownerId}:`, profileError);
+        }
+        return defaultProfile;
+      }
+
+      const ownerProfile = {
+        fullname: profileData.fullname || 'N/A',
+        roleName: 'N/A',
+        departmentName: 'N/A'
+      };
+
+      if (profileData.role_id) {
+        try {
+          const { data: roleData, error: roleError } = await this.supabase
+            .from('role')
+            .select('name')
+            .eq('role_id', profileData.role_id)
+            .single();
+
+          if (!roleError && roleData) {
+            ownerProfile.roleName = roleData.name || 'N/A';
+          } else if (roleError) {
+            console.error(`Error fetching role ${profileData.role_id}:`, roleError);
+          }
+        } catch (roleFetchError) {
+          console.error(`Exception fetching role ${profileData.role_id}:`, roleFetchError);
+        }
+      }
+
+      if (profileData.department_id) {
+        try {
+          const { data: deptData, error: deptError } = await this.supabase
+            .from('department')
+            .select('name')
+            .eq('dept_id', profileData.department_id)
+            .single();
+
+          if (!deptError && deptData) {
+            ownerProfile.departmentName = deptData.name || 'N/A';
+          } else if (deptError) {
+            console.error(`Error fetching department ${profileData.department_id}:`, deptError);
+          }
+        } catch (deptFetchError) {
+          console.error(`Exception fetching department ${profileData.department_id}:`, deptFetchError);
+        }
+      }
+
+      return ownerProfile;
+    } catch (profileFetchError) {
+      console.error(`Exception fetching owner profile for ${ownerId}:`, profileFetchError);
+      return defaultProfile;
+    }
+  }
+
+  async fetchProjectTasksForOverview(projectId) {
+    if (projectId === null || projectId === undefined) {
+      return [];
+    }
+
+    try {
+      const { data: tasks, error: tasksError } = await this.supabase
+        .from('task')
+        .select('id, status, deadline, project_id')
+        .eq('project_id', projectId);
+
+      if (tasksError) {
+        console.error(`Error fetching tasks for project ${projectId}:`, tasksError);
+        return [];
+      }
+
+      return tasks || [];
+    } catch (taskFetchError) {
+      console.error(`Exception fetching tasks for project ${projectId}:`, taskFetchError);
+      return [];
+    }
+  }
+
   /**
    * Generate all-projects overview report (for directors only)
    * Returns statistics for each project including total tasks, completed, in-review, and overdue
@@ -613,110 +715,152 @@ class ReportService {
         throw projectsError;
       }
 
+      const projectsList = projects || [];
+
+      if (projectsList.length === 0) {
+        return {
+          projects: [],
+          summary: {
+            totalProjects: 0,
+            totalTasks: 0,
+            totalCompleted: 0,
+            totalInReview: 0,
+            totalOverdue: 0,
+            completionRate: 0
+          },
+          generatedAt: new Date().toISOString()
+        };
+      }
+
+      const ownerIds = Array.from(new Set(
+        projectsList
+          .map((project) => project.owner)
+          .filter(Boolean)
+      ));
+
+      const profilesById = new Map();
+      const fallbackProfileCache = new Map();
+      let aggregatedProfilesAvailable = false;
+
+      if (ownerIds.length > 0) {
+        const { data: ownerProfiles, error: ownerProfilesError } = await this.supabase
+          .from('profiles')
+          .select(`
+            id,
+            fullname,
+            role:role_id(role_id, name),
+            department:department_id(dept_id, name)
+          `)
+          .in('id', ownerIds);
+
+        if (ownerProfilesError) {
+          console.error('Error fetching project owner profiles:', ownerProfilesError);
+        } else if (Array.isArray(ownerProfiles)) {
+          aggregatedProfilesAvailable = true;
+          for (const profile of ownerProfiles || []) {
+            profilesById.set(profile.id, {
+              fullname: profile.fullname || 'N/A',
+              roleName: profile.role?.name || 'N/A',
+              departmentName: profile.department?.name || 'N/A'
+            });
+          }
+        }
+      }
+
+      const projectIds = projectsList
+        .map((project) => project.id)
+        .filter((id) => id !== null && id !== undefined);
+
+      const tasksByProjectId = new Map();
+      let aggregatedTasksAvailable = false;
+
+      if (projectIds.length > 0) {
+        const { data: projectTasks, error: tasksError } = await this.supabase
+          .from('task')
+          .select('id, status, deadline, project_id')
+          .in('project_id', projectIds);
+
+        if (tasksError) {
+          console.error('Error fetching project tasks:', tasksError);
+        } else if (Array.isArray(projectTasks)) {
+          aggregatedTasksAvailable = true;
+          for (const task of projectTasks || []) {
+            if (!tasksByProjectId.has(task.project_id)) {
+              tasksByProjectId.set(task.project_id, []);
+            }
+            tasksByProjectId.get(task.project_id).push(task);
+          }
+        }
+      }
+
+      const now = new Date();
+      const normalizeStatus = (status) => (status || '').toLowerCase();
+
+      const defaultOwnerProfile = {
+        fullname: 'N/A',
+        roleName: 'N/A',
+        departmentName: 'N/A'
+      };
+
       const projectsData = [];
 
-      // For each project, fetch owner details and tasks
-      for (const project of projects || []) {
-        // Initialize owner profile with defaults
-        let ownerProfile = { 
-          fullname: 'N/A', 
-          role: { name: 'N/A' }, 
-          department: { name: 'N/A' } 
-        };
-        
-        if (project.owner) {
-          try {
-            const { data: profileData, error: profileError } = await this.supabase
-              .from('profiles')
-              .select(`
-                id,
-                fullname,
-                role_id,
-                department_id
-              `)
-              .eq('id', project.owner)
-              .single();
+      for (const project of projectsList) {
+        let ownerProfile = profilesById.get(project.owner) || defaultOwnerProfile;
 
-            if (profileError) {
-              console.error(`⚠️ Error fetching profile for owner ${project.owner}:`, profileError);
-            } else if (profileData) {
-              ownerProfile.fullname = profileData.fullname || 'N/A';
-
-              // Fetch role name
-              if (profileData.role_id) {
-                const { data: roleData, error: roleError } = await this.supabase
-                  .from('role')
-                  .select('name')
-                  .eq('role_id', profileData.role_id)
-                  .single();
-                
-                if (!roleError && roleData) {
-                  ownerProfile.role = { name: roleData.name };
-                } else {
-                  console.error(`⚠️ Error fetching role ${profileData.role_id}:`, roleError);
-                }
-              }
-
-              // Fetch department name
-              if (profileData.department_id) {
-                const { data: deptData, error: deptError } = await this.supabase
-                  .from('department')
-                  .select('name')
-                  .eq('dept_id', profileData.department_id)
-                  .single();
-                
-                if (!deptError && deptData) {
-                  ownerProfile.department = { name: deptData.name };
-                } else {
-                  console.error(`⚠️ Error fetching department ${profileData.department_id}:`, deptError);
-                }
-              }
-            }
-          } catch (profileFetchError) {
-            console.error(`⚠️ Exception fetching owner profile for ${project.owner}:`, profileFetchError);
-          }
-        }
-
-        // Fetch all tasks for this project
-        let allTasks = [];
-        try {
-          const { data: tasks, error: tasksError } = await this.supabase
-            .from('task')
-            .select('*')
-            .eq('project_id', project.id);  // Fixed: task table uses 'project_id' not 'project'
-
-          if (tasksError) {
-            console.error(`⚠️ Error fetching tasks for project ${project.id}:`, tasksError);
+        if (!aggregatedProfilesAvailable && project.owner) {
+          if (fallbackProfileCache.has(project.owner)) {
+            ownerProfile = fallbackProfileCache.get(project.owner);
           } else {
-            allTasks = tasks || [];
+            const fetchedProfile = await this.fetchProjectOwnerDetails(project.owner);
+            profilesById.set(project.owner, fetchedProfile);
+            fallbackProfileCache.set(project.owner, fetchedProfile);
+            ownerProfile = fetchedProfile;
           }
-        } catch (taskFetchError) {
-          console.error(`⚠️ Exception fetching tasks for project ${project.id}:`, taskFetchError);
         }
-        
-        // Categorize tasks by status
-        const completed = allTasks.filter(t => t.status?.toLowerCase() === 'completed');
-        const inReview = allTasks.filter(t => t.status?.toLowerCase() === 'under review');
-        const overdue = allTasks.filter(t => {
-          if (!t.deadline || t.status?.toLowerCase() === 'completed') return false;
-          return new Date(t.deadline) < new Date();
-        });
+
+        let tasks = [];
+
+        if (aggregatedTasksAvailable && tasksByProjectId.has(project.id)) {
+          tasks = tasksByProjectId.get(project.id) || [];
+        } else {
+          const fetchedTasks = await this.fetchProjectTasksForOverview(project.id);
+          tasksByProjectId.set(project.id, fetchedTasks);
+          tasks = fetchedTasks;
+        }
+
+        if (!Array.isArray(tasks)) {
+          tasks = [];
+        }
+
+        const completedCount = tasks.filter((task) => normalizeStatus(task.status) === 'completed').length;
+        const inReviewCount = tasks.filter((task) => normalizeStatus(task.status) === 'under review').length;
+        const overdueCount = tasks.filter((task) => {
+          if (!task.deadline) {
+            return false;
+          }
+
+          if (normalizeStatus(task.status) === 'completed') {
+            return false;
+          }
+
+          const deadlineDate = new Date(task.deadline);
+          return Number.isFinite(deadlineDate.valueOf()) && deadlineDate < now;
+        }).length;
 
         projectsData.push({
           projectId: project.id,
           projectTitle: project.title,
           projectDescription: project.description || 'N/A',
           projectOwner: ownerProfile.fullname,
-          ownerRole: ownerProfile.role.name,
-          ownerDepartment: ownerProfile.department.name,
-          totalTasks: allTasks.length,
-          completedTasks: completed.length,
-          inReviewTasks: inReview.length,
-          overdueTasks: overdue.length
+          ownerRole: ownerProfile.roleName,
+          ownerDepartment: ownerProfile.departmentName,
+          totalTasks: tasks.length,
+          completedTasks: completedCount,
+          inReviewTasks: inReviewCount,
+          overdueTasks: overdueCount
         });
       }
 
-      // Generate summary statistics
       const summary = {
         totalProjects: projectsData.length,
         totalTasks: projectsData.reduce((sum, p) => sum + p.totalTasks, 0),

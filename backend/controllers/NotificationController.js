@@ -90,12 +90,12 @@ class NotificationController {
 
   async createProjectOwnershipChangeNotifications(req, res) {
     try {
-      const { projectId, oldOwnerId, newOwnerId } = req.body;
-      const success = await this.notificationService.createProjectOwnershipChangeNotifications(
+      const { projectId, currentOwnerId, newOwnerId } = req.body;
+      const success = await this.notificationService.createProjectOwnershipChangeNotifications({
         projectId,
-        oldOwnerId,
+        currentOwnerId,
         newOwnerId
-      );
+      });
       if (success) {
         res.status(201).json({ message: 'Project ownership change notifications created' });
       } else {
@@ -108,7 +108,7 @@ class NotificationController {
   
   async createCollaborationInviteNotification(req, res) {
     try {
-      const { taskTitle, inviterName, deadline, receivedBy, isSubtask } = req.body;
+      const { taskTitle, inviterName, deadline, receivedBy, isSubtask = false } = req.body;
       const notification = await this.notificationService.createCollaborationInviteNotification({
         taskTitle,
         inviterName,
@@ -117,7 +117,7 @@ class NotificationController {
         isSubtask
       });
       if (notification) {
-        res.status(201).json(notification);
+        res.status(201).json({ message: 'Collaboration invite notification created', notification });
       } else {
         res.status(400).json({ error: 'Failed to create notification' });
       }
