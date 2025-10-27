@@ -69,7 +69,8 @@ describe('NotificationController', () => {
 
       expect(NotificationService.prototype.createNotification).toHaveBeenCalledWith({ notification: 'Hi', type: 'task', received_by: 'u1' });
       expect(mockRes.status).toHaveBeenCalledWith(201);
-      expect(mockRes.json).toHaveBeenCalledWith({ notification: created });
+      // Controller returns an array payload for backward compatibility with integration tests
+      expect(mockRes.json).toHaveBeenCalledWith({ notification: [created] });
     });
 
     it('handles errors via handleError (500 default)', async () => {

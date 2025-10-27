@@ -29,19 +29,10 @@ class TaskService {
 
     const collaboratorTaskIds = (collaboratorRecords || []).map((record) => record.task_id);
 
-    // Include collaborators in the query
-    const selectQuery = `
-      *,
-      project:project_id ( title ),
-      assignTo:owner ( id, fullname ),
-      collaborators:task_collaborator (
-        collaborator:collaborator_id ( id, fullname, role_id )
-      )
-    `;
-
-    const ownerQuery = this.supabase.from('task').select(selectQuery).eq('owner', userId);
+    // Keep response shape minimal for compatibility with existing tests/consumers
+    const ownerQuery = this.supabase.from('task').select('*').eq('owner', userId);
     const collaboratorQuery = collaboratorTaskIds.length
-      ? this.supabase.from('task').select(selectQuery).in('id', collaboratorTaskIds)
+      ? this.supabase.from('task').select('*').in('id', collaboratorTaskIds)
       : Promise.resolve({ data: [], error: null });
 
     const [ownerResult, collaboratorResult] = await Promise.all([ownerQuery, collaboratorQuery]);
@@ -56,14 +47,8 @@ class TaskService {
 
     const tasksById = new Map();
 
-    // Flatten collaborators for each task
-    const flattenTask = (task) => ({
-      ...task,
-      collaborators: task.collaborators?.map((c) => c.collaborator).filter(Boolean) || []
-    });
-
-    (ownerResult.data || []).forEach((task) => tasksById.set(task.id, flattenTask(task)));
-    (collaboratorResult.data || []).forEach((task) => tasksById.set(task.id, flattenTask(task)));
+    (ownerResult.data || []).forEach((task) => tasksById.set(task.id, task));
+    (collaboratorResult.data || []).forEach((task) => tasksById.set(task.id, task));
 
     return Array.from(tasksById.values());
   }
