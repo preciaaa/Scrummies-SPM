@@ -106,13 +106,14 @@ describe('Comment API integration', () => {
 
     await addCollaboratorsToTask(taskFixture.task.id, [collaboratorFixture.user.id]);
 
-    await request(app)
+    const validationResponse = await request(app)
       .post(`/api/comments/${taskFixture.task.id}`)
       .send({
         author_id: commenterFixture.user.id,
         content: '   ',
       })
       .expect(400);
+    expect(validationResponse.body.error || '').toMatch(/cannot be empty/i);
 
     const content = `Notification comment ${Date.now()}`;
     const createResponse = await request(app)
