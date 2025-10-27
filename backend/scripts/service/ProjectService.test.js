@@ -102,20 +102,17 @@ describe('ProjectService', () => {
   });
 
   test('create() inserts new project', async () => {
-    const mockInsertChain = createSupabaseMock({
-      data: { id: 1, title: 'My Project' },
-    });
+    // First call: existence check -> no existing project
+    const checkMock = createSupabaseMock({ data: null });
+    // Second call: insert returns the newly created project
+    const insertMock = createSupabaseMock({ data: { id: 1, title: 'My Project' } });
 
-    // Mock supabase.from().insert().select().single()
-    const mockChain = {
-      select: jest.fn(() => mockInsertChain),
-      insert: jest.fn(() => mockInsertChain),
-      single: jest.fn(() => mockInsertChain),
-    };
-    supabase.from.mockReturnValue(mockChain);
-
-    // Mock checkNameExists() to return false
-    jest.spyOn(service, 'checkNameExists').mockResolvedValue(false);
+    // supabase.from() will be called twice in create():
+    // 1) to check existing title (maybeSingle)
+    // 2) to insert the new project
+    supabase.from
+      .mockReturnValueOnce(checkMock)
+      .mockReturnValueOnce(insertMock);
 
     const result = await service.create({ title: 'My Project', owner: 'user123' });
     expect(result).toEqual({ id: 1, title: 'My Project' });
