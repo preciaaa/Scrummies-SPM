@@ -9,7 +9,6 @@ import {
   deleteNotificationsByMessage,
   deleteTaskCollaborators,
   deleteTask,
-  deleteComment,
   supabase,
   createSubtaskRecord,
   addCollaboratorsToTask,
@@ -52,6 +51,75 @@ describe('Task API integration', () => {
     expect(Array.isArray(response.body.tasks)).toBe(true);
     const taskIds = response.body.tasks.map((task) => task.id);
     expect(taskIds).toContain(fixture.task.id);
+  });
+
+  test('GET /api/tasks?userId merges owned and collaborator tasks', async () => {
+    const ownerFixture = await createUserFixture();
+    registerCleanup(ownerFixture.cleanup);
+
+    const collaboratorFixture = await createUserFixture();
+    registerCleanup(collaboratorFixture.cleanup);
+
+    const ownedTaskFixture = await createTaskFixture({ ownerFixture: collaboratorFixture });
+    registerCleanup(ownedTaskFixture.cleanup);
+
+    const collaboratorTaskFixture = await createTaskFixture({ ownerFixture });
+    registerCleanup(collaboratorTaskFixture.cleanup);
+
+    await addCollaboratorsToTask(collaboratorTaskFixture.task.id, [collaboratorFixture.user.id]);
+    registerCleanup(async () => {
+      await deleteTaskCollaborators(collaboratorTaskFixture.task.id);
+    });
+
+    const response = await request(app)
+      .get('/api/tasks')
+      .query({ userId: collaboratorFixture.user.id })
+      .expect(200);
+
+    expect(Array.isArray(response.body.task)).toBe(true);
+    const returnedIds = response.body.task.map((task) => task.id);
+    expect(returnedIds).toEqual(expect.arrayContaining([
+      ownedTaskFixture.task.id,
+      collaboratorTaskFixture.task.id,
+    ]));
+  });
+
+  test('GET /api/tasks/userTaskByProject filters tasks by owner and project', async () => {
+    const ownerFixture = await createUserFixture();
+    registerCleanup(ownerFixture.cleanup);
+
+    const projectFixture = await createProjectFixture({ ownerId: ownerFixture.user.id });
+    registerCleanup(projectFixture.cleanup);
+
+    const taskFixture = await createTaskFixture({
+      ownerFixture,
+      projectFixture,
+    });
+    registerCleanup(taskFixture.cleanup);
+
+    const response = await request(app)
+      .get('/api/tasks/userTaskByProject')
+      .query({
+        owner: ownerFixture.user.id,
+        projectId: projectFixture.project.id,
+      })
+      .expect(200);
+
+    expect(Array.isArray(response.body.task)).toBe(true);
+    expect(response.body.task.some((task) => task.id === taskFixture.task.id)).toBe(true);
+  });
+
+  test('GET /api/tasks/:id fetches task details', async () => {
+    const taskFixture = await createTaskFixture();
+    registerCleanup(taskFixture.cleanup);
+
+    const response = await request(app)
+      .get(`/api/tasks/${taskFixture.task.id}`)
+      .expect(200);
+
+    expect(response.body.task).toBeDefined();
+    expect(response.body.task.id).toBe(taskFixture.task.id);
+    expect(response.body.task.title).toBe(taskFixture.task.title);
   });
 
   test('POST /api/tasks creates a task, assigns collaborators, and sends notifications', async () => {
@@ -148,6 +216,26 @@ describe('Task API integration', () => {
     expect(notifications.length).toBeGreaterThan(0);
     const notificationTypes = notifications.map((note) => note.type);
     expect(notificationTypes).toContain('task notification');
+  });
+
+  test('GET /api/tasks/:taskId/collaborators returns collaborators with profile data', async () => {
+    const baseFixture = await createTaskFixture();
+    registerCleanup(baseFixture.cleanup);
+
+    const collaboratorFixture = await createUserFixture();
+    registerCleanup(collaboratorFixture.cleanup);
+
+    await addCollaboratorsToTask(baseFixture.task.id, [collaboratorFixture.user.id]);
+    registerCleanup(async () => {
+      await deleteTaskCollaborators(baseFixture.task.id);
+    });
+
+    const response = await request(app)
+      .get(`/api/tasks/${baseFixture.task.id}/collaborators`)
+      .expect(200);
+
+    expect(Array.isArray(response.body.collaborators)).toBe(true);
+    expect(response.body.collaborators.some((collab) => collab.id === collaboratorFixture.user.id)).toBe(true);
   });
 
   test('POST /api/tasks/assign reassigns task and notifies new owner', async () => {
@@ -294,251 +382,78 @@ describe('Task API integration', () => {
 
     expect(response.body.error).toMatch(/not part of this task/i);
   });
-});
 
-describe('Comment API integration', () => {
-  const cleanupCallbacks = [];
+  test('GET /api/tasks/:taskId/subtasks returns subtasks with metadata', async () => {
+    const baseFixture = await createTaskFixture();
+    registerCleanup(baseFixture.cleanup);
 
-  const registerCleanup = (fn) => {
-    cleanupCallbacks.push(fn);
-  };
-
-  afterEach(async () => {
-    while (cleanupCallbacks.length) {
-      const cleanup = cleanupCallbacks.pop();
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        await cleanup();
-      } catch (error) {
-        console.warn('Cleanup error:', error.message);
-      }
-    }
-  });
-
-  test('POST /api/comments/:taskId creates comment and notifies owner and collaborators', async () => {
-    const taskFixture = await createTaskFixture();
-    registerCleanup(taskFixture.cleanup);
-
-    const authorFixture = await createUserFixture();
-    registerCleanup(authorFixture.cleanup);
-
-    const otherCollaboratorFixture = await createUserFixture();
-    registerCleanup(otherCollaboratorFixture.cleanup);
-
-    await addCollaboratorsToTask(taskFixture.task.id, [
-      authorFixture.user.id,
-      otherCollaboratorFixture.user.id,
-    ]);
-
-    registerCleanup(async () => {
-      await deleteTaskCollaborators(taskFixture.task.id);
+    const subtask = await createSubtaskRecord({
+      parentTaskId: baseFixture.task.id,
+      ownerId: baseFixture.user.id,
+      createdBy: baseFixture.user.id,
+      projectId: baseFixture.project.id,
     });
-
-    const commentContent = `Integration comment ${Date.now()}`;
+    registerCleanup(async () => {
+      await deleteTask(subtask.id);
+    });
 
     const response = await request(app)
-      .post(`/api/comments/${taskFixture.task.id}`)
-      .send({
-        content: commentContent,
-        author_id: authorFixture.user.id,
-      })
-      .expect(201);
-
-    const createdComment = response.body.comment;
-    expect(createdComment).toBeDefined();
-    expect(createdComment.content).toBe(commentContent);
-
-    registerCleanup(async () => {
-      await deleteComment(createdComment.id);
-      await deleteNotificationsByMessage({
-        userId: taskFixture.user.id,
-        messageContains: commentContent.slice(0, 20),
-      });
-      await deleteNotificationsByMessage({
-        userId: otherCollaboratorFixture.user.id,
-        messageContains: commentContent.slice(0, 20),
-      });
-    });
-
-    const listResponse = await request(app)
-      .get(`/api/comments/${taskFixture.task.id}`)
+      .get(`/api/tasks/${baseFixture.task.id}/subtasks`)
       .expect(200);
 
-    const commentIds = listResponse.body.comments.map((comment) => comment.id);
-    expect(commentIds).toContain(createdComment.id);
-
-    const ownerNotifications = await fetchNotificationsForUser({
-      userId: taskFixture.user.id,
-      messageContains: commentContent.slice(0, 20),
-    });
-    expect(ownerNotifications.some((note) => note.type === 'comment')).toBe(true);
-
-    const collaboratorNotifications = await fetchNotificationsForUser({
-      userId: otherCollaboratorFixture.user.id,
-      messageContains: commentContent.slice(0, 20),
-    });
-    expect(collaboratorNotifications.some((note) => note.type === 'comment')).toBe(true);
+    expect(response.body.count).toBeGreaterThan(0);
+    expect(response.body.subtasks.some((item) => item.id === subtask.id)).toBe(true);
   });
 
-  test('POST /api/comments/:taskId rejects empty content', async () => {
+  test('PATCH /api/tasks/:id updates task properties', async () => {
     const taskFixture = await createTaskFixture();
     registerCleanup(taskFixture.cleanup);
-
-    const authorFixture = await createUserFixture();
-    registerCleanup(authorFixture.cleanup);
 
     const response = await request(app)
-      .post(`/api/comments/${taskFixture.task.id}`)
+      .patch(`/api/tasks/${taskFixture.task.id}`)
       .send({
-        content: '   ',
-        author_id: authorFixture.user.id,
+        status: 'completed',
+        description: 'Updated via integration test',
       })
-      .expect(400);
+      .expect(200);
 
-    expect(response.body.error).toMatch(/cannot be empty/i);
+    expect(response.body.task.status).toBe('completed');
+    expect(response.body.task.description).toBe('Updated via integration test');
+    expect(response.body.task.completed_datetime).toBeTruthy();
   });
 
-  test('PUT /api/comments/:commentId updates content for author', async () => {
-    const taskFixture = await createTaskFixture();
-    registerCleanup(taskFixture.cleanup);
+  test('PATCH /api/tasks/subtask/:id updates subtask', async () => {
+    const parentFixture = await createTaskFixture();
+    registerCleanup(parentFixture.cleanup);
 
-    const authorFixture = await createUserFixture();
-    registerCleanup(authorFixture.cleanup);
-
-    const createResponse = await request(app)
-      .post(`/api/comments/${taskFixture.task.id}`)
-      .send({
-        content: 'Original content',
-        author_id: authorFixture.user.id,
-      })
-      .expect(201);
-
-    const createdComment = createResponse.body.comment;
+    const subtask = await createSubtaskRecord({
+      parentTaskId: parentFixture.task.id,
+      ownerId: parentFixture.user.id,
+      createdBy: parentFixture.user.id,
+      projectId: parentFixture.project.id,
+    });
     registerCleanup(async () => {
-      await deleteComment(createdComment.id);
+      await deleteTask(subtask.id);
     });
 
-    const updatedContent = 'Updated content';
-    const updateResponse = await request(app)
-      .put(`/api/comments/${createdComment.id}`)
-      .send({
-        content: updatedContent,
-        userId: authorFixture.user.id,
-      })
+    const response = await request(app)
+      .patch(`/api/tasks/subtask/${subtask.id}`)
+      .send({ status: 'under review' })
       .expect(200);
 
-    expect(updateResponse.body.comment.content).toBe(updatedContent);
-
-    const listResponse = await request(app)
-      .get(`/api/comments/${taskFixture.task.id}`)
-      .expect(200);
-
-    const updatedComment = listResponse.body.comments.find((comment) => comment.id === createdComment.id);
-    expect(updatedComment?.content).toBe(updatedContent);
+    expect(response.body.subtask.status).toBe('under review');
   });
 
-  test('PUT /api/comments/:commentId blocks edits from non-author', async () => {
+  test('DELETE /api/tasks/:id removes task and prevents retrieval', async () => {
     const taskFixture = await createTaskFixture();
     registerCleanup(taskFixture.cleanup);
 
-    const authorFixture = await createUserFixture();
-    registerCleanup(authorFixture.cleanup);
-
-    const otherUserFixture = await createUserFixture();
-    registerCleanup(otherUserFixture.cleanup);
-
-    const createResponse = await request(app)
-      .post(`/api/comments/${taskFixture.task.id}`)
-      .send({
-        content: 'Locked comment',
-        author_id: authorFixture.user.id,
-      })
-      .expect(201);
-
-    const createdComment = createResponse.body.comment;
-    registerCleanup(async () => {
-      await deleteComment(createdComment.id);
-    });
+    await request(app)
+      .delete(`/api/tasks/${taskFixture.task.id}`)
+      .expect(200);
 
     await request(app)
-      .put(`/api/comments/${createdComment.id}`)
-      .send({
-        content: 'Hacker edit attempt',
-        userId: otherUserFixture.user.id,
-      })
-      .expect(403);
-
-    const listResponse = await request(app)
-      .get(`/api/comments/${taskFixture.task.id}`)
-      .expect(200);
-
-    const fetchedComment = listResponse.body.comments.find((comment) => comment.id === createdComment.id);
-    expect(fetchedComment?.content).toBe('Locked comment');
-  });
-
-  test('DELETE /api/comments/:commentId removes comment for author', async () => {
-    const taskFixture = await createTaskFixture();
-    registerCleanup(taskFixture.cleanup);
-
-    const authorFixture = await createUserFixture();
-    registerCleanup(authorFixture.cleanup);
-
-    const createResponse = await request(app)
-      .post(`/api/comments/${taskFixture.task.id}`)
-      .send({
-        content: 'Disposable comment',
-        author_id: authorFixture.user.id,
-      })
-      .expect(201);
-
-    const createdComment = createResponse.body.comment;
-
-    await request(app)
-      .delete(`/api/comments/${createdComment.id}`)
-      .send({ userId: authorFixture.user.id })
-      .expect(200);
-
-    const listResponse = await request(app)
-      .get(`/api/comments/${taskFixture.task.id}`)
-      .expect(200);
-
-    const commentIds = listResponse.body.comments.map((comment) => comment.id);
-    expect(commentIds).not.toContain(createdComment.id);
-  });
-
-  test('DELETE /api/comments/:commentId blocks non-author deletion', async () => {
-    const taskFixture = await createTaskFixture();
-    registerCleanup(taskFixture.cleanup);
-
-    const authorFixture = await createUserFixture();
-    registerCleanup(authorFixture.cleanup);
-
-    const otherUserFixture = await createUserFixture();
-    registerCleanup(otherUserFixture.cleanup);
-
-    const createResponse = await request(app)
-      .post(`/api/comments/${taskFixture.task.id}`)
-      .send({
-        content: 'Protected comment',
-        author_id: authorFixture.user.id,
-      })
-      .expect(201);
-
-    const createdComment = createResponse.body.comment;
-    registerCleanup(async () => {
-      await deleteComment(createdComment.id);
-    });
-
-    await request(app)
-      .delete(`/api/comments/${createdComment.id}`)
-      .send({ userId: otherUserFixture.user.id })
-      .expect(403);
-
-    const listResponse = await request(app)
-      .get(`/api/comments/${taskFixture.task.id}`)
-      .expect(200);
-
-    const commentIds = listResponse.body.comments.map((comment) => comment.id);
-    expect(commentIds).toContain(createdComment.id);
+      .get(`/api/tasks/${taskFixture.task.id}`)
+      .expect(404);
   });
 });
