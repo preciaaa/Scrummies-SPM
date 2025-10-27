@@ -13,9 +13,10 @@ router.get('/:taskId/collaborators', controller.getTaskCollaborators);
 router.post('/:taskId/collaborators', controller.addCollaborators);
 router.delete('/:taskId/collaborators/:collaboratorId', controller.removeTaskCollaborator);
 router.get('/:taskId/subtasks', controller.getSubtasks);
+// Subtask route must come before generic /:id route to match correctly
+router.patch('/subtask/:id', controller.updateSubtask);
 router.get('/:id', controller.getTask);
 router.patch('/:id', controller.updateTask);
-router.patch('/subtask/:id', controller.updateSubtask);
 router.delete('/:id', controller.deleteTask);
 router.get('/user/:id', controller.getUserTasks);
 router.get('/user/:userId/projects', controller.getTasksByProjectMembership);

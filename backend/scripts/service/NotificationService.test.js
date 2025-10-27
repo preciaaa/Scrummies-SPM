@@ -103,22 +103,30 @@ describe('NotificationService (boolean read_status)', () => {
         received_by: 'user-123',
       };
 
-      const expectedResponse = [
-        {
-          id: '1',
-          notification: 'You have a new task assigned',
-          type: 'Task notification',
-          received_by: 'user-123',
-          read_status: false,
-        },
-      ];
+      const expectedResponse = [{
+        id: '1',
+        notification: 'You have a new task assigned',
+        type: 'Task notification',
+        received_by: 'user-123',
+        read_status: false,
+      }];
 
       supabaseClient.from.mockReturnValue(createSupabaseMock({ data: expectedResponse }));
 
       const result = await service.createNotification(notificationData);
 
-      expect(result).toEqual(expectedResponse);
+      // Service returns first element of array or null
+      expect(result).toEqual(expectedResponse[0]);
       expect(supabaseClient.from).toHaveBeenCalledWith('notification');
+    });
+
+    it('throws an error if required fields are missing', async () => {
+      const invalidData = {
+        received_by: 'user-123',
+        // Missing notification and type
+      };
+
+      await expect(service.createNotification(invalidData)).rejects.toThrow('notification, type, and received_by are required');
     });
 
     it('throws an error if Supabase returns an error', async () => {

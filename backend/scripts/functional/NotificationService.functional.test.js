@@ -505,7 +505,8 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          // Handle both wrapped { notification: {...} } and direct notification formats
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification).toHaveProperty('id');
           expect(notification).toHaveProperty('notification');
           expect(notification).toHaveProperty('type');
@@ -545,7 +546,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.read_status).toBe(false);
         }
       } catch (error) {
@@ -623,7 +624,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification).toHaveProperty('id');
           expect(notification.notification).toContain(TEST_USERS.user1.fullname);
           expect(notification.notification).toContain('task "Implement user authentication"');
@@ -667,7 +668,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('task notification');
         }
@@ -705,7 +706,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('task notification');
         }
@@ -836,7 +837,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.type).toBe('task notification');
           expect(notification.notification).toContain('task "Main project task"');
         }
@@ -875,7 +876,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           // Check that date is formatted (MM/DD/YY, HH:MM AM/PM)
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
         }
@@ -928,7 +929,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification).toHaveProperty('id');
           expect(notification.notification).toContain(TEST_USERS.user1.fullname);
           expect(notification.notification).toContain('subtask "Write unit tests for authentication"');
@@ -972,7 +973,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain('subtask "Debug login issue"');
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('subtask notification');
@@ -1011,7 +1012,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain('subtask');
           expect(notification.notification).toContain('Due: No deadline');
           expect(notification.type).toBe('subtask notification');
@@ -1206,7 +1207,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
           expect(notification.notification).toContain('subtask "Testing subtask notification deadline"');
         }
@@ -1245,7 +1246,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.read_status).toBe(false);
         }
       } catch (error) {
@@ -1676,7 +1677,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain('Fix "bug" in <script> tag & validation');
         }
       } catch (error) {
@@ -1714,7 +1715,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain('Test: API endpoint /users/{id} validation');
           expect(notification.type).toBe('subtask notification');
         }
@@ -1754,7 +1755,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain(longTitle);
         }
       } catch (error) {
@@ -1792,7 +1793,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toContain("O'Connor-Smith Jr.");
         }
       } catch (error) {
@@ -1830,7 +1831,7 @@ describe('Notification Management - Functional Tests', () => {
         expect([200, 201]).toContain(response.status);
         
         if (response.body) {
-          const notification = Array.isArray(response.body) ? response.body[0] : response.body;
+          const notification = response.body.notification || (Array.isArray(response.body) ? response.body[0] : response.body);
           expect(notification.notification).toMatch(/Due: \d{2}\/\d{2}\/\d{2}, \d{1,2}:\d{2} (AM|PM)/);
         }
       } catch (error) {
@@ -1947,3 +1948,4 @@ describe('Notification Management - Functional Tests', () => {
  * - Some tests create notifications during execution
  * - Notification endpoints and routes may vary based on backend implementation
  */
+

@@ -5,6 +5,8 @@ class NotificationController {
     this.notificationService = notificationService;
 
     this.getNotificationByUser = this.getNotificationByUser.bind(this);
+    this.createNotification = this.createNotification.bind(this);
+    this.deleteNotification = this.deleteNotification.bind(this);
     this.updateNotificationStatus = this.updateNotificationStatus.bind(this);
     this.createTaskAssignmentNotification = this.createTaskAssignmentNotification.bind(this);
     this.createTaskCollaboratorNotification = this.createTaskCollaboratorNotification.bind(this);

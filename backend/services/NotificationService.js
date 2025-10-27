@@ -43,13 +43,18 @@ class NotificationService {
   }
 
   async createNotification({ notification, type, received_by, task_id = null }) {
+    // Validate required fields
+    if (!notification || !type || !received_by) {
+      throw this.createError('notification, type, and received_by are required', 400);
+    }
+
     const { data, error } = await this.supabase
       .from('notification')
       .insert({ notification, type, received_by, task_id, read_status: false })
       .select();
 
     if (error) throw this.createError(error.message);
-    return data;
+    return data?.[0] || null;
   }
 
   async updateNotificationStatus(id, readStatus) {
