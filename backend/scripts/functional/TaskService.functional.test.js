@@ -216,19 +216,25 @@ describe('Task Management - Functional Tests', () => {
       const resTask = await request(API_URL)
         .post('/api/tasks')
         .send(collaboratorTaskData);
-
-      const collaboratorTaskId = resTask.body.id || resTask.body.task?.id;
+      // Ensure task was created
+      expect([200, 201]).toContain(resTask.status);
+      const collaboratorTaskId = resTask.body.id || resTask.body.task?.id || (resTask.body.task && resTask.body.task.id);
       createdTaskIds.push(collaboratorTaskId);
 
+      // Use explicit user endpoint to fetch tasks (more deterministic)
       const res = await request(API_URL)
-        .get(`/api/tasks?userId=${testOwnerId}`)
+        .get(`/api/tasks/user/${testOwnerId}`)
         .send();
 
       expect([200, 201]).toContain(res.status);
 
-      const found = res.body.task.find(t => t.id === collaboratorTaskId || t.task?.id === collaboratorTaskId);
+      // `getUserTasks` returns an array of tasks in `tasks` property
+      const tasksList = res.body.tasks || res.body.task || [];
+      const found = tasksList.find(t => t.id === collaboratorTaskId || t.task?.id === collaboratorTaskId);
       expect(found).toBeDefined();
-      expect(found.owner).toBe(testCollaboratorId);
+      // If the found record is wrapped in `task` key, normalize
+      const foundTask = found.task || found;
+      expect(foundTask.owner).toBe(testCollaboratorId);
     });
   });
 
