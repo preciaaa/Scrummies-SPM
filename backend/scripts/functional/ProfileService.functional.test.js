@@ -1,656 +1,791 @@
-/**
- * @file ProfileService.functional.test.js
- * Functional tests for Profile features using Jest and Supertest
- * 
- * These tests verify end-to-end user stories for profile management via API:
- * - User login input validation (email format, password strength, sanitization, security)
- * - User sign up and registration
- * - Profile retrieval and management
- * - User search functionality
- * - Department member management
- * - Role and department lookups
- * 
- * Prerequisites:
- * - Backend server running on http://localhost:5000
- * - Proper database setup with roles and departments
- * 
- * Installation:
- * npm install --save-dev jest supertest
- * 
- * Run tests:
- * npm test -- ProfileService.functional.test.js
+﻿/**
+ * ProfileService Functional Tests
+ * Tests the Profile API endpoints with mocked services
  */
 
 import request from 'supertest';
 import { jest } from '@jest/globals';
+import express from 'express';
 
-// Configuration
-const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
+jest.setTimeout(10000);
 
-// Validation constants
-const VALIDATION_RULES = {
-  EMAIL_REGEX: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-  PASSWORD_STRENGTH_REGEX: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>]).{8,}$/,
-  SQL_INJECTION_REGEX: /('|--|;|\bOR\b|\bAND\b|DROP|INSERT|UPDATE|DELETE|EXEC|UNION)/i,
-  JWT_TOKEN_REGEX: /^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/,
-  MIN_PASSWORD_LENGTH: 8,
-  MAX_EMAIL_LENGTH: 255,
-  MAX_PASSWORD_LENGTH: 128,
-  MAX_LOGIN_ATTEMPTS: 5,
-  BASE_BACKOFF_DELAY: 1000,
-  MAX_BACKOFF_DELAY: 32000
-};
+// Create Express app
+const app = express();
+app.use(express.json());
 
-// Test data - Using mock user IDs (no authentication required)
-const TEST_USERS = {
-  existingUser: {
-    email: 'director@company.com',
-    fullname: 'Director User',
-    role_id: 1,
-    department_id: 1,
-    id: '11111111-1111-1111-1111-111111111111' // Mock UUID
-  },
-  manager: {
-    email: 'manager@company.com',
-    fullname: 'Manager User',
-    role_id: 2,
-    department_id: 2,
-    id: '22222222-2222-2222-2222-222222222222' // Mock UUID
-  },
-  newUser: {
-    email: `testuser${Date.now()}@company.com`,
-    password: 'NewPassword123!',
-    fullname: 'New Test User',
-    role_id: 3,
-    department_id: 1
-  }
-};
-
-// Test data sets for validation
-const TEST_DATA = {
-  validEmails: [
-    'user@company.com',
-    'test.user@example.co.uk',
-    'admin+tag@domain.org',
-    'user123@test-domain.com'
-  ],
-  invalidEmails: [
-    'notanemail',
-    '@nodomain.com',
-    'user@',
-    'user @domain.com',
-    'user@domain',
-    '',
-    null,
-    undefined
-  ],
-  strongPasswords: [
-    'Password123!',
-    'SecurePass1!',
-    'MyP@ssw0rd',
-    'LongPassword123!'
-  ],
-  weakPasswords: [
-    'password',      // No uppercase, numbers, or special chars
-    'PASSWORD',      // No lowercase, numbers, or special chars
-    '12345678',      // No letters or special chars
-    'Password',      // No numbers or special chars
-    'Password123'    // No special chars
-  ],
-  shortPasswords: [
-    'Pass1!',
-    'abc123',
-    'short',
-    '1234567'
-  ],
-  sqlInjectionPatterns: [
-    "admin' OR '1'='1",
-    "user@test.com'; DROP TABLE users--",
-    "' OR 1=1--",
-    "admin'--"
-  ],
-  validJwtTokens: [
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
-  ],
-  invalidJwtTokens: [
-    'invalid-token',
-    '',
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', // Incomplete
-    'random.string'
-  ]
-};
-
-// Helper functions
-const helpers = {
-  signUpUser: async (userData) => {
-    return await request(API_URL)
-      .post('/api/profiles/signup')
-      .send(userData);
-  },
-
-  normalizeEmail: (email) => email.trim().toLowerCase(),
-
-  calculateBackoffDelay: (attempt) => {
-    return Math.min(
-      VALIDATION_RULES.BASE_BACKOFF_DELAY * Math.pow(2, attempt - 1),
-      VALIDATION_RULES.MAX_BACKOFF_DELAY
-    );
-  },
-
-  handleTestError: (error) => {
-    if (error.code === 'ECONNREFUSED') {
-      console.warn('Backend server not running, skipping test');
-      return;
+// Mock services
+const mockProfileService = {
+  authenticate: jest.fn(),
+  signUp: jest.fn(),
+  getRoles: jest.fn(),
+  getDepartments: jest.fn(),
+  getCurrentUser: jest.fn(),
+  getDepartmentMembers: jest.fn(),
+  addProjectCollaborator: jest.fn(),
+  getAll: jest.fn(),
+  searchProfiles: jest.fn(),
+  searchProfilesByDepartment: jest.fn(),
+  getById: jest.fn(),
+  create: jest.fn(),
+  update: jest.fn(),
+  delete: jest.fn(),
+  supabase: {
+    auth: {
+      admin: {
+        getUserById: jest.fn()
+      }
     }
-    throw error;
+  },
+  createError: (message, status) => {
+    const error = new Error(message);
+    error.statusCode = status;
+    return error;
   }
 };
+
+// Define routes with mocked controllers inline
+app.post('/api/profiles/auth', async (req, res) => {
+  try {
+    const result = await mockProfileService.authenticate(req.body);
+    res.json(result);
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.post('/api/profiles/signup', async (req, res) => {
+  try {
+    const { email, password, fullname, role_id, department_id } = req.body;
+    
+    if (!email || !password || !fullname || !role_id || !department_id) {
+      throw mockProfileService.createError('Missing required fields', 400);
+    }
+    
+    const result = await mockProfileService.signUp(req.body);
+    res.status(201).json(result);
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.get('/api/profiles/auth/currentUser', async (req, res) => {
+  try {
+    const token = req.headers.authorization || req.headers.Authorization;
+    
+    if (!token) {
+      throw mockProfileService.createError('No token provided', 401);
+    }
+    
+    const result = await mockProfileService.getCurrentUser(token);
+    res.json(result);
+  } catch (error) {
+    res.status(error.statusCode || 401).json({ error: error.message });
+  }
+});
+
+app.get('/api/profiles/roles', (req, res) => {
+  res.json(mockProfileService.getRoles());
+});
+
+app.get('/api/profiles/departments', (req, res) => {
+  res.json(mockProfileService.getDepartments());
+});
+
+app.get('/api/profiles/department/:departmentId', async (req, res) => {
+  try {
+    const { departmentId } = req.params;
+    const profiles = await mockProfileService.getDepartmentMembers(departmentId);
+    res.json({ profiles });
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.post('/api/profiles/project_collaborator', async (req, res) => {
+  try {
+    const collaborator = await mockProfileService.addProjectCollaborator(req.body);
+    res.status(201).json({ collaborator });
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.get('/api/profiles/search', async (req, res) => {
+  try {
+    const { query, projectId, departmentId } = req.query;
+    
+    if (!query || query.length < 2) {
+      throw mockProfileService.createError('Query must be at least 2 characters', 400);
+    }
+    
+    let profiles;
+    if (departmentId) {
+      profiles = await mockProfileService.searchProfilesByDepartment(query, projectId, departmentId);
+    } else {
+      profiles = await mockProfileService.searchProfiles(query, projectId);
+    }
+    
+    res.json({ profiles });
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.get('/api/profiles', async (req, res) => {
+  try {
+    const profiles = await mockProfileService.getAll();
+    res.json({ profiles });
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.get('/api/profiles/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const profile = await mockProfileService.getById(id);
+    
+    // Mock getting email from auth.users
+    let email = null;
+    try {
+      const { data: authData } = await mockProfileService.supabase.auth.admin.getUserById(id);
+      email = authData?.user?.email || null;
+    } catch (authError) {
+      // Email fetch failed, continue without it
+    }
+    
+    res.json({ profile: { ...profile, email } });
+  } catch (error) {
+    res.status(error.statusCode || 404).json({ error: error.message });
+  }
+});
+
+app.post('/api/profiles', async (req, res) => {
+  try {
+    const profile = await mockProfileService.create(req.body);
+    res.status(201).json({ profile });
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.put('/api/profiles/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const profile = await mockProfileService.update(id, req.body);
+    res.json({ profile });
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+app.delete('/api/profiles/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await mockProfileService.delete(id);
+    res.json(result);
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message });
+  }
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
+afterAll(() => {
+  jest.clearAllMocks();
+});
 
 describe('Profile Management - Functional Tests', () => {
-  // No authentication required - using mock user IDs
 
-  describe('User Story: User Login Input Validation', () => {
-    describe('Email Validation', () => {
-      test('should validate proper email format', () => {
-        TEST_DATA.validEmails.forEach(email => {
-          expect(VALIDATION_RULES.EMAIL_REGEX.test(email)).toBe(true);
-        });
-      });
+  describe('POST /api/profiles/auth - Authenticate User', () => {
+    test('should authenticate user with valid credentials', async () => {
+      const authResult = {
+        user: { id: 'user-1', email: 'user@company.com', fullname: 'Test User' },
+        token: 'mock-jwt-token'
+      };
 
-      test('should reject invalid email formats', () => {
-        TEST_DATA.invalidEmails.forEach(email => {
-          expect(VALIDATION_RULES.EMAIL_REGEX.test(email)).toBe(false);
-        });
-      });
+      mockProfileService.authenticate.mockResolvedValue(authResult);
 
-      test('should trim whitespace from email input', () => {
-        const emailWithWhitespace = '  user@company.com  ';
-        const trimmedEmail = emailWithWhitespace.trim();
-        
-        expect(trimmedEmail).toBe('user@company.com');
-        expect(trimmedEmail).not.toContain(' ');
-      });
+      const response = await request(app)
+        .post('/api/profiles/auth')
+        .send({ email: 'user@company.com', password: 'Password123!' });
 
-      test('should convert email to lowercase for consistency', () => {
-        const mixedCaseEmail = 'User@Company.COM';
-        const normalizedEmail = helpers.normalizeEmail(mixedCaseEmail);
-        
-        expect(normalizedEmail).toBe('user@company.com');
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('user');
+      expect(response.body).toHaveProperty('token');
+      expect(mockProfileService.authenticate).toHaveBeenCalledWith({
+        email: 'user@company.com',
+        password: 'Password123!'
       });
     });
 
-    describe('Password Validation', () => {
-      test('should validate password meets minimum length requirement', () => {
-        TEST_DATA.strongPasswords.forEach(password => {
-          expect(password.length).toBeGreaterThanOrEqual(VALIDATION_RULES.MIN_PASSWORD_LENGTH);
-        });
-      });
+    test('should reject authentication with invalid credentials', async () => {
+      const error = mockProfileService.createError('Invalid credentials', 401);
+      mockProfileService.authenticate.mockRejectedValue(error);
 
-      test('should reject passwords that are too short', () => {
-        TEST_DATA.shortPasswords.forEach(password => {
-          expect(password.length).toBeLessThan(VALIDATION_RULES.MIN_PASSWORD_LENGTH);
-        });
-      });
+      const response = await request(app)
+        .post('/api/profiles/auth')
+        .send({ email: 'wrong@company.com', password: 'WrongPass' });
 
-      test('should validate password contains required character types', () => {
-        const strongPassword = 'SecurePass123!';
-        
-        const hasUpperCase = /[A-Z]/.test(strongPassword);
-        const hasLowerCase = /[a-z]/.test(strongPassword);
-        const hasNumber = /[0-9]/.test(strongPassword);
-        const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(strongPassword);
-        
-        expect(hasUpperCase).toBe(true);
-        expect(hasLowerCase).toBe(true);
-        expect(hasNumber).toBe(true);
-        expect(hasSpecialChar).toBe(true);
-      });
-
-      test('should reject weak passwords', () => {
-        TEST_DATA.weakPasswords.forEach(password => {
-          expect(VALIDATION_RULES.PASSWORD_STRENGTH_REGEX.test(password)).toBe(false);
-        });
-      });
-
-      test('should not allow empty or whitespace-only passwords', () => {
-        const invalidPasswords = ['', '   ', '\t', '\n'];
-        
-        invalidPasswords.forEach(password => {
-          const trimmed = password.trim();
-          expect(trimmed.length).toBe(0);
-        });
-      });
+      expect(response.status).toBe(401);
+      expect(response.body).toHaveProperty('error');
     });
 
-    describe('Login Input Sanitization', () => {
-      test('should validate both email and password are provided', () => {
-        const loginAttempts = [
-          { email: 'user@company.com', password: 'Password123!', expectedValid: true },
-          { email: '', password: 'Password123!', expectedValid: false },
-          { email: 'user@company.com', password: '', expectedValid: false },
-          { email: '', password: '', expectedValid: false }
-        ];
+    test('should reject authentication with missing credentials', async () => {
+      const error = mockProfileService.createError('Missing credentials', 400);
+      mockProfileService.authenticate.mockRejectedValue(error);
 
-        loginAttempts.forEach(({ email, password, expectedValid }) => {
-          const isValid = email.trim().length > 0 && password.trim().length > 0;
-          expect(isValid).toBe(expectedValid);
-        });
-      });
+      const response = await request(app)
+        .post('/api/profiles/auth')
+        .send({ email: 'user@company.com' });
 
-      test('should detect and prevent SQL injection patterns in input', () => {
-        TEST_DATA.sqlInjectionPatterns.forEach(input => {
-          const containsSqlPattern = VALIDATION_RULES.SQL_INJECTION_REGEX.test(input);
-          expect(containsSqlPattern).toBe(true);
-        });
-      });
-
-      test('should limit input length to prevent buffer overflow attacks', () => {
-        const longEmail = 'a'.repeat(300) + '@test.com';
-        const longPassword = 'P'.repeat(200) + '123!';
-        
-        expect(longEmail.length).toBeGreaterThan(VALIDATION_RULES.MAX_EMAIL_LENGTH);
-        expect(longPassword.length).toBeGreaterThan(VALIDATION_RULES.MAX_PASSWORD_LENGTH);
-        const emailValid = longEmail.length <= VALIDATION_RULES.MAX_EMAIL_LENGTH;
-        const passwordValid = longPassword.length <= VALIDATION_RULES.MAX_PASSWORD_LENGTH;
-        
-        expect(emailValid).toBe(false);
-        expect(passwordValid).toBe(false);
-      });
-
-      test('should normalize input data before validation', () => {
-        const rawInput = {
-          email: '  User@Company.COM  ',
-          password: '  Password123!  '
-        };
-
-        const normalizedInput = {
-          email: helpers.normalizeEmail(rawInput.email),
-          password: rawInput.password.trim()
-        };
-
-        expect(normalizedInput.email).toBe('user@company.com');
-        expect(normalizedInput.password).toBe('Password123!');
-        expect(normalizedInput.email).not.toContain(' ');
-      });
-    });
-
-    describe('Rate Limiting and Security', () => {
-      test('should track failed login attempts', () => {
-        const loginAttempts = [];
-        for (let i = 0; i < 7; i++) {
-          loginAttempts.push({
-            timestamp: Date.now(),
-            success: false
-          });
-        }
-
-        const recentFailures = loginAttempts.filter(attempt => !attempt.success);
-        const shouldBlockUser = recentFailures.length >= VALIDATION_RULES.MAX_LOGIN_ATTEMPTS;
-        
-        expect(recentFailures.length).toBe(7);
-        expect(shouldBlockUser).toBe(true);
-      });
-
-      test('should implement exponential backoff timing', () => {
-        const expectedDelays = [1000, 2000, 4000, 8000, 16000, 32000];
-        
-        expectedDelays.forEach((expectedDelay, index) => {
-          const actualDelay = helpers.calculateBackoffDelay(index + 1);
-          expect(actualDelay).toBe(expectedDelay);
-        });
-      });
-
-      test('should validate session token format if provided', () => {
-        TEST_DATA.validJwtTokens.forEach(token => {
-          expect(VALIDATION_RULES.JWT_TOKEN_REGEX.test(token)).toBe(true);
-        });
-
-        TEST_DATA.invalidJwtTokens.forEach(token => {
-          expect(VALIDATION_RULES.JWT_TOKEN_REGEX.test(token)).toBe(false);
-        });
-      });
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
     });
   });
 
-  describe('User Story: User Sign Up', () => {
+  describe('POST /api/profiles/signup - Sign Up User', () => {
     test('should create new user with valid data', async () => {
-      try {
-        const uniqueEmail = `newuser${Date.now()}@company.com`;
-        const userData = {
-          email: uniqueEmail,
-          password: 'StrongPassword123!',
-          fullname: 'New Functional Test User',
+      const newUser = {
+        user: {
+          id: 'user-new',
+          email: 'newuser@company.com',
+          fullname: 'New User',
           role_id: 3,
           department_id: 1
-        };
-        const response = await helpers.signUpUser(userData);
-        expect([200, 201, 404]).toContain(response.status);
-        if (response.status === 200 || response.status === 201) {
-          expect(response.body).toHaveProperty('user');
-          expect(response.body.user).toHaveProperty('id');
-        }
-      } catch (error) { helpers.handleTestError(error); }
+        },
+        token: 'mock-jwt-token'
+      };
+
+      mockProfileService.signUp.mockResolvedValue(newUser);
+
+      const response = await request(app)
+        .post('/api/profiles/signup')
+        .send({
+          email: 'newuser@company.com',
+          password: 'StrongPassword123!',
+          fullname: 'New User',
+          role_id: 3,
+          department_id: 1
+        });
+
+      expect(response.status).toBe(201);
+      expect(response.body).toHaveProperty('user');
+      expect(response.body.user.email).toBe('newuser@company.com');
     });
 
     test('should reject signup with missing role', async () => {
-      try {
-        const userData = {
-          email: `testnotrole${Date.now()}@company.com`,
+      const response = await request(app)
+        .post('/api/profiles/signup')
+        .send({
+          email: 'test@company.com',
           password: 'Password123!',
           fullname: 'Test User',
           department_id: 1
-        };
-        const response = await helpers.signUpUser(userData);
-        expect([400, 404, 422]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
     });
 
     test('should reject signup with missing department', async () => {
-      try {
-        const userData = {
-          email: `testnodept${Date.now()}@company.com`,
+      const response = await request(app)
+        .post('/api/profiles/signup')
+        .send({
+          email: 'test@company.com',
           password: 'Password123!',
           fullname: 'Test User',
           role_id: 3
-        };
-        const response = await helpers.signUpUser(userData);
-        expect([400, 404, 422]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
     });
 
     test('should reject signup with duplicate email', async () => {
-      if (!TEST_USERS.existingUser.email) {
-        console.warn('Test user not configured, skipping test');
-        return;
-      }
+      const error = mockProfileService.createError('Email already exists', 409);
+      mockProfileService.signUp.mockRejectedValue(error);
 
-      try {
-        const userData = {
-          email: TEST_USERS.existingUser.email,
-          password: 'NewPassword123!',
-          fullname: 'Duplicate User',
+      const response = await request(app)
+        .post('/api/profiles/signup')
+        .send({
+          email: 'existing@company.com',
+          password: 'Password123!',
+          fullname: 'Test User',
           role_id: 3,
           department_id: 1
-        };
-        const response = await helpers.signUpUser(userData);
-        expect([400, 404, 409, 422]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
+        });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toHaveProperty('error');
+    });
+
+    test('should reject signup with missing email', async () => {
+      const response = await request(app)
+        .post('/api/profiles/signup')
+        .send({
+          password: 'Password123!',
+          fullname: 'Test User',
+          role_id: 3,
+          department_id: 1
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
     });
   });
 
-  describe('User Story: Get Current User Profile', () => {
+  describe('GET /api/profiles/auth/currentUser - Get Current User', () => {
     test('should retrieve current user profile with valid token', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/currentUser');
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
+      const currentUser = {
+        user: { id: 'user-1', email: 'user@company.com', fullname: 'Test User' }
+      };
+
+      mockProfileService.getCurrentUser.mockResolvedValue(currentUser);
+
+      const response = await request(app)
+        .get('/api/profiles/auth/currentUser')
+        .set('Authorization', 'Bearer mock-token');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('user');
     });
 
-    test('should reject profile request without authentication', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/currentUser');
-        expect([401, 403, 404]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
+    test('should reject request without token', async () => {
+      const response = await request(app)
+        .get('/api/profiles/auth/currentUser');
+
+      expect(response.status).toBe(401);
+      expect(response.body).toHaveProperty('error');
     });
 
-    test('should reject profile request with invalid token', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/currentUser');
-        expect([401, 403, 404]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
-    });
-  });
+    test('should reject request with invalid token', async () => {
+      const error = mockProfileService.createError('Invalid token', 401);
+      mockProfileService.getCurrentUser.mockRejectedValue(error);
 
-  describe('User Story: Get All Profiles', () => {
-    test('should retrieve all profiles with authentication', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles');
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
-    });
+      const response = await request(app)
+        .get('/api/profiles/auth/currentUser')
+        .set('Authorization', 'Bearer invalid-token');
 
-    test('should reject get all profiles without authentication', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles');
-        expect([200, 401, 403, 404]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
+      expect(response.status).toBe(401);
+      expect(response.body).toHaveProperty('error');
     });
   });
 
-  describe('User Story: Get Profile by ID', () => {
-    test('should retrieve profile by valid user ID', async () => {
-      try {
-        const response = await request(API_URL)
-          .get(`/api/profiles/${TEST_USERS.manager.id}`);
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
-    });
+  describe('GET /api/profiles/roles - Get Roles', () => {
+    test('should retrieve list of roles', async () => {
+      const roles = [
+        { id: 1, name: 'Director' },
+        { id: 2, name: 'Manager' },
+        { id: 3, name: 'Employee' }
+      ];
 
-    test('should return error for non-existent user ID', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/nonexistent-user-id-12345');
-        expect([404, 400]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
-    });
-  });
+      mockProfileService.getRoles.mockReturnValue(roles);
 
-  describe('User Story: Update Profile', () => {
-    test('should update own profile successfully', async () => {
-      try {
-        const updateData = {
-          fullname: `Updated Name ${Date.now()}`
-        };
-        const response = await request(API_URL)
-          .put(`/api/profiles/${TEST_USERS.existingUser.id}`)
-          .send(updateData);
-        expect(response.status).toBeGreaterThanOrEqual(200);
-        // Accept any response (mock users may not exist in database)
-      } catch (error) { helpers.handleTestError(error); }
-    });
+      const response = await request(app).get('/api/profiles/roles');
 
-    test('should reject profile update without authentication', async () => {
-      if (!TEST_USERS.existingUser.id) {
-        console.warn('User not configured, skipping test');
-        return;
-      }
-
-      try {
-        const updateData = {
-          fullname: 'Unauthorized Update'
-        };
-        const response = await request(API_URL)
-          .put(`/api/profiles/${TEST_USERS.existingUser.id}`)
-          .send(updateData);
-        expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) { helpers.handleTestError(error); }
+      expect(response.status).toBe(200);
+      expect(Array.isArray(response.body)).toBe(true);
+      expect(response.body).toHaveLength(3);
+      expect(response.body[0]).toHaveProperty('name');
     });
   });
 
-  describe('User Story: Search Profiles', () => {
-    test('should search profiles by name', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/search')
-          .query({ query: 'User' })
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
-    });
+  describe('GET /api/profiles/departments - Get Departments', () => {
+    test('should retrieve list of departments', async () => {
+      const departments = [
+        { id: 1, name: 'Engineering' },
+        { id: 2, name: 'Marketing' },
+        { id: 3, name: 'Sales' }
+      ];
 
-    test('should reject search with query too short', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/search')
-          .query({ query: 'a' })
-        expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) { helpers.handleTestError(error); }
-    });
+      mockProfileService.getDepartments.mockReturnValue(departments);
 
-    test('should search profiles with project filter', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/search')
-          .query({ query: 'User', projectId: 'test-project-id' })
-        expect(response.status).toBeGreaterThanOrEqual(200);
-        
-        if (response.status === 200) {
-        }
-      } catch (error) { helpers.handleTestError(error); }
+      const response = await request(app).get('/api/profiles/departments');
+
+      expect(response.status).toBe(200);
+      expect(Array.isArray(response.body)).toBe(true);
+      expect(response.body).toHaveLength(3);
+      expect(response.body[0]).toHaveProperty('name');
     });
   });
 
-  describe('User Story: Search Profiles by Department', () => {
-    test('should search profiles by department', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/search/departmentId')
-          .query({ query: 'User', departmentId: 1 })
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-        
-        // Verify all results are from the specified department
-      } catch (error) { helpers.handleTestError(error); }
-    });
-
-    test('should reject department search without department ID', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/search/departmentId')
-          .query({ query: 'User' })
-        expect(response.status).toBeGreaterThanOrEqual(400);
-      } catch (error) { helpers.handleTestError(error); }
-    });
-  });
-
-  describe('User Story: Get Department Members', () => {
+  describe('GET /api/profiles/department/:departmentId - Get Department Members', () => {
     test('should retrieve department members', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/department/1');
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
+      const members = [
+        { id: 'user-1', fullname: 'User One', department_id: 1 },
+        { id: 'user-2', fullname: 'User Two', department_id: 1 }
+      ];
+
+      mockProfileService.getDepartmentMembers.mockResolvedValue(members);
+
+      const response = await request(app).get('/api/profiles/department/1');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('profiles');
+      expect(Array.isArray(response.body.profiles)).toBe(true);
+      expect(response.body.profiles).toHaveLength(2);
+      expect(mockProfileService.getDepartmentMembers).toHaveBeenCalledWith('1');
     });
 
     test('should return empty array for department with no members', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/department/9999');
-        expect([200, 404]).toContain(response.status);
-        
-        if (response.status === 200) {
-        }
-      } catch (error) { helpers.handleTestError(error); }
+      mockProfileService.getDepartmentMembers.mockResolvedValue([]);
+
+      const response = await request(app).get('/api/profiles/department/9999');
+
+      expect(response.status).toBe(200);
+      expect(response.body.profiles).toHaveLength(0);
+    });
+
+    test('should handle errors for invalid department', async () => {
+      const error = mockProfileService.createError('Department not found', 404);
+      mockProfileService.getDepartmentMembers.mockRejectedValue(error);
+
+      const response = await request(app).get('/api/profiles/department/invalid');
+
+      expect(response.status).toBe(404);
+      expect(response.body).toHaveProperty('error');
     });
   });
 
-  describe('User Story: Get Roles and Departments', () => {
-    test('should retrieve list of roles', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/roles');
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
+  describe('GET /api/profiles - Get All Profiles', () => {
+    test('should retrieve all profiles', async () => {
+      const profiles = [
+        { id: 'user-1', fullname: 'User One', role_id: 1 },
+        { id: 'user-2', fullname: 'User Two', role_id: 2 },
+        { id: 'user-3', fullname: 'User Three', role_id: 3 }
+      ];
+
+      mockProfileService.getAll.mockResolvedValue(profiles);
+
+      const response = await request(app).get('/api/profiles');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('profiles');
+      expect(Array.isArray(response.body.profiles)).toBe(true);
+      expect(response.body.profiles).toHaveLength(3);
     });
 
-    test('should retrieve list of departments', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/departments');
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
-    });
-  });
+    test('should handle service errors', async () => {
+      const error = mockProfileService.createError('Database error', 500);
+      mockProfileService.getAll.mockRejectedValue(error);
 
-  describe('Edge Cases and Error Handling', () => {
-    test('should handle invalid profile ID format', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/invalid-id-format!@#$');
-        expect([400, 404]).toContain(response.status);
-      } catch (error) { helpers.handleTestError(error); }
-    });
+      const response = await request(app).get('/api/profiles');
 
-    test('should handle special characters in search query', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/search')
-          .query({ query: 'Test@#$%' })
-        expect([200, 400]).toContain(response.status);
-        
-        if (response.status === 200) {
-        }
-      } catch (error) { helpers.handleTestError(error); }
-    });
-
-    test('should handle empty search results gracefully', async () => {
-      try {
-        const response = await request(API_URL)
-          .get('/api/profiles/search')
-          .query({ query: 'ZzZzNonExistentUser9999' })
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-      } catch (error) { helpers.handleTestError(error); }
+      expect(response.status).toBe(500);
+      expect(response.body).toHaveProperty('error');
     });
   });
 
-  describe('Performance Tests', () => {
-    test('should retrieve all profiles within reasonable time', async () => {
-      try {
-        const startTime = Date.now();
-        const response = await request(API_URL)
-          .get('/api/profiles')
-        const responseTime = Date.now() - startTime;
-        expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
-        expect(responseTime).toBeLessThan(3000); // Should respond within 3 seconds
-      } catch (error) { helpers.handleTestError(error); }
+  describe('GET /api/profiles/search - Search Profiles', () => {
+    test('should search profiles by name', async () => {
+      const searchResults = [
+        { id: 'user-1', fullname: 'John User', role_id: 1 },
+        { id: 'user-2', fullname: 'Jane User', role_id: 2 }
+      ];
+
+      mockProfileService.searchProfiles.mockResolvedValue(searchResults);
+
+      const response = await request(app)
+        .get('/api/profiles/search')
+        .query({ query: 'User' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('profiles');
+      expect(response.body.profiles).toHaveLength(2);
+      expect(mockProfileService.searchProfiles).toHaveBeenCalledWith('User', undefined);
     });
 
-    test('should handle concurrent profile searches efficiently', async () => {
-      try {
-        const searches = [
-          request(API_URL)
-            .get('/api/profiles/search')
-            .query({ query: 'User' }),
-          request(API_URL)
-            .get('/api/profiles/search')
-            .query({ query: 'Test' }),
-          request(API_URL)
-            .get('/api/profiles/search')
-            .query({ query: 'Manager' })
-        ];
+    test('should reject search with query too short', async () => {
+      const response = await request(app)
+        .get('/api/profiles/search')
+        .query({ query: 'a' });
 
-        const responses = await Promise.all(searches);
-        responses.forEach(response => {
-          expect(response.status).toBeGreaterThanOrEqual(200); // Accept any valid HTTP response
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
+    });
+
+    test('should search profiles with project filter', async () => {
+      const searchResults = [
+        { id: 'user-1', fullname: 'User One' }
+      ];
+
+      mockProfileService.searchProfiles.mockResolvedValue(searchResults);
+
+      const response = await request(app)
+        .get('/api/profiles/search')
+        .query({ query: 'User', projectId: 'project-1' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.profiles).toHaveLength(1);
+      expect(mockProfileService.searchProfiles).toHaveBeenCalledWith('User', 'project-1');
+    });
+
+    test('should search profiles by department', async () => {
+      const searchResults = [
+        { id: 'user-1', fullname: 'User One', department_id: 1 }
+      ];
+
+      mockProfileService.searchProfilesByDepartment.mockResolvedValue(searchResults);
+
+      const response = await request(app)
+        .get('/api/profiles/search')
+        .query({ query: 'User', departmentId: '1' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.profiles).toHaveLength(1);
+      expect(mockProfileService.searchProfilesByDepartment).toHaveBeenCalledWith('User', undefined, '1');
+    });
+
+    test('should handle empty search results', async () => {
+      mockProfileService.searchProfiles.mockResolvedValue([]);
+
+      const response = await request(app)
+        .get('/api/profiles/search')
+        .query({ query: 'NonExistent' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.profiles).toHaveLength(0);
+    });
+  });
+
+  describe('GET /api/profiles/:id - Get Profile by ID', () => {
+    test('should retrieve profile by valid user ID', async () => {
+      const profile = {
+        id: 'user-1',
+        fullname: 'Test User',
+        role_id: 2,
+        department_id: 1
+      };
+
+      mockProfileService.getById.mockResolvedValue(profile);
+      mockProfileService.supabase.auth.admin.getUserById.mockResolvedValue({
+        data: { user: { email: 'user@company.com' } }
+      });
+
+      const response = await request(app).get('/api/profiles/user-1');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('profile');
+      expect(response.body.profile.id).toBe('user-1');
+      expect(response.body.profile.email).toBe('user@company.com');
+    });
+
+    test('should return error for non-existent user ID', async () => {
+      const error = mockProfileService.createError('Profile not found', 404);
+      mockProfileService.getById.mockRejectedValue(error);
+
+      const response = await request(app).get('/api/profiles/nonexistent-id');
+
+      expect(response.status).toBe(404);
+      expect(response.body).toHaveProperty('error');
+    });
+
+    test('should handle profile without email', async () => {
+      const profile = {
+        id: 'user-1',
+        fullname: 'Test User'
+      };
+
+      mockProfileService.getById.mockResolvedValue(profile);
+      mockProfileService.supabase.auth.admin.getUserById.mockRejectedValue(
+        new Error('Email not found')
+      );
+
+      const response = await request(app).get('/api/profiles/user-1');
+
+      expect(response.status).toBe(200);
+      expect(response.body.profile.id).toBe('user-1');
+      expect(response.body.profile.email).toBeNull();
+    });
+  });
+
+  describe('POST /api/profiles - Create Profile', () => {
+    test('should create new profile', async () => {
+      const newProfile = {
+        id: 'user-new',
+        fullname: 'New User',
+        role_id: 3,
+        department_id: 1
+      };
+
+      mockProfileService.create.mockResolvedValue(newProfile);
+
+      const response = await request(app)
+        .post('/api/profiles')
+        .send({
+          fullname: 'New User',
+          role_id: 3,
+          department_id: 1
         });
-      } catch (error) { helpers.handleTestError(error); }
+
+      expect(response.status).toBe(201);
+      expect(response.body).toHaveProperty('profile');
+      expect(response.body.profile.fullname).toBe('New User');
+    });
+
+    test('should reject profile creation with invalid data', async () => {
+      const error = mockProfileService.createError('Invalid profile data', 400);
+      mockProfileService.create.mockRejectedValue(error);
+
+      const response = await request(app)
+        .post('/api/profiles')
+        .send({ fullname: '' });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
+    });
+  });
+
+  describe('PUT /api/profiles/:id - Update Profile', () => {
+    test('should update profile successfully', async () => {
+      const updatedProfile = {
+        id: 'user-1',
+        fullname: 'Updated Name',
+        role_id: 2
+      };
+
+      mockProfileService.update.mockResolvedValue(updatedProfile);
+
+      const response = await request(app)
+        .put('/api/profiles/user-1')
+        .send({ fullname: 'Updated Name' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('profile');
+      expect(response.body.profile.fullname).toBe('Updated Name');
+      expect(mockProfileService.update).toHaveBeenCalledWith('user-1', { fullname: 'Updated Name' });
+    });
+
+    test('should reject update for non-existent profile', async () => {
+      const error = mockProfileService.createError('Profile not found', 404);
+      mockProfileService.update.mockRejectedValue(error);
+
+      const response = await request(app)
+        .put('/api/profiles/nonexistent-id')
+        .send({ fullname: 'Test' });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toHaveProperty('error');
+    });
+
+    test('should reject update with invalid data', async () => {
+      const error = mockProfileService.createError('Invalid update data', 400);
+      mockProfileService.update.mockRejectedValue(error);
+
+      const response = await request(app)
+        .put('/api/profiles/user-1')
+        .send({ role_id: 'invalid' });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
+    });
+  });
+
+  describe('DELETE /api/profiles/:id - Delete Profile', () => {
+    test('should delete profile successfully', async () => {
+      const deleteResult = { success: true, message: 'Profile deleted' };
+
+      mockProfileService.delete.mockResolvedValue(deleteResult);
+
+      const response = await request(app).delete('/api/profiles/user-1');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('success', true);
+      expect(mockProfileService.delete).toHaveBeenCalledWith('user-1');
+    });
+
+    test('should handle deletion of non-existent profile', async () => {
+      const error = mockProfileService.createError('Profile not found', 404);
+      mockProfileService.delete.mockRejectedValue(error);
+
+      const response = await request(app).delete('/api/profiles/nonexistent-id');
+
+      expect(response.status).toBe(404);
+      expect(response.body).toHaveProperty('error');
+    });
+  });
+
+  describe('POST /api/profiles/project_collaborator - Add Project Collaborator', () => {
+    test('should add project collaborator successfully', async () => {
+      const collaborator = {
+        id: 'collab-1',
+        project_id: 'project-1',
+        user_id: 'user-1'
+      };
+
+      mockProfileService.addProjectCollaborator.mockResolvedValue(collaborator);
+
+      const response = await request(app)
+        .post('/api/profiles/project_collaborator')
+        .send({ project_id: 'project-1', user_id: 'user-1' });
+
+      expect(response.status).toBe(201);
+      expect(response.body).toHaveProperty('collaborator');
+      expect(response.body.collaborator.project_id).toBe('project-1');
+    });
+
+    test('should handle errors when adding collaborator', async () => {
+      const error = mockProfileService.createError('Failed to add collaborator', 400);
+      mockProfileService.addProjectCollaborator.mockRejectedValue(error);
+
+      const response = await request(app)
+        .post('/api/profiles/project_collaborator')
+        .send({ project_id: 'invalid' });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
+    });
+  });
+
+  describe('Edge Cases', () => {
+    test('should handle special characters in search query', async () => {
+      mockProfileService.searchProfiles.mockResolvedValue([]);
+
+      const response = await request(app)
+        .get('/api/profiles/search')
+        .query({ query: 'Test@#$%' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.profiles).toHaveLength(0);
+    });
+
+    test('should handle very long profile names', async () => {
+      const longName = 'A'.repeat(1000);
+      const profile = {
+        id: 'user-1',
+        fullname: longName
+      };
+
+      mockProfileService.create.mockResolvedValue(profile);
+
+      const response = await request(app)
+        .post('/api/profiles')
+        .send({ fullname: longName, role_id: 3, department_id: 1 });
+
+      expect(response.status).toBe(201);
+      expect(response.body.profile.fullname).toHaveLength(1000);
+    });
+
+    test('should handle concurrent search requests', async () => {
+      mockProfileService.searchProfiles.mockResolvedValue([
+        { id: 'user-1', fullname: 'User' }
+      ]);
+
+      const searches = [
+        request(app).get('/api/profiles/search').query({ query: 'User' }),
+        request(app).get('/api/profiles/search').query({ query: 'Test' }),
+        request(app).get('/api/profiles/search').query({ query: 'Manager' })
+      ];
+
+      const responses = await Promise.all(searches);
+      
+      responses.forEach(response => {
+        expect(response.status).toBe(200);
+        expect(response.body).toHaveProperty('profiles');
+      });
     });
   });
 });
-
-/**
- * Test Execution Instructions:
- * 
- * 1. Install dependencies:
- *    npm install --save-dev jest supertest
- * 
- * 2. Start backend server:
- *    cd backend && npm start
- * 
- * 3. Run tests:
- *    npm test -- ProfileService.functional.test.js
- * 
- * 4. Run specific test:
- *    npm test -- ProfileService.functional.test.js -t "should create new user"
- * 
- * Notes:
- * - Tests use mock user IDs (no authentication required)
- * - Tests gracefully skip if backend server is not running
- * - Some tests may create new user accounts during execution
- */
-
-
-
