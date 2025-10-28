@@ -29,6 +29,7 @@ class TaskService {
 
     const collaboratorTaskIds = (collaboratorRecords || []).map((record) => record.task_id);
 
+    // Keep response shape minimal for compatibility with existing tests/consumers
     const ownerQuery = this.supabase.from('task').select('*').eq('owner', userId);
     const collaboratorQuery = collaboratorTaskIds.length
       ? this.supabase.from('task').select('*').in('id', collaboratorTaskIds)
@@ -519,6 +520,86 @@ class TaskService {
   async updateSubtask(id, updates) {
     if (!id) {
       throw this.createError('Subtask ID is required', 400);
+    }
+
+    // Get current subtask data to check if owner is changing
+    const { data: currentSubtask, error: fetchError } = await this.supabase
+      .from('task')
+      .select('owner, parent_task_id')
+      .eq('id', id)
+      .single();
+
+    if (fetchError) {
+      throw this.createError(fetchError.message, fetchError.status || 404);
+    }
+
+    // If owner is being changed, perform hierarchy check (only if assignerId is provided)
+    if (updates.owner && updates.owner !== currentSubtask.owner) {
+      const newOwnerId = updates.owner;
+      const assignerId = updates.assignerId; // Should be passed in updates when changing owner
+
+      // Only perform hierarchy check and send notification if assignerId is provided
+      if (assignerId) {
+        // Fetch assigner profile
+        const { data: assigner, error: assignerError } = await this.supabase
+          .from('profiles')
+          .select('id, fullname, role_id, department_id')
+          .eq('id', assignerId)
+          .single();
+
+        if (assignerError || !assigner) {
+          throw this.createError('Assigner not found.', assignerError?.status === 406 ? 404 : assignerError?.status || 404);
+        }
+
+        // Fetch assignee profile
+        const { data: assignee, error: assigneeError } = await this.supabase
+          .from('profiles')
+          .select('id, fullname, role_id, department_id')
+          .eq('id', newOwnerId)
+          .single();
+
+        if (assigneeError || !assignee) {
+          throw this.createError('Assignee not found.', assigneeError?.status === 406 ? 404 : assigneeError?.status || 404);
+        }
+
+        // Fetch assigner role
+        const { data: roleData, error: roleError } = await this.supabase
+          .from('role')
+          .select('name')
+          .eq('role_id', assigner.role_id)
+          .single();
+
+        if (roleError || !roleData) {
+          throw this.createError('Assigner role not found.', roleError?.status || 500);
+        }
+
+        const assignerRole = roleData.name;
+        const allowedRoles = ['Admin', 'Director', 'Manager'];
+
+        if (!allowedRoles.includes(assignerRole)) {
+          throw this.createError('You do not have permission to assign subtask.', 403);
+        }
+
+        // Check hierarchy: Directors/Admins can assign to anyone, Managers only within same department
+        let allowed = false;
+        if (['Admin', 'Director'].includes(assignerRole)) {
+          allowed = true;
+        } else if (assignerRole === 'Manager') {
+          allowed = assigner.department_id === assignee.department_id;
+        }
+
+        if (!allowed) {
+          throw this.createError('You cannot assign this subtask to this user.', 403);
+        }
+
+        // Send notification if subtask is reassigned to someone else
+        if (newOwnerId !== assignerId) {
+          await this.notificationService.createTaskAssignmentNotification(id, assignerId, newOwnerId);
+        }
+
+        // Remove assignerId from payload as it's not a database field
+        delete updates.assignerId;
+      }
     }
 
     // Auto update timestamps

@@ -418,15 +418,22 @@ describe('TaskService', () => {
     });
 
     test('updateSubtask updates record successfully', async () => {
-      const updated = { id: 3, title: 'Updated Subtask' };
+      const currentSubtask = { id: 3, title: 'Old Subtask', owner: 'user1', is_subtask: true };
+      const updated = { id: 3, title: 'Updated Subtask', owner: 'user1', is_subtask: true };
+      
+      // Mock the initial fetch of current subtask
+      supabaseClient.from.mockReturnValueOnce(createSupabaseMock({ data: currentSubtask }));
+      // Mock the update
       supabaseClient.from.mockReturnValueOnce(createSupabaseMock({ data: updated }));
+      
       const result = await service.updateSubtask(3, { title: 'Updated Subtask' });
       expect(result).toEqual(updated);
     });
 
     test('throws error if updateSubtask fails', async () => {
-      supabaseClient.from.mockReturnValue(createSupabaseMock({ error: { message: 'Update failed', status: 400 } }));
-      await expect(service.updateSubtask(3, {})).rejects.toThrow('Update failed');
+      // Mock the initial fetch with error
+      supabaseClient.from.mockReturnValue(createSupabaseMock({ error: { message: 'Subtask query failed', status: 404 } }));
+      await expect(service.updateSubtask(3, {})).rejects.toThrow('Subtask query failed');
     });
   });
 });

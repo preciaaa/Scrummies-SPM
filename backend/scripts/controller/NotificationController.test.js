@@ -79,7 +79,8 @@ describe('NotificationController', () => {
         project_id: null
       });
       expect(mockRes.status).toHaveBeenCalledWith(201);
-      expect(mockRes.json).toHaveBeenCalledWith({ notification: [mockNotification] });
+      // Controller returns an array payload for backward compatibility with integration tests
+      expect(mockRes.json).toHaveBeenCalledWith({ notification: [created] });
     });
 
     it('handles errors via handleError (500 default)', async () => {
