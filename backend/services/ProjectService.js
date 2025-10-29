@@ -80,7 +80,7 @@ class ProjectService {
     return Boolean(data && data.length > 0);
   }
 
-  async create({ title, description, owner } = {}) {
+  async create({ title, description=null, owner } = {}) {
     const trimmedTitle = (title || '').trim();
     const trimmedDescription = (description || '').trim() || null;
 
@@ -121,15 +121,18 @@ class ProjectService {
       .from('project')
       .select('*')
       .eq('id', id)
-      .single();
+      .maybeSingle(); // <-- use maybeSingle here
 
     if (error) {
-      const status = error.status === 406 ? 404 : error.status || 404;
+      const status = error.status === 406 ? 404 : error.status || 500;
       throw this.createError(error.message, status);
     }
 
+    if (!data) throw this.createError('Project not found', 404);
+
     return data;
   }
+
   
   async getAllUserProjects(userId) {
     if (!userId) {
@@ -314,7 +317,7 @@ class ProjectService {
     return data;
   }
 
-  async inviteCollaborator({ project_id, collaborator_id, invited_by }) {
+  async inviteCollaborator({ project_id, collaborator_id, invited_by=null }) {
     console.log('inviteCollaborator called', { project_id, collaborator_id, invited_by });
     if (!project_id || !collaborator_id) {
       throw this.createError('project_id and collaborator_id are required', 400);
@@ -370,7 +373,7 @@ class ProjectService {
         notification: 'You have been invited to collaborate on a project',
         type: 'project_invitation',
         received_by: collaborator_id,
-        project_id
+        project_id: project_id
       });
       console.log('✅ Invitation notification created');
       

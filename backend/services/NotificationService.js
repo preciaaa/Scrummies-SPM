@@ -42,11 +42,19 @@ class NotificationService {
     return data || null;
   }
 
-  async createNotification({ notification, type, received_by, task_id = null }) {
+  async createNotification({ notification, type, received_by, task_id = null, project_id = null }) {
     // Validate required fields
     if (!notification || !type || !received_by) {
       throw this.createError('notification, type, and received_by are required', 400);
-    }
+    };
+
+    const payload = {
+      notification,
+      type,
+      received_by,
+      task_id,
+      project_id
+    };
 
     const { data, error } = await this.supabase
       .from('notification')

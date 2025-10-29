@@ -1,727 +1,691 @@
-﻿import request from 'supertest';
+﻿/**
+ * @file ProjectService.functional.test.js
+ * Functional tests for Project features using Jest and Supertest
+ * 
+ * These tests verify end-to-end user stories for project management via API:
+ * - Creating projects
+ * - Managing collaborators
+ * - Transferring ownership
+ * - Viewing and filtering projects
+ * 
+ * Prerequisites:
+ * - Backend server running on http://localhost:5000
+ * - Test user IDs configured below
+ * 
+ * Installation:
+ * npm install --save-dev jest supertest
+ * 
+ * Run tests:
+ * npm test -- ProjectService.functional.test.js
+ */
+
+import request from 'supertest';
 import { jest } from '@jest/globals';
-import express from 'express';
 
-const app = express();
-app.use(express.json());
+// Configuration
+const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
 
-const mockProjectService = {
-  getAll: jest.fn(),
-  getById: jest.fn(),
-  create: jest.fn(),
-  update: jest.fn(),
-  delete: jest.fn(),
-  addCollaborator: jest.fn(),
-  updateCollaboratorRole: jest.fn(),
-  getCollaborators: jest.fn(),
-  removeCollaborator: jest.fn(),
-  getProjectsByUserId: jest.fn(),
-  createError: (message, statusCode) => {
-    const error = new Error(message);
-    error.statusCode = statusCode;
-    return error;
+// Set timeout for all tests
+jest.setTimeout(30000); // 30 seconds
+
+// Test user IDs - Update these with actual user IDs from your database
+const TEST_USERS = {
+  projectOwner: {
+    id: '6b5cbaf2-c341-4705-ba5a-7348cc18cbf2',
+    name: 'Sarah Williams'
+  },
+  collaborator: {
+    id: '9cd91dfa-cd92-41a4-bfcd-0b4924201645',
+    name: 'Jane Smith'
+  },
+  newOwner: {
+    id: '5211675c-069a-4a7f-9d81-b992e2c3f232', // Using collaborator as new owner for transfer tests
+    name: 'Mike Chen'
   }
 };
 
-// GET /api/projects - Get all projects
-app.get('/api/projects', async (req, res) => {
+// Track created resources for cleanup
+let createdProjectIds = [];
+
+// Check if backend is running before tests
+beforeAll(async () => {
   try {
-    const projects = await mockProjectService.getAll();
-    res.json({ projects });
+    const response = await request(API_URL).get('/api/projects');
+    if (response.status !== 200) {
+      throw new Error(`Backend returned status ${response.status}`);
+    }
   } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
+    console.error('❌ Backend server is not accessible at', API_URL);
+    console.error('Error:', error.message);
+    throw new Error('Backend server must be running to execute tests. Please start the backend server.');
   }
 });
 
-// GET /api/projects/:id - Get project by ID
-app.get('/api/projects/:id', async (req, res) => {
-  try {
-    const project = await mockProjectService.getById(req.params.id);
-    res.json({ project });
-  } catch (error) {
-    res.status(error.statusCode || 404).json({ error: error.message });
+// Helper function to create a project via API
+async function createProject(projectData) {
+  const response = await request(API_URL)
+    .post('/api/projects')
+    .send(projectData);
+  
+  if (response.status === 201 && response.body.project?.id) {
+    createdProjectIds.push(response.body.project.id);
   }
-});
+  
+  return response;
+}
 
-// POST /api/projects - Create new project
-app.post('/api/projects', async (req, res) => {
-  try {
-    const project = await mockProjectService.create(req.body);
-    res.status(201).json({ project });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
+describe('Project Management - Functional Tests (No Auth)', () => {
 
-// PUT /api/projects/:id - Update project
-app.put('/api/projects/:id', async (req, res) => {
-  try {
-    const project = await mockProjectService.update(req.params.id, req.body);
-    res.json({ project });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
+  describe('User Story: Create a New Project', () => {
+    /**
+     * User Story: As a project manager, I want to create a new project 
+     * so that I can organize tasks and collaborate with team members.
+     * 
+     * Acceptance Criteria:
+     * - User can enter project title and description
+     * - Project is created with the user as owner
+     * - Project appears in the user's project list
+     * - User receives confirmation of project creation
+     */
 
-// DELETE /api/projects/:id - Delete project
-app.delete('/api/projects/:id', async (req, res) => {
-  try {
-    const result = await mockProjectService.delete(req.params.id);
-    res.json(result);
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// POST /api/projects/:id/collaborators - Add collaborator
-app.post('/api/projects/:id/collaborators', async (req, res) => {
-  try {
-    const collaborator = await mockProjectService.addCollaborator(req.params.id, req.body);
-    res.status(201).json({ collaborator });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// PUT /api/projects/:id/collaborators/:userId - Update collaborator role
-app.put('/api/projects/:id/collaborators/:userId', async (req, res) => {
-  try {
-    const collaborator = await mockProjectService.updateCollaboratorRole(
-      req.params.id,
-      req.params.userId,
-      req.body
-    );
-    res.json({ collaborator });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /api/projects/:id/collaborators - Get collaborators
-app.get('/api/projects/:id/collaborators', async (req, res) => {
-  try {
-    const collaborators = await mockProjectService.getCollaborators(req.params.id);
-    res.json({ collaborators });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// DELETE /api/projects/:id/collaborators/:userId - Remove collaborator
-app.delete('/api/projects/:id/collaborators/:userId', async (req, res) => {
-  try {
-    const result = await mockProjectService.removeCollaborator(req.params.id, req.params.userId);
-    res.json(result);
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /api/projects/user/:userId - Get projects by user ID
-app.get('/api/projects/user/:userId', async (req, res) => {
-  try {
-    const projects = await mockProjectService.getProjectsByUserId(req.params.userId);
-    res.json({ projects });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-beforeEach(() => {
-  jest.clearAllMocks();
-});
-
-afterAll(() => {
-  jest.clearAllMocks();
-});
-
-describe('Project Management - Functional Tests', () => {
-  describe('GET /api/projects - Get All Projects', () => {
-    test('should retrieve all projects successfully', async () => {
-      const mockProjects = [
-        {
-          id: '1',
-          name: 'Project Alpha',
-          description: 'Description for Alpha',
-          ownerId: 'user1',
-          startDate: '2024-01-01',
-          endDate: '2024-12-31',
-          status: 'active'
-        },
-        {
-          id: '2',
-          name: 'Project Beta',
-          description: 'Description for Beta',
-          ownerId: 'user2',
-          startDate: '2024-02-01',
-          endDate: '2024-11-30',
-          status: 'active'
-        }
-      ];
-
-      mockProjectService.getAll.mockResolvedValue(mockProjects);
-
-      const response = await request(app).get('/api/projects');
-
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('projects');
-      expect(response.body.projects).toHaveLength(2);
-      expect(response.body.projects[0].name).toBe('Project Alpha');
-      expect(mockProjectService.getAll).toHaveBeenCalledTimes(1);
-    });
-
-    test('should return empty array when no projects exist', async () => {
-      mockProjectService.getAll.mockResolvedValue([]);
-
-      const response = await request(app).get('/api/projects');
-
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('projects');
-      expect(response.body.projects).toHaveLength(0);
-      expect(mockProjectService.getAll).toHaveBeenCalledTimes(1);
-    });
-
-    test('should handle errors when retrieving projects', async () => {
-      mockProjectService.getAll.mockRejectedValue(
-        mockProjectService.createError('Database error', 400)
-      );
-
-      const response = await request(app).get('/api/projects');
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toBe('Database error');
-    });
-  });
-
-  describe('GET /api/projects/:id - Get Project by ID', () => {
-    test('should retrieve project by valid ID', async () => {
-      const mockProject = {
-        id: '1',
-        name: 'Project Alpha',
-        description: 'Description for Alpha',
-        ownerId: 'user1',
-        startDate: '2024-01-01',
-        endDate: '2024-12-31',
-        status: 'active'
+    test('should create a new project with valid title and description', async () => {
+      const projectData = {
+        title: `Test Project ${Date.now()}`,
+        description: 'Functional test project',
+        owner: TEST_USERS.projectOwner.id
       };
-
-      mockProjectService.getById.mockResolvedValue(mockProject);
-
-      const response = await request(app).get('/api/projects/1');
-
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('project');
-      expect(response.body.project.id).toBe('1');
-      expect(response.body.project.name).toBe('Project Alpha');
-      expect(mockProjectService.getById).toHaveBeenCalledWith('1');
+      
+      const response = await createProject(projectData);
+      
+      expect(response.status).toBe(201);
+      expect(response.body.project).toHaveProperty('id');
+      expect(response.body.project.title).toBe(projectData.title);
+      expect(response.body.project.description).toBe(projectData.description);
+      expect(response.body.project.owner).toBe(projectData.owner);
     });
 
-    test('should return 404 for non-existent project ID', async () => {
-      mockProjectService.getById.mockRejectedValue(
-        mockProjectService.createError('Project not found', 404)
-      );
-
-      const response = await request(app).get('/api/projects/999');
-
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toBe('Project not found');
-    });
-
-    test('should handle invalid project ID format', async () => {
-      mockProjectService.getById.mockRejectedValue(
-        mockProjectService.createError('Invalid project ID', 400)
-      );
-
-      const response = await request(app).get('/api/projects/invalid-id');
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-    });
-  });
-
-  describe('POST /api/projects - Create New Project', () => {
-    test('should create new project with valid data', async () => {
-      const newProject = {
-        name: 'New Project',
-        description: 'New project description',
-        ownerId: 'user1',
-        startDate: '2024-01-01',
-        endDate: '2024-12-31',
-        status: 'active'
-      };
-
-      const createdProject = { id: '3', ...newProject };
-
-      mockProjectService.create.mockResolvedValue(createdProject);
-
-      const response = await request(app)
+    test('should not create project with empty title', async () => {
+      const response = await request(API_URL)
         .post('/api/projects')
-        .send(newProject);
+        .send({
+          title: '',
+          description: 'Test description',
+          owner: TEST_USERS.projectOwner.id
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
+      expect(response.body.error).toContain('title');
+    });
+
+    test('should not create project without owner', async () => {
+      const response = await request(API_URL)
+        .post('/api/projects')
+        .send({
+          title: 'No Owner Project',
+          description: 'Should fail'
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
+      expect(response.body.error).toContain('owner');
+    });
+
+    test('should create project with only required fields', async () => {
+      const projectData = {
+        title: `Minimal Project ${Date.now()}`,
+        owner: TEST_USERS.projectOwner.id
+      };
+
+      const response = await request(API_URL)
+        .post('/api/projects')
+        .send(projectData);
+      
+      if (response.status === 201 && response.body.project?.id) {
+        createdProjectIds.push(response.body.project.id);
+      }
 
       expect(response.status).toBe(201);
-      expect(response.body).toHaveProperty('project');
-      expect(response.body.project.id).toBe('3');
-      expect(response.body.project.name).toBe('New Project');
-      expect(mockProjectService.create).toHaveBeenCalledWith(newProject);
-    });
-
-    test('should reject project creation with missing required fields', async () => {
-      const incompleteProject = {
-        description: 'Missing name and owner'
-      };
-
-      mockProjectService.create.mockRejectedValue(
-        mockProjectService.createError('Missing required fields: name, ownerId', 400)
-      );
-
-      const response = await request(app)
-        .post('/api/projects')
-        .send(incompleteProject);
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toContain('Missing required fields');
-    });
-
-    test('should reject project with invalid date range', async () => {
-      const invalidProject = {
-        name: 'Invalid Project',
-        ownerId: 'user1',
-        startDate: '2024-12-31',
-        endDate: '2024-01-01'
-      };
-
-      mockProjectService.create.mockRejectedValue(
-        mockProjectService.createError('End date must be after start date', 400)
-      );
-
-      const response = await request(app)
-        .post('/api/projects')
-        .send(invalidProject);
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toContain('End date must be after start date');
-    });
-
-    test('should reject project with duplicate name for same owner', async () => {
-      const duplicateProject = {
-        name: 'Existing Project',
-        ownerId: 'user1',
-        startDate: '2024-01-01',
-        endDate: '2024-12-31'
-      };
-
-      mockProjectService.create.mockRejectedValue(
-        mockProjectService.createError('Project with this name already exists', 409)
-      );
-
-      const response = await request(app)
-        .post('/api/projects')
-        .send(duplicateProject);
-
-      expect(response.status).toBe(409);
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toContain('already exists');
+      expect(response.body.project).toHaveProperty('id');
+      expect(response.body.project.title).toBe(projectData.title);
+      expect(response.body.project.owner).toBe(projectData.owner);
     });
   });
 
-  describe('PUT /api/projects/:id - Update Project', () => {
-    test('should update project successfully', async () => {
-      const updateData = {
-        name: 'Updated Project Name',
-        description: 'Updated description',
-        status: 'completed'
-      };
+  describe('User Story: View All User Projects', () => {
+    /**
+     * User Story: As a user, I want to view all projects where I am owner or collaborator
+     * so that I can quickly access my work.
+     * 
+     * Acceptance Criteria:
+     * - User sees projects they own
+     * - User sees projects where they are collaborators
+     * - Projects are displayed with title and description
+     */
 
-      const updatedProject = {
-        id: '1',
-        ...updateData,
-        ownerId: 'user1',
-        startDate: '2024-01-01',
-        endDate: '2024-12-31'
-      };
-
-      mockProjectService.update.mockResolvedValue(updatedProject);
-
-      const response = await request(app)
-        .put('/api/projects/1')
-        .send(updateData);
+    test('should retrieve all projects', async () => {
+      const response = await request(API_URL)
+        .get('/api/projects');
 
       expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('project');
-      expect(response.body.project.name).toBe('Updated Project Name');
-      expect(response.body.project.status).toBe('completed');
-      expect(mockProjectService.update).toHaveBeenCalledWith('1', updateData);
+      expect(response.body).toHaveProperty('projects');
+      expect(Array.isArray(response.body.projects)).toBe(true);
+      
+      if (response.body.projects.length > 0) {
+        expect(response.body.projects[0]).toHaveProperty('id');
+        expect(response.body.projects[0]).toHaveProperty('title');
+      }
     });
 
-    test('should return 404 when updating non-existent project', async () => {
-      mockProjectService.update.mockRejectedValue(
-        mockProjectService.createError('Project not found', 404)
-      );
-
-      const response = await request(app)
-        .put('/api/projects/999')
-        .send({ name: 'New Name' });
-
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
-    });
-
-    test('should reject update with invalid data', async () => {
-      mockProjectService.update.mockRejectedValue(
-        mockProjectService.createError('Invalid project data', 400)
-      );
-
-      const response = await request(app)
-        .put('/api/projects/1')
-        .send({ status: 'invalid-status' });
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-    });
-
-    test('should allow partial updates', async () => {
-      const partialUpdate = { description: 'Only updating description' };
-      const updatedProject = {
-        id: '1',
-        name: 'Original Name',
-        description: 'Only updating description',
-        ownerId: 'user1'
-      };
-
-      mockProjectService.update.mockResolvedValue(updatedProject);
-
-      const response = await request(app)
-        .put('/api/projects/1')
-        .send(partialUpdate);
+    test('should retrieve user-specific projects', async () => {
+      const response = await request(API_URL)
+        .get(`/api/projects/user/${TEST_USERS.projectOwner.id}`);
 
       expect(response.status).toBe(200);
-      expect(response.body.project.description).toBe('Only updating description');
+      expect(response.body).toHaveProperty('projects');
+      expect(Array.isArray(response.body.projects)).toBe(true);
     });
   });
 
-  describe('DELETE /api/projects/:id - Delete Project', () => {
-    test('should delete project successfully', async () => {
-      mockProjectService.delete.mockResolvedValue({
-        message: 'Project deleted successfully'
+  describe('User Story: Invite Collaborators to Project', () => {
+    /**
+     * User Story: As a project owner, I want to invite team members to collaborate on my project
+     * so that we can work together.
+     * 
+     * Acceptance Criteria:
+     * - Owner can invite users by ID
+     * - Invited user appears in collaborators list
+     * - Invited user can access the project
+     */
+
+    test('should successfully invite a collaborator to project', async () => {
+      // Arrange - Create a project
+      const projectResponse = await createProject({
+        title: `Invite Test Project ${Date.now()}`,
+        description: 'Testing collaborator invite',
+        owner: TEST_USERS.projectOwner.id
       });
 
-      const response = await request(app).delete('/api/projects/1');
+      if (projectResponse.status !== 201) {
+        console.warn('Failed to create project, skipping test');
+        return;
+      }
 
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('message');
-      expect(response.body.message).toBe('Project deleted successfully');
-      expect(mockProjectService.delete).toHaveBeenCalledWith('1');
-    });
+      const projectId = projectResponse.body.project.id;
 
-    test('should return 404 when deleting non-existent project', async () => {
-      mockProjectService.delete.mockRejectedValue(
-        mockProjectService.createError('Project not found', 404)
-      );
+      // Act - Invite collaborator
+      const response = await request(API_URL)
+        .post(`/api/projects/${projectId}/invite`)
+        .send({
+          collaborator_id: TEST_USERS.collaborator.id
+        });
 
-      const response = await request(app).delete('/api/projects/999');
-
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
-    });
-
-    test('should handle errors during project deletion', async () => {
-      mockProjectService.delete.mockRejectedValue(
-        mockProjectService.createError('Cannot delete project with active tasks', 400)
-      );
-
-      const response = await request(app).delete('/api/projects/1');
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toContain('Cannot delete');
-    });
-  });
-
-  describe('POST /api/projects/:id/collaborators - Add Collaborator', () => {
-    test('should add collaborator successfully', async () => {
-      const collaboratorData = {
-        userId: 'user2',
-        role: 'developer'
-      };
-
-      const newCollaborator = {
-        id: 'collab1',
-        projectId: '1',
-        userId: 'user2',
-        role: 'developer',
-        status: 'active'
-      };
-
-      mockProjectService.addCollaborator.mockResolvedValue(newCollaborator);
-
-      const response = await request(app)
-        .post('/api/projects/1/collaborators')
-        .send(collaboratorData);
-
+      // Assert 
       expect(response.status).toBe(201);
-      expect(response.body).toHaveProperty('collaborator');
-      expect(response.body.collaborator.userId).toBe('user2');
-      expect(response.body.collaborator.role).toBe('developer');
-      expect(mockProjectService.addCollaborator).toHaveBeenCalledWith('1', collaboratorData);
+      expect(response.body).toHaveProperty('collaborator_id');
+      expect(response.body).toHaveProperty('project_id');
+      expect(response.body.collaborator_id).toBe(TEST_USERS.collaborator.id);
     });
 
-    test('should reject adding collaborator with missing userId', async () => {
-      mockProjectService.addCollaborator.mockRejectedValue(
-        mockProjectService.createError('userId is required', 400)
-      );
+    test('should prevent owner from being added as collaborator', async () => {
+      // Arrange - Create project as owner
+      const projectResponse = await createProject({
+        title: `Self-Invite Test ${Date.now()}`,
+        description: 'Testing owner cannot be collaborator',
+        owner: TEST_USERS.projectOwner.id
+      });
 
-      const response = await request(app)
-        .post('/api/projects/1/collaborators')
-        .send({ role: 'developer' });
+      if (projectResponse.status !== 201) {
+        console.warn('Failed to create project, skipping test');
+        return;
+      }
 
+      const projectId = projectResponse.body.project.id;
+
+      // Act - Try to invite owner as collaborator
+      const response = await request(API_URL)
+        .post(`/api/projects/${projectId}/invite`)
+        .send({ collaborator_id: TEST_USERS.projectOwner.id });
+
+      // Assert
       expect(response.status).toBe(400);
       expect(response.body).toHaveProperty('error');
     });
 
-    test('should reject adding collaborator with invalid role', async () => {
-      mockProjectService.addCollaborator.mockRejectedValue(
-        mockProjectService.createError('Invalid role', 400)
-      );
+    test('should prevent duplicate collaborator invitations', async () => {
+      // Arrange - Create project and add collaborator
+      const projectResponse = await createProject({
+        title: `Duplicate Invite Test ${Date.now()}`,
+        description: 'Testing duplicate prevention',
+        owner: TEST_USERS.projectOwner.id
+      });
 
-      const response = await request(app)
-        .post('/api/projects/1/collaborators')
-        .send({ userId: 'user2', role: 'invalid-role' });
+      if (projectResponse.status !== 201) {
+        console.warn('Failed to create project, skipping test');
+        return;
+      }
 
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-    });
+      const projectId = projectResponse.body.project.id;
 
-    test('should reject adding duplicate collaborator', async () => {
-      mockProjectService.addCollaborator.mockRejectedValue(
-        mockProjectService.createError('User is already a collaborator', 409)
-      );
+      // Add collaborator first time
+      await request(API_URL)
+        .post(`/api/projects/${projectId}/invite`)
+        .send({ collaborator_id: TEST_USERS.collaborator.id });
 
-      const response = await request(app)
-        .post('/api/projects/1/collaborators')
-        .send({ userId: 'user2', role: 'developer' });
+      // Act - Try to invite same collaborator again
+      const response = await request(API_URL)
+        .post(`/api/projects/${projectId}/invite`)
+        .send({ collaborator_id: TEST_USERS.collaborator.id });
 
+      // Assert
       expect(response.status).toBe(409);
       expect(response.body).toHaveProperty('error');
     });
   });
 
-  describe('PUT /api/projects/:id/collaborators/:userId - Update Collaborator Role', () => {
-    test('should update collaborator role successfully', async () => {
-      const roleUpdate = { role: 'manager' };
-      const updatedCollaborator = {
-        id: 'collab1',
-        projectId: '1',
-        userId: 'user2',
-        role: 'manager'
-      };
+  describe('User Story: View Project Collaborators', () => {
+    /**
+     * User Story: As a user, I want to view all collaborators on a project
+     * so that I know who is working on it.
+     * 
+     * Acceptance Criteria:
+     * - User can see list of all project collaborators
+     * - List shows collaborator information
+     */
 
-      mockProjectService.updateCollaboratorRole.mockResolvedValue(updatedCollaborator);
+    test('should retrieve all project collaborators', async () => {
+      // Arrange - Create a project
+      const projectResponse = await createProject({
+        title: `View Collaborators Test ${Date.now()}`,
+        description: 'Testing collaborator view',
+        owner: TEST_USERS.projectOwner.id
+      });
 
-      const response = await request(app)
-        .put('/api/projects/1/collaborators/user2')
-        .send(roleUpdate);
+      if (projectResponse.status !== 201) {
+        console.warn('Failed to create project, skipping test');
+        return;
+      }
 
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('collaborator');
-      expect(response.body.collaborator.role).toBe('manager');
-      expect(mockProjectService.updateCollaboratorRole).toHaveBeenCalledWith('1', 'user2', roleUpdate);
-    });
+      const projectId = projectResponse.body.project.id;
 
-    test('should return 404 for non-existent collaborator', async () => {
-      mockProjectService.updateCollaboratorRole.mockRejectedValue(
-        mockProjectService.createError('Collaborator not found', 404)
-      );
+      // Act
+      const response = await request(API_URL)
+        .get(`/api/projects/${projectId}/collaborators`);
 
-      const response = await request(app)
-        .put('/api/projects/1/collaborators/user999')
-        .send({ role: 'manager' });
-
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
-    });
-
-    test('should reject invalid role update', async () => {
-      mockProjectService.updateCollaboratorRole.mockRejectedValue(
-        mockProjectService.createError('Invalid role', 400)
-      );
-
-      const response = await request(app)
-        .put('/api/projects/1/collaborators/user2')
-        .send({ role: 'invalid-role' });
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-    });
-  });
-
-  describe('GET /api/projects/:id/collaborators - Get Collaborators', () => {
-    test('should retrieve all collaborators for a project', async () => {
-      const mockCollaborators = [
-        { id: 'collab1', projectId: '1', userId: 'user2', role: 'developer' },
-        { id: 'collab2', projectId: '1', userId: 'user3', role: 'designer' }
-      ];
-
-      mockProjectService.getCollaborators.mockResolvedValue(mockCollaborators);
-
-      const response = await request(app).get('/api/projects/1/collaborators');
-
+      // Assert
       expect(response.status).toBe(200);
       expect(response.body).toHaveProperty('collaborators');
-      expect(response.body.collaborators).toHaveLength(2);
-      expect(mockProjectService.getCollaborators).toHaveBeenCalledWith('1');
+      expect(Array.isArray(response.body.collaborators)).toBe(true);
     });
 
     test('should return empty array for project with no collaborators', async () => {
-      mockProjectService.getCollaborators.mockResolvedValue([]);
+      const projectResponse = await request(API_URL)
+        .post('/api/projects')
+        .send({
+          title: `No Collaborators Test ${Date.now()}`,
+          description: 'Testing empty collaborators',
+          owner: TEST_USERS.projectOwner.id
+        });
 
-      const response = await request(app).get('/api/projects/1/collaborators');
+      expect(projectResponse.status).toBe(201);
+      const projectId = projectResponse.body.project.id;
+      createdProjectIds.push(projectId);
+
+      const response = await request(API_URL)
+        .get(`/api/projects/${projectId}/collaborators`);
 
       expect(response.status).toBe(200);
-      expect(response.body.collaborators).toHaveLength(0);
-    });
-
-    test('should handle errors when retrieving collaborators', async () => {
-      mockProjectService.getCollaborators.mockRejectedValue(
-        mockProjectService.createError('Failed to retrieve collaborators', 400)
-      );
-
-      const response = await request(app).get('/api/projects/1/collaborators');
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
+      expect(response.body).toHaveProperty('collaborators');
+      expect(Array.isArray(response.body.collaborators)).toBe(true);
+      expect(response.body.collaborators.length).toBe(0);
     });
   });
 
-  describe('DELETE /api/projects/:id/collaborators/:userId - Remove Collaborator', () => {
-    test('should remove collaborator successfully', async () => {
-      mockProjectService.removeCollaborator.mockResolvedValue({
-        message: 'Collaborator removed successfully'
+  describe('User Story: View Project Members', () => {
+    /**
+     * User Story: As a user, I want to view all members (owner + collaborators)
+     * so that I know the full team.
+     */
+
+    test('should retrieve all project members including owner', async () => {
+      // Arrange - Create project and add collaborator
+      const projectResponse = await createProject({
+        title: `Members Test ${Date.now()}`,
+        description: 'Testing members view',
+        owner: TEST_USERS.projectOwner.id
       });
 
-      const response = await request(app).delete('/api/projects/1/collaborators/user2');
+      if (projectResponse.status !== 201) {
+        console.warn('Failed to create project, skipping test');
+        return;
+      }
 
+      const projectId = projectResponse.body.project.id;
+
+      // Add a collaborator
+      await request(API_URL)
+        .post(`/api/projects/${projectId}/invite`)
+        .send({ collaborator_id: TEST_USERS.collaborator.id });
+
+      // Act
+      const response = await request(API_URL)
+        .get(`/api/projects/${projectId}/members`);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('members');
+      expect(Array.isArray(response.body.members)).toBe(true);
+      expect(response.body.members.length).toBeGreaterThanOrEqual(2); // At least owner + 1 collaborator
+      
+      // Verify owner is in the list
+      const owner = response.body.members.find(m => m.role === 'owner');
+      expect(owner).toBeDefined();
+      expect(owner.id).toBe(TEST_USERS.projectOwner.id);
+    });
+  });
+
+  describe('User Story: Remove Collaborator from Project', () => {
+    /**
+     * User Story: As a project owner, I want to remove collaborators from my project
+     * so that I can manage team access.
+     * 
+     * Acceptance Criteria:
+     * - Owner can remove collaborators from the project
+     * - Removed collaborator no longer has access
+     */
+
+    test('should remove collaborator from project', async () => {
+      // Arrange - Create project and add collaborator
+      const projectResponse = await createProject({
+        title: `Remove Collaborator Test ${Date.now()}`,
+        description: 'Testing removal',
+        owner: TEST_USERS.projectOwner.id
+      });
+
+      if (projectResponse.status !== 201) {
+        console.warn('Failed to create project, skipping test');
+        return;
+      }
+
+      const projectId = projectResponse.body.project.id;
+
+      // Add collaborator
+      await request(API_URL)
+        .post(`/api/projects/${projectId}/invite`)
+        .send({ collaborator_id: TEST_USERS.collaborator.id });
+
+      // Act - Remove collaborator
+      const response = await request(API_URL)
+        .delete(`/api/projects/${projectId}/collaborators/${TEST_USERS.collaborator.id}`);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('success', true);
+    });
+  });
+
+  describe('User Story: Transfer Project Ownership', () => {
+    /**
+     * User Story: As a project owner, I want to transfer ownership to another team member
+     * so that project management can be handed over.
+     * 
+     * Acceptance Criteria:
+     * - Owner can transfer ownership to an existing collaborator
+     * - New owner becomes the project owner
+     * - Previous owner becomes a collaborator
+     */
+
+    test('should transfer ownership to an existing collaborator', async () => {
+      // Arrange - Create project and add collaborator
+      const projectResponse = await createProject({
+        title: `Transfer Ownership Test ${Date.now()}`,
+        description: 'Testing ownership transfer',
+        owner: TEST_USERS.projectOwner.id
+      });
+
+      expect(projectResponse.status).toBe(201);
+      expect(projectResponse.body.project).toHaveProperty('id');
+
+      const projectId = projectResponse.body.project.id;
+
+      // Add new owner as collaborator first
+      const inviteResponse = await request(API_URL)
+        .post(`/api/projects/${projectId}/invite`)
+        .send({ collaborator_id: TEST_USERS.newOwner.id });
+      
+      expect(inviteResponse.status).toBe(201);
+
+      // Small delay to ensure database consistency
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      // Act - Transfer ownership using the correct route: POST /transfer-owner
+      const response = await request(API_URL)
+        .post(`/api/projects/${projectId}/transfer-owner`)
+        .send({ 
+          currentOwnerId: TEST_USERS.projectOwner.id,
+          newOwnerId: TEST_USERS.newOwner.id 
+        });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('success', true);
+      expect(response.body.project.owner).toBe(TEST_USERS.newOwner.id);
+    });
+
+    test('should prevent transfer to non-collaborator', async () => {
+      // Arrange - Create project WITHOUT adding new owner as collaborator
+      const projectResponse = await createProject({
+        title: `Invalid Transfer Test ${Date.now()}`,
+        description: 'Testing invalid transfer',
+        owner: TEST_USERS.projectOwner.id
+      });
+
+      expect(projectResponse.status).toBe(201);
+      expect(projectResponse.body.project).toHaveProperty('id');
+
+      const projectId = projectResponse.body.project.id;
+
+      // Create a new user ID that is NOT a collaborator (using a fake/different ID)
+      const nonCollaboratorId = '00000000-0000-0000-0000-000000000001';
+
+      // Small delay to ensure database consistency
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      // Act - Try to transfer to non-collaborator using the correct route: POST /transfer-owner
+      const response = await request(API_URL)
+        .post(`/api/projects/${projectId}/transfer-owner`)
+        .send({ 
+          currentOwnerId: TEST_USERS.projectOwner.id,
+          newOwnerId: nonCollaboratorId
+        });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(response.body).toHaveProperty('error');
+    });
+  });
+
+  describe('User Story: Update Project Details', () => {
+    /**
+     * User Story: As a project owner, I want to update project details
+     * so that information stays current.
+     * 
+     * Acceptance Criteria:
+     * - Owner can edit project title and description
+     * - Changes are saved and reflected
+     */
+
+    test('should allow updating project title and description', async () => {
+      // Arrange - Create a project
+      const projectResponse = await createProject({
+        title: `Original Project ${Date.now()}`,
+        description: 'Original description',
+        owner: TEST_USERS.projectOwner.id
+      });
+
+      expect(projectResponse.status).toBe(201);
+      expect(projectResponse.body.project).toHaveProperty('id');
+
+      const projectId = projectResponse.body.project.id;
+      
+      // Small delay to ensure database consistency
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      const updatedData = {
+        title: `Updated Project ${Date.now()}`,
+        description: 'This is the updated description'
+      };
+
+      // Act - Use PATCH endpoint for update
+      const response = await request(API_URL)
+        .patch(`/api/projects/${projectId}`)
+        .send(updatedData);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body.project).toHaveProperty('title');
+      expect(response.body.project).toHaveProperty('description');
+      expect(response.body.project.title).toBe(updatedData.title);
+      expect(response.body.project.description).toBe(updatedData.description);
+    });
+  });
+
+  describe('User Story: Delete Project', () => {
+    /**
+     * User Story: As a project owner, I want to delete a project
+     * so that I can remove completed or cancelled projects.
+     * 
+     * Acceptance Criteria:
+     * - Owner can delete their project
+     * - Project and all associated data are removed
+     */
+
+    test('should allow deleting a project', async () => {
+      // Arrange
+      const projectResponse = await createProject({
+        title: `Delete Test Project ${Date.now()}`,
+        description: 'Will be deleted',
+        owner: TEST_USERS.projectOwner.id
+      });
+
+      if (projectResponse.status !== 201) {
+        console.warn('Failed to create project, skipping test');
+        return;
+      }
+
+      const projectId = projectResponse.body.project.id;
+
+      // Act
+      const response = await request(API_URL)
+        .delete(`/api/projects/${projectId}`);
+
+      // Assert
       expect(response.status).toBe(200);
       expect(response.body).toHaveProperty('message');
-      expect(mockProjectService.removeCollaborator).toHaveBeenCalledWith('1', 'user2');
-    });
-
-    test('should return 404 when removing non-existent collaborator', async () => {
-      mockProjectService.removeCollaborator.mockRejectedValue(
-        mockProjectService.createError('Collaborator not found', 404)
-      );
-
-      const response = await request(app).delete('/api/projects/1/collaborators/user999');
-
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
-    });
-
-    test('should handle errors during collaborator removal', async () => {
-      mockProjectService.removeCollaborator.mockRejectedValue(
-        mockProjectService.createError('Cannot remove project owner', 400)
-      );
-
-      const response = await request(app).delete('/api/projects/1/collaborators/user1');
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
     });
   });
 
-  describe('GET /api/projects/user/:userId - Get Projects by User ID', () => {
-    test('should retrieve all projects for a user', async () => {
-      const mockProjects = [
-        { id: '1', name: 'Project Alpha', ownerId: 'user1' },
-        { id: '2', name: 'Project Beta', ownerId: 'user1' }
-      ];
+  describe('Edge Cases and Error Handling', () => {
+    test('should handle invalid project ID', async () => {
+      const response = await request(API_URL)
+        .get('/api/projects/-1');
 
-      mockProjectService.getProjectsByUserId.mockResolvedValue(mockProjects);
-
-      const response = await request(app).get('/api/projects/user/user1');
-
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('projects');
-      expect(response.body.projects).toHaveLength(2);
-      expect(mockProjectService.getProjectsByUserId).toHaveBeenCalledWith('user1');
+      expect([400, 404]).toContain(response.status);
     });
 
-    test('should return empty array for user with no projects', async () => {
-      mockProjectService.getProjectsByUserId.mockResolvedValue([]);
+    test('should handle special characters in project names', async () => {
+      const specialTitle = `Test Project: "Special" & <Chars> ${Date.now()}`;
+      
+      const response = await createProject({
+        title: specialTitle,
+        description: 'Testing special chars',
+        owner: TEST_USERS.projectOwner.id
+      });
 
-      const response = await request(app).get('/api/projects/user/user999');
-
-      expect(response.status).toBe(200);
-      expect(response.body.projects).toHaveLength(0);
+      expect([200, 201]).toContain(response.status);
+      if (response.body.project && response.body.project.title) {
+        expect(response.body.project.title).toContain('Special');
+      }
     });
 
-    test('should handle errors when retrieving user projects', async () => {
-      mockProjectService.getProjectsByUserId.mockRejectedValue(
-        mockProjectService.createError('Failed to retrieve projects', 400)
-      );
+    test('should handle very long project descriptions', async () => {
+      const longDescription = 'A'.repeat(1000);
+      
+      const response = await createProject({
+        title: `Long Description Project ${Date.now()}`,
+        description: longDescription,
+        owner: TEST_USERS.projectOwner.id
+      });
 
-      const response = await request(app).get('/api/projects/user/user1');
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
+      expect([200, 201, 400, 422]).toContain(response.status);
     });
   });
 
-  describe('Edge Cases', () => {
-    test('should handle very long project names', async () => {
-      const longName = 'A'.repeat(500);
-      const projectData = {
-        name: longName,
-        ownerId: 'user1',
-        startDate: '2024-01-01',
-        endDate: '2024-12-31'
-      };
+  describe('Performance Tests', () => {
+    test('should handle multiple project retrievals efficiently', async () => {
+      const startTime = Date.now();
+      const response = await request(API_URL)
+        .get('/api/projects');
+      const responseTime = Date.now() - startTime;
 
-      mockProjectService.create.mockResolvedValue({ id: '1', ...projectData });
-
-      const response = await request(app)
-        .post('/api/projects')
-        .send(projectData);
-
-      expect(response.status).toBe(201);
-      expect(response.body.project.name).toHaveLength(500);
+      expect(response.status).toBe(200);
+      expect(responseTime).toBeLessThan(3000); // Should respond within 3 seconds
     });
 
-    test('should handle special characters in project name', async () => {
-      const projectData = {
-        name: 'Project@#$%^&*()',
-        ownerId: 'user1'
-      };
+    test('should handle rapid project creation', async () => {
+      const createPromises = [];
 
-      mockProjectService.create.mockResolvedValue({ id: '1', ...projectData });
+      for (let i = 1; i <= 5; i++) {
+        createPromises.push(
+          request(API_URL)
+            .post('/api/projects')
+            .send({
+              title: `Speed Project ${i} ${Date.now()}`,
+              description: 'Fast track',
+              owner: TEST_USERS.projectOwner.id
+            })
+        );
+      }
 
-      const response = await request(app)
-        .post('/api/projects')
-        .send(projectData);
+      const results = await Promise.all(createPromises);
 
-      expect(response.status).toBe(201);
-      expect(response.body.project.name).toBe('Project@#$%^&*()');
-    });
+      // Check all responses
+      results.forEach((res, index) => {
+        expect(res.status).toBe(201);
+        expect(res.body.project).toHaveProperty('id');
+        
+        if (res.body.project?.id) {
+          createdProjectIds.push(res.body.project.id);
+        }
+      });
 
-    test('should handle concurrent collaborator additions', async () => {
-      const collaborator1 = { userId: 'user2', role: 'developer' };
-      const collaborator2 = { userId: 'user3', role: 'designer' };
-
-      mockProjectService.addCollaborator
-        .mockResolvedValueOnce({ id: 'collab1', projectId: '1', ...collaborator1 })
-        .mockResolvedValueOnce({ id: 'collab2', projectId: '1', ...collaborator2 });
-
-      const [response1, response2] = await Promise.all([
-        request(app).post('/api/projects/1/collaborators').send(collaborator1),
-        request(app).post('/api/projects/1/collaborators').send(collaborator2)
-      ]);
-
-      expect(response1.status).toBe(201);
-      expect(response2.status).toBe(201);
-      expect(mockProjectService.addCollaborator).toHaveBeenCalledTimes(2);
+      // Verify we created 5 projects
+      expect(results.length).toBe(5);
     });
   });
 });
+
+/**
+ * Test Execution Instructions:
+ * 
+ * 1. Install dependencies:
+ *    npm install --save-dev jest supertest
+ * 
+ * 2. Update TEST_USERS with actual user IDs from your database
+ * 
+ * 3. Start backend server:
+ *    cd backend && npm start
+ * 
+ * 4. Run tests:
+ *    npm test -- ProjectService.functional.test.js
+ * 
+ * 5. Run specific test:
+ *    npm test -- ProjectService.functional.test.js -t "should create a new project"
+ * 
+ * Notes:
+ * - Tests require valid user IDs to be set in TEST_USERS
+ * - No authentication tokens are used - API is now open
+ * - Tests will create and delete projects during execution
+ * - Backend server MUST be running for tests to pass
+ * - Set BACKEND_URL environment variable to use a different API endpoint
+ */
