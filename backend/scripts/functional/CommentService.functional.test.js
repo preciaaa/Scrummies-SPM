@@ -37,11 +37,6 @@ const user1Id = '9cd91dfa-cd92-41a4-bfcd-0b4924201645';
 const user2Id = '6b5cbaf2-c341-4705-ba5a-7348cc18cbf2';
 const API_URL = 'http://localhost:5000';
 
-import { supabaseClient } from '../../lib/supabaseClient.js';
-import CommentService from '../../services/CommentService.js';
-
-const commentService = new CommentService({ supabase: supabaseClient });
-
 async function createComment(taskId, authorId, content) {
   const res = await request(API_URL)
     .post(`/api/comments/${taskId}`)

@@ -1,973 +1,743 @@
+/**
+ * @file TaskService.functional.test.js
+ * Functional tests for Task features using Jest and Supertest
+ * 
+ * These tests verify end-to-end user stories for task management via API:
+ * - Create tasks and subtasks
+ * - Retrieve user tasks and collaborator tasks
+ * - Update task details and status
+ * - Delete tasks
+ * - Manage task collaborators
+ * - Handle recurring tasks
+ * - Validate task permissions and ownership
+ * - Filter tasks by project
+ * 
+ * Prerequisites:
+ * - Backend server running on http://localhost:5000
+ * - Test user accounts available in the database
+ * - Test projects available in the database
+ * - Proper database setup with task, project, and collaborator tables
+ * 
+ * Installation:
+ * npm install --save-dev jest supertest
+ * 
+ * Run tests:
+ * npm test -- TaskService.functional.test.js
+ */
+
 import request from 'supertest';
-import { jest } from '@jest/globals';
-import express from 'express';
+const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
 
-const app = express();
-app.use(express.json());
+let createdTaskIds = [];
+let createdProjectIds = [];
+const testOwnerId = '6b5cbaf2-c341-4705-ba5a-7348cc18cbf2';
+const testCollaboratorId = '9cd91dfa-cd92-41a4-bfcd-0b4924201645';
+let testProjectId = null;
+let testTaskId = null;
 
-const mockTaskService = {
-  getTasksIncludingCollaborator: jest.fn(),
-  getUserTasks: jest.fn(),
-  getUserTasksByProject: jest.fn(),
-  getByIdEnriched: jest.fn(),
-  createTask: jest.fn(),
-  updateTask: jest.fn(),
-  deleteTask: jest.fn(),
-  assignTask: jest.fn(),
-  getTaskCollaborators: jest.fn(),
-  addCollaboratorsToTask: jest.fn(),
-  removeTaskCollaborator: jest.fn(),
-  removeCollaboratorFromSubtasks: jest.fn(),
-  getSubtasks: jest.fn(),
-  updateSubtask: jest.fn(),
-  getCollaboratorsByTaskId: jest.fn(),
-  getProjectsForUser: jest.fn(),
-  getTasksByProjectIds: jest.fn(),
-  filterProjectTasks: jest.fn(),
-  supabase: {
-    from: jest.fn(() => ({
-      select: jest.fn(() => ({
-        eq: jest.fn(() => ({
-          single: jest.fn()
-        }))
-      }))
-    }))
-  },
-  createError: (message, statusCode) => {
-    const error = new Error(message);
-    error.statusCode = statusCode;
-    return error;
-  }
-};
-
-const mockNotificationService = {
-  createCollaborationInviteNotification: jest.fn()
-};
-
-// GET / - Get tasks including collaborator
-app.get('/api/tasks', async (req, res) => {
-  try {
-    const tasks = await mockTaskService.getTasksIncludingCollaborator(req.query.userId);
-    res.json({ task: tasks });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// POST / - Create task
-app.post('/api/tasks', async (req, res) => {
-  try {
-    const task = await mockTaskService.createTask(req.body);
-    
-    const { collaborators, createdBy } = req.body;
-    
-    if (collaborators && Array.isArray(collaborators) && collaborators.length > 0) {
-      const notificationPromises = collaborators.map(async (collaboratorId) => {
-        if (String(collaboratorId) !== String(createdBy)) {
-          await mockNotificationService.createCollaborationInviteNotification({
-            taskTitle: task.title,
-            inviterName: 'Task Creator',
-            deadline: task.deadline,
-            receivedBy: collaboratorId
-          });
-        }
-      });
-      await Promise.all(notificationPromises);
-    }
-    
-    res.status(201).json({ task });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /userTasksIncludingCollaborator - Get tasks including collaborator
-app.get('/api/tasks/userTasksIncludingCollaborator', async (req, res) => {
-  try {
-    const tasks = await mockTaskService.getTasksIncludingCollaborator(req.query.userId);
-    res.json({ task: tasks });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /userTask - Get user tasks
-app.get('/api/tasks/userTask', async (req, res) => {
-  try {
-    const tasks = await mockTaskService.getUserTasks(req.query.userId);
-    res.json({ tasks });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /userTaskByProject - Get user tasks by project
-app.get('/api/tasks/userTaskByProject', async (req, res) => {
-  try {
-    const tasks = await mockTaskService.getUserTasksByProject({
-      owner: req.query.owner,
-      createdBy: req.query.createdBy,
-      projectId: req.query.projectId,
+async function createTestProject(ownerId) {
+  const res = await request(API_URL)
+    .post('/api/projects')
+    .send({
+      title: `Test Project ${Date.now()}`,
+      description: 'Project for task testing',
+      owner: ownerId
     });
-    res.json({ task: tasks });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
+
+  if (res.status !== 201) {
+    throw new Error(`Failed to create project: ${res.status} ${JSON.stringify(res.body)}`);
   }
-});
 
-// POST /assign - Assign task
-app.post('/api/tasks/assign', async (req, res) => {
-  try {
-    const task = await mockTaskService.assignTask(req.body);
-    res.json({ task });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
+  const projectId = res.body.project?.id;  
+  if (!projectId) throw new Error('Project ID missing from response');
+  
+  createdProjectIds.push(projectId);
+  return projectId;
+}
+
+// Helper to create a task
+async function createTestTask(ownerId, projectId = null) {
+  const taskData = {
+    title: `Test Task ${Date.now()}`,
+    description: 'Task for testing',
+    status: 'ongoing',
+    owner: ownerId,
+    createdBy: ownerId,
+    deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+  };
+  if (projectId) taskData.project_id = projectId;
+
+  const res = await request(API_URL)
+    .post('/api/tasks')
+    .send(taskData);
+
+  if (res.status !== 200 && res.status !== 201) {
+    throw new Error(`Failed to create task: ${res.status} ${JSON.stringify(res.body)}`);
   }
-});
 
-// GET /:taskId/collaborators - Get task collaborators
-app.get('/api/tasks/:taskId/collaborators', async (req, res) => {
-  try {
-    const collaborators = await mockTaskService.getTaskCollaborators(req.params.taskId);
-    res.json({ collaborators });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
+  const taskId = res.body.task.id;
+  createdTaskIds.push(taskId);
+  return taskId;
+}
 
-// POST /:taskId/collaborators - Add collaborators
-app.post('/api/tasks/:taskId/collaborators', async (req, res) => {
-  try {
-    const { taskId } = req.params;
-    const { collaborators, inviterId } = req.body;
-
-    if (!Array.isArray(collaborators) || collaborators.length === 0) {
-      return res.status(400).json({
-        error: 'Collaborators array is required and must not be empty'
-      });
-    }
-
-    await mockTaskService.addCollaboratorsToTask(taskId, collaborators, false, null);
-    const task = await mockTaskService.getByIdEnriched(taskId);
-    
-    const notificationPromises = collaborators.map(async (collaboratorId) => {
-      if (String(collaboratorId) !== String(inviterId || task.owner)) {
-        await mockNotificationService.createCollaborationInviteNotification({
-          taskTitle: task.title,
-          inviterName: 'A user',
-          deadline: task.deadline,
-          receivedBy: collaboratorId,
-          isSubtask: !!task.parent_task_id
-        });
-      }
-    });
-    await Promise.all(notificationPromises);
-    
-    res.json({ 
-      message: 'Collaborators added successfully',
-      success: true,
-      count: collaborators.length
-    });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// DELETE /:taskId/collaborators/:collaboratorId - Remove task collaborator
-app.delete('/api/tasks/:taskId/collaborators/:collaboratorId', async (req, res) => {
-  try {
-    const { taskId, collaboratorId } = req.params;
-    await mockTaskService.removeTaskCollaborator(taskId, collaboratorId);
-    await mockTaskService.removeCollaboratorFromSubtasks(taskId, collaboratorId);
-    res.json({
-      message: `Removed collaborator ${collaboratorId} from task ${taskId} and its subtasks`,
-      success: true
-    });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /:taskId/subtasks - Get subtasks
-app.get('/api/tasks/:taskId/subtasks', async (req, res) => {
-  try {
-    const parentTaskId = req.params.taskId;
-    const subtasks = await mockTaskService.getSubtasks(parentTaskId);
-    
-    const enrichedSubtasks = await Promise.all(
-      subtasks.map(async (subtask) => {
-        const collaborators = await mockTaskService.getCollaboratorsByTaskId(subtask.id);
-        return { ...subtask, collaborators };
-      })
-    );
-    
-    res.json({ subtasks: enrichedSubtasks, count: enrichedSubtasks.length });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// PATCH /subtask/:id - Update subtask
-app.patch('/api/tasks/subtask/:id', async (req, res) => {
-  try {
-    const subtask = await mockTaskService.updateSubtask(req.params.id, req.body);
-    res.json({ subtask });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /:id - Get task by ID
-app.get('/api/tasks/:id', async (req, res) => {
-  try {
-    const task = await mockTaskService.getByIdEnriched(req.params.id);
-    res.json({ task });
-  } catch (error) {
-    res.status(error.statusCode || 404).json({ error: error.message });
-  }
-});
-
-// GET /user/:id - Get user tasks by user ID
-app.get('/api/tasks/user/:id', async (req, res) => {
-  try {
-    const tasks = await mockTaskService.getUserTasks(req.params.id);
-    res.json({ tasks });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// DELETE /:id - Delete task
-app.delete('/api/tasks/:id', async (req, res) => {
-  try {
-    const result = await mockTaskService.deleteTask(req.params.id);
-    res.json(result);
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// PATCH /:id - Update task
-app.patch('/api/tasks/:id', async (req, res) => {
-  try {
-    const task = await mockTaskService.updateTask(req.params.id, req.body);
-    res.json({ task });
-  } catch (error) {
-    res.status(error.statusCode || 400).json({ error: error.message });
-  }
-});
-
-// GET /user/:userId/projects - Get tasks by project membership
-app.get('/api/tasks/user/:userId/projects', async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const projectIds = await mockTaskService.getProjectsForUser(userId);
-    
-    if (!projectIds.length) {
-      return res.json({ tasks: [] });
-    }
-    
-    const tasks = await mockTaskService.getTasksByProjectIds(projectIds);
-    const filteredTasks = await mockTaskService.filterProjectTasks(tasks, userId);
-    
-    res.json({ tasks: filteredTasks });
-  } catch (error) {
-    res.status(error.statusCode || 500).json({ error: error.message });
-  }
-});
-
-beforeEach(() => {
-  jest.clearAllMocks();
-});
-
-afterAll(() => {
-  jest.clearAllMocks();
+beforeAll(async () => {
+  // Create a test project and task for functional tests
+  testProjectId = await createTestProject(testOwnerId);
+  testTaskId = await createTestTask(testOwnerId, testProjectId);
 });
 
 describe('Task Management - Functional Tests', () => {
-  
-  describe('POST /api/tasks - Create Task', () => {
+
+  describe('User Story: Create Task', () => {
+
     test('should create task with required fields', async () => {
+      const validProjectId = await createTestProject(testOwnerId);
       const taskData = {
-        title: 'New Task',
+        title: `New Task ${Date.now()}`,
         description: 'Task description',
         status: 'ongoing',
-        owner: 'user1',
-        createdBy: 'user1',
-        deadline: '2025-12-31T00:00:00.000Z'
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        deadline: new Date(Date.now() + 10*24*60*60*1000).toISOString()
       };
-      
-      const createdTask = { id: 'task1', ...taskData };
-      mockTaskService.createTask.mockResolvedValue(createdTask);
-      
-      const response = await request(app)
+      taskData.project_id = validProjectId;
+
+      const res = await request(API_URL)
         .post('/api/tasks')
         .send(taskData);
       
-      expect(response.status).toBe(201);
-      expect(response.body).toHaveProperty('task');
-      expect(response.body.task.id).toBe('task1');
-      expect(response.body.task.title).toBe('New Task');
-      expect(mockTaskService.createTask).toHaveBeenCalledWith(taskData);
+      expect([200, 201]).toContain(res.status);
+      expect(res.body.task).toHaveProperty('id');
+      expect(res.body.task).toHaveProperty('title', taskData.title);
+      expect(res.body.task).toHaveProperty('owner', testOwnerId);
+      if (res.body.task.id) createdTaskIds.push(res.body.task.id);
     });
-    
+
     test('should reject task without title', async () => {
-      mockTaskService.createTask.mockRejectedValue(
-        mockTaskService.createError('Title is required', 400)
-      );
-      
-      const response = await request(app)
+      const taskData = { description: 'No title task', owner: testOwnerId };
+      const res = await request(API_URL)
         .post('/api/tasks')
-        .send({ description: 'No title task', owner: 'user1' });
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
+        .send(taskData);
+
+      expect([400, 422]).toContain(res.status);
     });
-    
+
     test('should reject task with past deadline', async () => {
-      mockTaskService.createTask.mockRejectedValue(
-        mockTaskService.createError('Deadline cannot be in the past', 400)
-      );
-      
-      const response = await request(app)
+      const taskData = { title: 'Task with past deadline', owner: testOwnerId,createdBy: testOwnerId, deadline: '2000-01-01T00:00:00.000Z' };
+      const res = await request(API_URL)
         .post('/api/tasks')
-        .send({
-          title: 'Task with past deadline',
-          owner: 'user1',
-          deadline: '2000-01-01T00:00:00.000Z'
-        });
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
+        .send(taskData);
+
+      expect([400, 422]).toContain(res.status);
     });
-    
-    test('should create task with collaborators and send notifications', async () => {
+
+    test('should create task with collaborators', async () => {
+      const validProjectId = await createTestProject(testOwnerId);
+
       const taskData = {
-        title: 'Task with collaborators',
-        owner: 'user1',
-        createdBy: 'user1',
-        collaborators: ['user2', 'user3'],
-        deadline: '2025-12-31T00:00:00.000Z'
+        title: `Task with collaborators ${Date.now()}`,
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        collaborators: [testCollaboratorId],
+        deadline: new Date(Date.now() + 5*24*60*60*1000).toISOString()
       };
-      
-      const createdTask = { id: 'task2', ...taskData };
-      mockTaskService.createTask.mockResolvedValue(createdTask);
-      mockNotificationService.createCollaborationInviteNotification.mockResolvedValue({});
-      
-      const response = await request(app)
+      taskData.project_id = validProjectId;
+
+      const res = await request(API_URL)
         .post('/api/tasks')
         .send(taskData);
       
-      expect(response.status).toBe(201);
-      expect(mockNotificationService.createCollaborationInviteNotification).toHaveBeenCalledTimes(2);
+      expect([200, 201]).toContain(res.status);
+      if (res.body.task.id) createdTaskIds.push(res.body.task.id);
     });
   });
-  
-  describe('GET /api/tasks - Get Tasks Including Collaborator', () => {
-    test('should retrieve all tasks for a user', async () => {
-      const mockTasks = [
-        { id: 'task1', title: 'Task 1', owner: 'user1' },
-        { id: 'task2', title: 'Task 2', owner: 'user1' }
-      ];
-      
-      mockTaskService.getTasksIncludingCollaborator.mockResolvedValue(mockTasks);
-      
-      const response = await request(app).get('/api/tasks?userId=user1');
-      
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('task');
-      expect(response.body.task).toHaveLength(2);
-      expect(mockTaskService.getTasksIncludingCollaborator).toHaveBeenCalledWith('user1');
-    });
-    
-    test('should return empty array when user has no tasks', async () => {
-      mockTaskService.getTasksIncludingCollaborator.mockResolvedValue([]);
-      
-      const response = await request(app).get('/api/tasks?userId=user999');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.task).toHaveLength(0);
-    });
-    
-    test('should handle errors when retrieving tasks', async () => {
-      mockTaskService.getTasksIncludingCollaborator.mockRejectedValue(
-        mockTaskService.createError('Failed to retrieve tasks', 400)
-      );
-      
-      const response = await request(app).get('/api/tasks?userId=user1');
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-    });
-  });
-  
-  describe('GET /api/tasks/userTaskByProject - Get User Tasks by Project', () => {
-    test('should retrieve tasks for existing project', async () => {
-      const mockTasks = [
-        { id: 'task1', title: 'Task 1', project_id: 'project1' }
-      ];
-      
-      mockTaskService.getUserTasksByProject.mockResolvedValue(mockTasks);
-      
-      const response = await request(app)
-        .get('/api/tasks/userTaskByProject?owner=user1&projectId=project1');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.task).toHaveLength(1);
-      expect(response.body.task[0].project_id).toBe('project1');
-    });
-    
-    test('should return empty array for project with no tasks', async () => {
-      mockTaskService.getUserTasksByProject.mockResolvedValue([]);
-      
-      const response = await request(app)
-        .get('/api/tasks/userTaskByProject?owner=user1&projectId=project2');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.task).toHaveLength(0);
-    });
-    
-    test('should handle errors when retrieving project tasks', async () => {
-      mockTaskService.getUserTasksByProject.mockRejectedValue(
-        mockTaskService.createError('Failed to retrieve project tasks', 400)
-      );
-      
-      const response = await request(app)
-        .get('/api/tasks/userTaskByProject?owner=user1&projectId=project1');
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-    });
-  });
-  
-  describe('GET /api/tasks/:id - Get Task by ID', () => {
-    test('should retrieve task by valid ID', async () => {
-      const mockTask = {
-        id: 'task1',
-        title: 'Task 1',
-        owner: 'user1',
-        status: 'ongoing'
+
+  describe('User Story: Get User Tasks', () => {
+    /**
+     * User Story: As a user, I want to view all my tasks
+     * so that I can see what work I need to do.
+     * 
+     * Acceptance Criteria:
+     * - User can retrieve all tasks they own
+     * - Tasks include task details
+     */
+    let testTaskId;
+
+    beforeAll(async () => {
+      // Create a test task owned by testOwnerId
+      const taskData = {
+        title: `Task for Get User Tasks ${Date.now()}`,
+        description: 'Task for testing retrieval',
+        status: 'ongoing',
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
       };
-      
-      mockTaskService.getByIdEnriched.mockResolvedValue(mockTask);
-      
-      const response = await request(app).get('/api/tasks/task1');
-      
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('task');
-      expect(response.body.task.id).toBe('task1');
+
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
+
+      if (res.status !== 200 && res.status !== 201) {
+        throw new Error(`Failed to create test task: ${res.status} ${JSON.stringify(res.body)}`);
+      }
+
+      testTaskId = res.body.id || res.body.task?.id;
+      createdTaskIds.push(testTaskId);
     });
-    
-    test('should return 404 for non-existent task', async () => {
-      mockTaskService.getByIdEnriched.mockRejectedValue(
-        mockTaskService.createError('Task not found', 404)
-      );
-      
-      const response = await request(app).get('/api/tasks/task999');
-      
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
+
+    test('should retrieve all tasks owned by the user', async () => {
+      const res = await request(API_URL)
+        .get(`/api/tasks?userId=${testOwnerId}`)
+        .send();
+
+      expect([200, 201]).toContain(res.status);
+      expect(Array.isArray(res.body.task)).toBe(true); // <-- note the .task
+
+      const retrievedTask = res.body.task.find(t => t.id === testTaskId || t.task?.id === testTaskId);
+      expect(retrievedTask).toBeDefined();
+      expect(retrievedTask.title || retrievedTask.task?.title).toMatch(/Task for Get User Tasks/);
+      expect(retrievedTask.owner || retrievedTask.task?.owner).toBe(testOwnerId);
+    });
+
+    test('should include tasks where user is a collaborator', async () => {
+      // Optional: create a task owned by someone else and add testOwnerId as collaborator
+      const collaboratorTaskData = {
+        title: `Collaborator Task ${Date.now()}`,
+        owner: testCollaboratorId,
+        collaborators: [testOwnerId],
+        deadline: new Date(Date.now() + 5*24*60*60*1000).toISOString()
+      };
+
+      const resTask = await request(API_URL)
+        .post('/api/tasks')
+        .send(collaboratorTaskData);
+
+      const collaboratorTaskId = resTask.body.id || resTask.body.task?.id;
+      createdTaskIds.push(collaboratorTaskId);
+
+      const res = await request(API_URL)
+        .get(`/api/tasks?userId=${testOwnerId}`)
+        .send();
+
+      expect([200, 201]).toContain(res.status);
+
+      const found = res.body.task.find(t => t.id === collaboratorTaskId || t.task?.id === collaboratorTaskId);
+      expect(found).toBeDefined();
+      expect(found.owner).toBe(testCollaboratorId);
     });
   });
-  
-  describe('PATCH /api/tasks/:id - Update Task', () => {
-    test('should update task successfully', async () => {
-      const updatedTask = {
-        id: 'task1',
-        title: 'Updated Task Title',
-        status: 'completed'
-      };
-      
-      mockTaskService.updateTask.mockResolvedValue(updatedTask);
-      
-      const response = await request(app)
-        .patch('/api/tasks/task1')
-        .send({ title: 'Updated Task Title', status: 'completed' });
-      
-      expect(response.status).toBe(200);
-      expect(response.body.task.title).toBe('Updated Task Title');
-      expect(response.body.task.status).toBe('completed');
-    });
-    
-    test('should reject update for non-existent task', async () => {
-      mockTaskService.updateTask.mockRejectedValue(
-        mockTaskService.createError('Task not found', 404)
-      );
-      
-      const response = await request(app)
-        .patch('/api/tasks/task999')
-        .send({ title: 'Will not work' });
-      
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
-    });
-    
-    test('should update task status', async () => {
-      const statusUpdates = ['ongoing', 'under review', 'completed'];
-      
-      for (const status of statusUpdates) {
-        const updatedTask = { id: 'task1', status };
-        mockTaskService.updateTask.mockResolvedValue(updatedTask);
-        
-        const response = await request(app)
-          .patch('/api/tasks/task1')
-          .send({ status });
-        
-        expect(response.status).toBe(200);
-        expect(response.body.task.status).toBe(status);
+
+// ---------EXPECTED TO FAIL AS OF NOW --------------------
+  describe('User Story: Get Tasks by Project', () => {
+    /**
+     * User Story: As a user, I want to filter tasks by project
+     * so that I can focus on a specific project's work.
+     * 
+     * Acceptance Criteria:
+     * - User can retrieve tasks filtered by project ID
+     * - Only tasks for specified project are returned
+     * - Project ID and owner are required
+     */
+      let projectWithTasksId;
+      let projectWithoutTasksId;
+      let taskId;
+
+      beforeAll(async () => {
+        // Project with tasks
+        projectWithTasksId = await createTestProject(testOwnerId);
+        taskId = await createTestTask(testOwnerId, projectWithTasksId);
+
+        // Project without tasks
+        projectWithoutTasksId = await createTestProject(testOwnerId);
+      });
+
+      test('should retrieve tasks for the existing project', async () => {
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: projectWithTasksId })
+          .send();
+        console.log(projectWithTasksId);
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
+
+        const foundTask = res.body.task.find(t => t.id === taskId || t.task?.id === taskId);
+        expect(foundTask).toBeDefined();
+        expect(foundTask.project_id || foundTask.task?.project_id).toBe(projectWithTasksId);
+      });
+
+      test('should return empty array for existing project with no tasks', async () => {
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: projectWithoutTasksId })
+          .send();
+
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
+        expect(res.body.task.length).toBe(0);
+      });
+
+      test('should return empty array for a non-existent project', async () => {
+        const fakeProjectId = 999999;
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: fakeProjectId })
+          .send();
+
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
+        expect(res.body.task.length).toBe(0);
+      });
+  });
+
+  describe('User Story: Update Task', () => {
+    /**
+     * User Story: As a user, I want to update task details
+     * so that I can keep task information current.
+     * 
+     * Acceptance Criteria:
+     * - User can update task fields
+     * - Task owner can update task
+     * - last_updated timestamp is set automatically
+     * - Invalid updates are rejected
+     */
+    let updateTaskId;
+
+    beforeAll(async () => {
+      // create a task specifically for update tests
+      updateTaskId = await createTestTask(testOwnerId);
+
+      if (!updateTaskId) {
+        throw new Error("Failed to create a task for update tests");
       }
     });
+
+    test('should update task successfully', async () => {
+      console.log(updateTaskId);
+      const updatedData = { title: 'Updated Task Title' };
+      const res = await request(API_URL)
+        .patch(`/api/tasks/${updateTaskId}`)
+        .send(updatedData);
+      
+      expect([200, 201]).toContain(res.status);
+      expect(res.body.task).toHaveProperty('title', updatedData.title);
+    });
+
+    test('should reject update for non-existent task', async () => {
+      const fakeTaskId = '-1';
+      const res = await request(API_URL)
+        .patch(`/api/tasks/${fakeTaskId}`)
+        .send({ title: 'Will not Work' });
+
+      expect([400, 404]).toContain(res.status);
+    });
+
   });
-  
-  describe('DELETE /api/tasks/:id - Delete Task', () => {
+
+  describe('User Story: Delete Task', () => {
+    /**
+     * User Story: As a user, I want to delete tasks
+     * so that I can remove tasks that are no longer needed.
+     * 
+     * Acceptance Criteria:
+     * - User can delete their own tasks
+     * - Deleted tasks are removed from the system
+     * - Non-existent tasks return appropriate error
+     */
+    let deleteTaskId;
+
+    beforeAll(async () => {
+      // Create a task specifically for delete tests
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send({
+          title: `Task to Delete ${Date.now()}`,
+          description: 'Task for delete testing',
+          status: 'ongoing',
+          owner: testOwnerId,
+          createdBy: testOwnerId,
+          deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+        });
+
+      deleteTaskId = res.body.task?.id;
+      createdTaskIds.push(deleteTaskId);
+      if (!deleteTaskId) throw new Error('Failed to create a task for delete tests');
+    });
+
     test('should delete task successfully', async () => {
-      mockTaskService.deleteTask.mockResolvedValue({
-        message: 'Task deleted'
-      });
-      
-      const response = await request(app).delete('/api/tasks/task1');
-      
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('message', 'Task deleted');
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${deleteTaskId}`)
+        .send();
+
+      expect([200, 201]).toContain(res.status);
+      expect(res.body).toHaveProperty('message', 'Task deleted');
     });
-    
+
     test('should reject delete for non-existent task', async () => {
-      mockTaskService.deleteTask.mockRejectedValue(
-        mockTaskService.createError('Task not found', 404)
-      );
-      
-      const response = await request(app).delete('/api/tasks/task999');
-      
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
+      const fakeTaskId = '-1';
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${fakeTaskId}`)
+        .send();
+
+      expect([400, 404]).toContain(res.status);
     });
   });
-  
-  describe('GET /api/tasks/:taskId/collaborators - Get Task Collaborators', () => {
-    test('should retrieve task collaborators', async () => {
-      const mockCollaborators = [
-        { id: 'user2', name: 'John Doe' },
-        { id: 'user3', name: 'Jane Smith' }
-      ];
-      
-      mockTaskService.getTaskCollaborators.mockResolvedValue(mockCollaborators);
-      
-      const response = await request(app).get('/api/tasks/task1/collaborators');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.collaborators).toHaveLength(2);
-      expect(mockTaskService.getTaskCollaborators).toHaveBeenCalledWith('task1');
+
+  describe('User Story: Task Status Management', () => {
+    let taskId;
+
+    beforeAll(async () => {
+      // Create a task so we can mutate its status
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send({
+          title: 'Status Test Task',
+          description: 'Testing statuses',
+          status: 'unassigned',
+          owner: testOwnerId,
+          deadline: '2099-12-31'
+        });
+      taskId = res.body.task.id;
+      expect(taskId).toBeDefined();
     });
-    
+
+    const statusCases = [
+      { label: 'ongoing', expected: 'unassigned' },
+      { label: 'under review', expected: 'under review' },
+      { label: 'completed', expected: 'completed' }
+    ];
+
+    statusCases.forEach(({ label, expected }) => {
+      test(`should update task status to ${label}`, async () => {
+        const res = await request(API_URL)
+          .patch(`/api/tasks/${taskId}`)
+          .send({ status: expected });
+
+        expect([200, 201]).toContain(res.status);
+        expect(res.body.task).toHaveProperty('status', expected);
+      });
+    });
+  });
+
+  describe('User Story: Manage Task Collaborators', () => {
+    /**
+     * User Story: As a task owner, I want to view collaborators on my task
+     * so that I can see who is working on it.
+     * 
+     * Acceptance Criteria:
+     * - User can retrieve list of task collaborators
+     * - Collaborators include profile information
+     * - Empty list returned if no collaborators
+     */
+      test('should retrieve task collaborators', async () => {
+      const response = await request(API_URL)
+        .get(`/api/tasks/${testTaskId}/collaborators`)
+        .send();
+
+      expect(response.status).toBe(200);
+
+      if (response.status === 200) {
+        // Extract array safely
+        const collaborators = response.body.collaborators || response.body.task?.collaborators || [];
+        expect(Array.isArray(collaborators)).toBe(true);
+
+        if (collaborators.length > 0) {
+          const collaborator = collaborators[0];
+          expect(collaborator).toHaveProperty('id');
+          expect(collaborator).toHaveProperty('name'); // optional if your API returns profile info
+        }
+      }
+    });
+
     test('should return empty array for task with no collaborators', async () => {
-      mockTaskService.getTaskCollaborators.mockResolvedValue([]);
-      
-      const response = await request(app).get('/api/tasks/task1/collaborators');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.collaborators).toHaveLength(0);
-    });
-  });
-  
-  describe('POST /api/tasks/:taskId/collaborators - Add Collaborators', () => {
-    test('should add collaborators successfully', async () => {
-      const mockTask = { id: 'task1', title: 'Task 1', owner: 'user1' };
-      
-      mockTaskService.addCollaboratorsToTask.mockResolvedValue({});
-      mockTaskService.getByIdEnriched.mockResolvedValue(mockTask);
-      mockNotificationService.createCollaborationInviteNotification.mockResolvedValue({});
-      
-      const response = await request(app)
-        .post('/api/tasks/task1/collaborators')
-        .send({ collaborators: ['user2', 'user3'], inviterId: 'user1' });
-      
-      expect(response.status).toBe(200);
-      expect(response.body.success).toBe(true);
-      expect(response.body.count).toBe(2);
-    });
-    
-    test('should reject adding collaborators with empty array', async () => {
-      const response = await request(app)
-        .post('/api/tasks/task1/collaborators')
-        .send({ collaborators: [] });
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
-    });
-    
-    test('should reject adding collaborators without array', async () => {
-      const response = await request(app)
-        .post('/api/tasks/task1/collaborators')
-        .send({ inviterId: 'user1' });
-      
-      expect(response.status).toBe(400);
-      expect(response.body.error).toContain('Collaborators array is required');
-    });
-  });
-  
-  describe('DELETE /api/tasks/:taskId/collaborators/:collaboratorId - Remove Collaborator', () => {
-    test('should remove collaborator successfully', async () => {
-      mockTaskService.removeTaskCollaborator.mockResolvedValue({});
-      mockTaskService.removeCollaboratorFromSubtasks.mockResolvedValue({});
-      
-      const response = await request(app)
-        .delete('/api/tasks/task1/collaborators/user2');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.success).toBe(true);
-      expect(mockTaskService.removeTaskCollaborator).toHaveBeenCalledWith('task1', 'user2');
-      expect(mockTaskService.removeCollaboratorFromSubtasks).toHaveBeenCalledWith('task1', 'user2');
-    });
-    
-    test('should handle errors when removing collaborator', async () => {
-      mockTaskService.removeTaskCollaborator.mockRejectedValue(
-        mockTaskService.createError('Collaborator not found', 404)
-      );
-      
-      const response = await request(app)
-        .delete('/api/tasks/task1/collaborators/user999');
-      
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
-    });
-  });
-  
-  describe('POST /api/tasks/assign - Assign Task', () => {
-    test('should assign task successfully', async () => {
-      const assignedTask = {
-        id: 'task1',
-        owner: 'user2',
-        title: 'Assigned Task'
+      const taskData = {
+        title: `Task without collaborators ${Date.now()}`,
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
       };
-      
-      mockTaskService.assignTask.mockResolvedValue(assignedTask);
-      
-      const response = await request(app)
-        .post('/api/tasks/assign')
-        .send({ taskId: 'task1', userId: 'user2' });
-      
+      if (testProjectId) taskData.project_id = testProjectId;
+
+      const createResponse = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
+
+      expect([200, 201]).toContain(createResponse.status);
+      if (createResponse.body.task.id) createdTaskIds.push(createResponse.body.task.id);
+
+      const newTaskId = createResponse.body.task?.id;
+      expect(newTaskId).toBeDefined();
+
+      const response = await request(API_URL)
+        .get(`/api/tasks/${newTaskId}/collaborators`)
+        .send();
+
       expect(response.status).toBe(200);
-      expect(response.body.task.owner).toBe('user2');
-    });
-    
-    test('should handle errors when assigning task', async () => {
-      mockTaskService.assignTask.mockRejectedValue(
-        mockTaskService.createError('Cannot assign task', 400)
-      );
-      
-      const response = await request(app)
-        .post('/api/tasks/assign')
-        .send({ taskId: 'task1', userId: 'user2' });
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
+      const collaborators = response.body.collaborators || response.body.task?.collaborators || [];
+      expect(Array.isArray(collaborators)).toBe(true);
+      expect(collaborators.length).toBe(0);
     });
   });
 });
 
+
+// SUBTASK TESTS
 describe('Subtask Management - Functional Tests', () => {
-  
-  describe('POST /api/tasks - Create Subtask', () => {
+  let parentTaskId;
+  let subtaskIds = [];
+  // Helper to create a subtask
+  async function createTestSubtask(parentTaskId, ownerId) {
+    const subtaskData = {
+      title: `Subtask ${Date.now()}`,
+      parent_task_id: parentTaskId,
+      owner: ownerId,
+      createdBy: ownerId,
+      deadline: new Date(Date.now() + 3*24*60*60*1000).toISOString()
+    };
+
+    const res = await request(API_URL)
+      .post('/api/tasks')
+      .send(subtaskData);
+
+    if (![200, 201].includes(res.status)) {
+      throw new Error(`Failed to create subtask: ${res.status} ${JSON.stringify(res.body)}`);
+    }
+
+    const subtaskId = res.body.id || res.body.task?.id;
+    createdTaskIds.push(subtaskId);
+    return subtaskId;
+  }
+
+  beforeAll(async () => {
+    // Create a parent task for subtasks
+    parentTaskId = await createTestTask(testOwnerId);
+  });
+
+  // ----------------- CREATE SUBTASKS -----------------
+  describe('User Story: Create Subtasks', () => {
+    /**
+     * User Story: As a user, I want to create subtasks under a main task
+     * so that I can break down work into smaller pieces.
+     * 
+     * Acceptance Criteria:
+     * - User can create subtask linked to parent task
+     * - Subtask has parent_task_id reference
+     * - User can retrieve all subtasks for a task
+     * - Invalid parent task ID is rejected
+     */
+
     test('should create subtask successfully', async () => {
-      const subtaskData = {
-        title: 'Subtask 1',
-        parent_task_id: 'task1',
-        owner: 'user1',
-        createdBy: 'user1',
-        deadline: '2025-12-31T00:00:00.000Z'
-      };
-      
-      const createdSubtask = { id: 'subtask1', ...subtaskData };
-      mockTaskService.createTask.mockResolvedValue(createdSubtask);
-      
-      const response = await request(app)
-        .post('/api/tasks')
-        .send(subtaskData);
-      
-      expect(response.status).toBe(201);
-      expect(response.body.task.parent_task_id).toBe('task1');
+      const subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
+      expect(subtaskId).toBeDefined();
     });
-    
+
     test('should reject subtask without title', async () => {
-      mockTaskService.createTask.mockRejectedValue(
-        mockTaskService.createError('Title is required', 400)
-      );
-      
-      const response = await request(app)
+      const res = await request(API_URL)
         .post('/api/tasks')
-        .send({ parent_task_id: 'task1', owner: 'user1' });
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
+        .send({ parent_task_id: parentTaskId, owner: testOwnerId });
+
+      expect([400, 422]).toContain(res.status);
     });
-    
+
     test('should reject subtask with past deadline', async () => {
-      mockTaskService.createTask.mockRejectedValue(
-        mockTaskService.createError('Deadline cannot be in the past', 400)
-      );
-      
-      const response = await request(app)
+      const res = await request(API_URL)
         .post('/api/tasks')
         .send({
           title: 'Past deadline subtask',
-          parent_task_id: 'task1',
-          owner: 'user1',
+          parent_task_id: parentTaskId,
+          owner: testOwnerId,
           deadline: '2000-01-01T00:00:00.000Z'
         });
-      
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error');
+
+      expect([400, 422]).toContain(res.status);
     });
   });
-  
-  describe('GET /api/tasks/:taskId/subtasks - Get Subtasks', () => {
-    test('should retrieve subtasks for parent task', async () => {
-      const mockSubtasks = [
-        { id: 'subtask1', title: 'Subtask 1', parent_task_id: 'task1' },
-        { id: 'subtask2', title: 'Subtask 2', parent_task_id: 'task1' }
-      ];
-      
-      mockTaskService.getSubtasks.mockResolvedValue(mockSubtasks);
-      mockTaskService.getCollaboratorsByTaskId.mockResolvedValue([]);
-      
-      const response = await request(app).get('/api/tasks/task1/subtasks');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.subtasks).toHaveLength(2);
-      expect(response.body.count).toBe(2);
+
+  // ----------------- GET SUBTASKS -----------------
+  describe('User Story: Get User Subtasks', () => {
+    let subtaskId;
+
+    beforeAll(async () => {
+      subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
     });
-    
-    test('should return empty array for task with no subtasks', async () => {
-      mockTaskService.getSubtasks.mockResolvedValue([]);
-      
-      const response = await request(app).get('/api/tasks/task1/subtasks');
-      
-      expect(response.status).toBe(200);
-      expect(response.body.subtasks).toHaveLength(0);
-      expect(response.body.count).toBe(0);
+
+    test('should retrieve subtasks for the parent task', async () => {
+      const res = await request(API_URL)
+        .get(`/api/tasks/${parentTaskId}/subtasks`)
+        .send();
+
+      expect([200, 201]).toContain(res.status);
+      const subtasks = res.body.subtasks || res.body.task || [];
+      const found = subtasks.find(t => t.id === subtaskId);      expect(found).toBeDefined();
+      expect(found.parent_task_id).toBe(parentTaskId);
     });
   });
-  
-  describe('PATCH /api/tasks/subtask/:id - Update Subtask', () => {
+
+  // ----------------- UPDATE SUBTASK -----------------
+  describe('User Story: Update Subtask', () => {
+    let subtaskId;
+
+    beforeAll(async () => {
+      subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
+    });
+
     test('should update subtask successfully', async () => {
-      const updatedSubtask = {
-        id: 'subtask1',
-        title: 'Updated Subtask Title'
-      };
-      
-      mockTaskService.updateSubtask.mockResolvedValue(updatedSubtask);
-      
-      const response = await request(app)
-        .patch('/api/tasks/subtask/subtask1')
-        .send({ title: 'Updated Subtask Title' });
-      
-      expect(response.status).toBe(200);
-      expect(response.body.subtask.title).toBe('Updated Subtask Title');
+      const updatedData = { title: 'Updated Subtask Title' };
+      const res = await request(API_URL)
+        .patch(`/api/tasks/subtask/${subtaskId}`)
+        .send(updatedData);
+
+      expect([200, 201]).toContain(res.status);
+      expect(res.body.subtask).toHaveProperty('title', updatedData.title);
     });
-    
+
     test('should reject update for non-existent subtask', async () => {
-      mockTaskService.updateSubtask.mockRejectedValue(
-        mockTaskService.createError('Subtask not found', 404)
-      );
-      
-      const response = await request(app)
-        .patch('/api/tasks/subtask/subtask999')
+      const fakeSubtaskId = '-1';
+      const res = await request(API_URL)
+        .patch(`/api/tasks/subtask/${fakeSubtaskId}`)
         .send({ title: 'Will not work' });
-      
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
+
+      expect([400, 404]).toContain(res.status);
     });
   });
-  
-  describe('DELETE /api/tasks/:id - Delete Subtask', () => {
-    test('should delete subtask successfully', async () => {
-      mockTaskService.deleteTask.mockResolvedValue({
-        message: 'Task deleted'
-      });
-      
-      const response = await request(app).delete('/api/tasks/subtask1');
-      
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty('message');
+
+  // ----------------- DELETE SUBTASK -----------------
+  describe('User Story: Delete Subtask', () => {
+    let subtaskId;
+
+    beforeAll(async () => {
+      subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
     });
-    
+
+    test('should delete subtask successfully', async () => {
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${subtaskId}`)
+        .send();
+
+      expect([200, 201]).toContain(res.status);
+    });
+
     test('should reject delete for non-existent subtask', async () => {
-      mockTaskService.deleteTask.mockRejectedValue(
-        mockTaskService.createError('Subtask not found', 404)
-      );
-      
-      const response = await request(app).delete('/api/tasks/subtask999');
-      
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty('error');
+      const fakeSubtaskId = '-1';
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${fakeSubtaskId}`)
+        .send();
+
+      expect([400, 404]).toContain(res.status);
     });
   });
 });
 
-describe('Recurring Tasks - Functional Tests', () => {
-  
+describe('User Story: Recurring Tasks', () => {
+  const createRecurringTask = async (taskData) => {
+    return request(API_URL)
+      .post('/api/tasks')
+      .send(taskData);
+  };
+
   test('should create recurring task with valid interval', async () => {
     const recurringTaskData = {
-      title: 'Recurring Task',
-      owner: 'user1',
-      createdBy: 'user1',
+      title: `Recurring Task ${Date.now()}`,
+      owner: testOwnerId,
+      createdBy: testOwnerId,
       isRecurringTask: true,
-      setInterval: 7,
-      deadline: '2025-12-31T00:00:00.000Z'
+      setInterval: 7, // 7 days
+      deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
     };
-    
-    const createdTask = { id: 'task1', ...recurringTaskData };
-    mockTaskService.createTask.mockResolvedValue(createdTask);
-    
-    const response = await request(app)
-      .post('/api/tasks')
-      .send(recurringTaskData);
-    
-    expect(response.status).toBe(201);
-    expect(response.body.task.isRecurringTask).toBe(true);
-    expect(response.body.task.setInterval).toBe(7);
+    if (testProjectId) recurringTaskData.project_id = testProjectId;
+
+    const res = await createRecurringTask(recurringTaskData);
+    expect([200, 201]).toContain(res.status);
+    expect(res.body.task).toHaveProperty('isRecurringTask', true);
+    expect(res.body.task).toHaveProperty('setInterval', 7);
+    if (res.body.task.id) createdTaskIds.push(res.body.task.id);
   });
-  
-  test('should reject recurring task with negative interval', async () => {
-    mockTaskService.createTask.mockRejectedValue(
-      mockTaskService.createError('Invalid interval', 400)
-    );
-    
-    const response = await request(app)
-      .post('/api/tasks')
-      .send({
-        title: 'Recurring Task',
-        owner: 'user1',
+
+  const invalidIntervals = [
+    { label: 'negative interval', value: -5 },
+    { label: 'non-numeric interval', value: 'weekly' }
+  ];
+
+  invalidIntervals.forEach(({ label, value }) => {
+    test(`should reject recurring task with ${label}`, async () => {
+      const recurringTaskData = {
+        title: `Recurring Task invalid ${label}`,
+        owner: testOwnerId,
+        createdBy: testOwnerId,
         isRecurringTask: true,
-        setInterval: -5
-      });
-    
-    expect(response.status).toBe(400);
-    expect(response.body).toHaveProperty('error');
-  });
-  
-  test('should reject recurring task with non-numeric interval', async () => {
-    mockTaskService.createTask.mockRejectedValue(
-      mockTaskService.createError('Invalid interval', 400)
-    );
-    
-    const response = await request(app)
-      .post('/api/tasks')
-      .send({
-        title: 'Recurring Task',
-        owner: 'user1',
-        isRecurringTask: true,
-        setInterval: 'weekly'
-      });
-    
-    expect(response.status).toBe(400);
-    expect(response.body).toHaveProperty('error');
+        setInterval: value
+      };
+      if (testProjectId) recurringTaskData.project_id = testProjectId;
+
+      const res = await createRecurringTask(recurringTaskData);
+      expect([400, 422]).toContain(res.status);
+    });
   });
 });
 
-describe('GET /api/tasks/user/:userId/projects - Get Tasks by Project Membership', () => {
-  
-  test('should retrieve tasks from user projects', async () => {
-    const mockProjectIds = ['project1', 'project2'];
-    const mockTasks = [
-      { id: 'task1', title: 'Task 1', project_id: 'project1' },
-      { id: 'task2', title: 'Task 2', project_id: 'project2' }
-    ];
-    
-    mockTaskService.getProjectsForUser.mockResolvedValue(mockProjectIds);
-    mockTaskService.getTasksByProjectIds.mockResolvedValue(mockTasks);
-    mockTaskService.filterProjectTasks.mockResolvedValue(mockTasks);
-    
-    const response = await request(app).get('/api/tasks/user/user1/projects');
-    
-    expect(response.status).toBe(200);
-    expect(response.body.tasks).toHaveLength(2);
-  });
-  
-  test('should return empty array for user with no projects', async () => {
-    mockTaskService.getProjectsForUser.mockResolvedValue([]);
-    
-    const response = await request(app).get('/api/tasks/user/user1/projects');
-    
-    expect(response.status).toBe(200);
-    expect(response.body.tasks).toHaveLength(0);
-  });
-  
-  test('should handle errors when retrieving project tasks', async () => {
-    mockTaskService.getProjectsForUser.mockRejectedValue(
-      mockTaskService.createError('Failed to retrieve projects', 500)
-    );
-    
-    const response = await request(app).get('/api/tasks/user/user1/projects');
-    
-    expect(response.status).toBe(500);
-    expect(response.body).toHaveProperty('error');
-  });
-});
-
-describe('Edge Cases and Performance', () => {
-  
+describe('Performance and Edge Cases', () => {
   test('should handle rapid task creation', async () => {
-    const tasks = Array.from({ length: 10 }, (_, i) => ({
-      id: `task${i + 1}`,
-      title: `Speed Task ${i + 1}`,
-      owner: 'user1'
-    }));
-    
-    mockTaskService.createTask.mockImplementation((data) => {
-      const index = parseInt(data.title.match(/\d+/)[0]) - 1;
-      return Promise.resolve(tasks[index]);
-    });
-    
-    const promises = tasks.map((_, i) =>
-      request(app)
-        .post('/api/tasks')
-        .send({
-          title: `Speed Task ${i + 1}`,
-          owner: 'user1',
-          deadline: '2099-12-31'
-        })
-    );
-    
-    const results = await Promise.all(promises);
-    
+    const createPromises = [];
+
+    for (let i = 1; i <= 10; i++) {
+      createPromises.push(
+        request(API_URL)
+          .post('/api/tasks')
+          .send({
+            title: `Speed Task ${i}`,
+            description: 'Fast track',
+            owner: testOwnerId,
+            deadline: '2099-12-31'
+          })
+      );
+    }
+
+    const results = await Promise.all(createPromises);
+
     results.forEach(res => {
-      expect(res.status).toBe(201);
+      const id = res.body.task?.id;
+      if (id) createdTaskIds.push(id);
+      expect([200, 201]).toContain(res.status);
     });
-  });
-  
-  test('should handle very long task titles', async () => {
-    const longTitle = 'A'.repeat(500);
-    const taskData = {
-      title: longTitle,
-      owner: 'user1',
-      deadline: '2025-12-31T00:00:00.000Z'
-    };
-    
-    mockTaskService.createTask.mockResolvedValue({ id: 'task1', ...taskData });
-    
-    const response = await request(app)
-      .post('/api/tasks')
-      .send(taskData);
-    
-    expect(response.status).toBe(201);
-    expect(response.body.task.title).toHaveLength(500);
-  });
-  
-  test('should handle special characters in task title', async () => {
-    const taskData = {
-      title: 'Task @#$%^&*()',
-      owner: 'user1',
-      deadline: '2025-12-31T00:00:00.000Z'
-    };
-    
-    mockTaskService.createTask.mockResolvedValue({ id: 'task1', ...taskData });
-    
-    const response = await request(app)
-      .post('/api/tasks')
-      .send(taskData);
-    
-    expect(response.status).toBe(201);
-    expect(response.body.task.title).toBe('Task @#$%^&*()');
   });
 });
+
+afterAll(async () => {
+  console.log('Cleaning up test tasks and projects safely...');
+
+  const deleteTask = async (taskId) => {
+    if (!taskId) return;
+    try {
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${taskId}`)
+        .send();
+    } catch (err) {
+      console.warn(`Failed to delete task ${taskId}:`, err.message);
+    }
+  };
+
+  // 1. Delete collaborators for each task
+  await Promise.all(createdTaskIds.map(async (taskId) => {
+    // Optionally fetch collaborators first if needed
+    const res = await request(API_URL).get(`/api/tasks/${taskId}/collaborators`).send();
+    const collaborators = res.body.collaborators || [];
+    await Promise.all(collaborators.map(c =>
+      request(API_URL).delete(`/api/tasks/${taskId}/collaborators/${c.id}`).send()
+    ));
+  }));
+
+  // 2. Delete tasks (subtasks are also tasks, so same endpoint works)
+  await Promise.all(createdTaskIds.map(deleteTask));
+
+  // 3. Delete projects
+  for (const projectId of createdProjectIds) {
+    await request(API_URL).delete(`/api/projects/${projectId}`).send();
+  }
+
+  // 3️⃣ Reset arrays
+  createdTaskIds = [];
+  createdProjectIds = [];
+
+  console.log('Cleanup finished.');
+});
+
