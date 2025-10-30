@@ -319,7 +319,7 @@ export async function createUserFixture({
   preserveRoleDepartment = false,
 } = {}) {
   const suffix = uniqueSuffix();
-  const resolvedEmail = email || `integration-user-${suffix}@example.com`;
+  const resolvedEmail = email || `integration-user-${suffix}@company.com`;
   const resolvedPassword = password || `Passw0rd!${suffix.substring(0, 6)}`;
   const resolvedRoleName = roleName || `Integration Role ${suffix}`;
   const resolvedDepartmentName = departmentName || `Integration Department ${suffix}`;

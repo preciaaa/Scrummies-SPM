@@ -55,44 +55,38 @@ describe('Profile Auth API integration', () => {
   });
 
   test('POST /api/profiles/signup creates user profile', async () => {
-    const suffix = Date.now();
-    const role = await ensureRole(`Integration Signup Role ${suffix}`);
-    const department = await ensureDepartment(`Integration Signup Department ${suffix}`);
-
-    const email = `signup${suffix}@example.com`;
+    const suffix = Date.now(); // unique for email/role/department
+    const email = `signup${suffix}@company.com`;
     const password = `Password${suffix}!`;
     const fullname = `Signup Tester ${suffix}`;
 
+    // Ensure fresh role/department
+    const role = await ensureRole(`Integration Role ${suffix}`);
+    const department = await ensureDepartment(`Integration Department ${suffix}`);
+
     const response = await request(app)
-      .post('/api/profiles/signup')
-      .send({
-        email,
-        password,
-        fullname,
-        role_id: role.role_id,
-        department_id: department.dept_id,
-      })
-      .expect(201);
+    .post('/api/profiles/signup')
+    .send({
+      email,
+      password,
+      fullname,
+      role_id: role.role_id,
+      department_id: department.dept_id,
+    });
+
+    // Log response no matter what
+    console.log('Signup response status:', response.status);
+    console.log('Signup response body:', JSON.stringify(response.body, null, 2));
+
+    // Now assert
+    expect(response.status).toBe(201);
 
     expect(response.body.user).toBeDefined();
     expect(response.body.profile).toBeDefined();
-
-    const userId = response.body.user.id;
     expect(response.body.profile.role_id).toBe(role.role_id);
     expect(response.body.profile.department_id).toBe(department.dept_id);
-
-    registerCleanup(async () => {
-      await deleteProfile(userId);
-      await deleteAuthUser(userId);
-
-      if (role.isNew) {
-        await deleteRole(role.role_id);
-      }
-      if (department.isNew) {
-        await deleteDepartment(department.dept_id);
-      }
-    });
   });
+
 
   test('POST /api/profiles/signup rejects missing role', async () => {
     const suffix = Date.now();

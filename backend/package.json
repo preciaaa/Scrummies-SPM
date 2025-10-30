@@ -4,7 +4,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "cross-env NODE_OPTIONS='--experimental-vm-modules' jest --detectOpenHandles --runInBand",
+    "test": "cross-env NODE_OPTIONS='--experimental-vm-modules' jest --detectOpenHandles --forceExit --runInBand",
     "test:integration:prepare": "node scripts/prepareIntegrationTestDb.js",
     "test:integration:ci": "npm run test:integration:prepare && npm run test:integration",
     "test:integration:reset": "npm run test:integration:prepare -- --reset && npm run test:integration",
