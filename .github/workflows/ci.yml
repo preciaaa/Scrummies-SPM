@@ -41,9 +41,6 @@ jobs:
         working-directory: ./backend
         run: nohup npm run dev:test > backend.log 2>&1 &
 
-      - name: Wait for backend
-        run: npx wait-on http://localhost:5001
-
       - name: Run backend tests
         working-directory: ./backend
         run: npm test
