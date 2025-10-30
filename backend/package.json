@@ -12,7 +12,7 @@
     "test:coverage": "cross-env NODE_OPTIONS='--experimental-vm-modules' jest --coverage --runInBand",
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "dev:test": "cross-env NODE_ENV=test nodemon server.js",
+    "dev:test": "cross-env NODE_ENV=test PORT=5001 node server.js",
     "start:cron": "node lib/recurringTasks.js"
   },
   "keywords": [],

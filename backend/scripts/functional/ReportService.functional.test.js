@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { jest } from '@jest/globals';
 
-const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
+const API_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 const DEFAULT_SUPERTEST_TIMEOUT = {
   response: Number.parseInt(process.env.FUNCTIONAL_TEST_RESPONSE_TIMEOUT_MS ?? '10000', 10),
   deadline: Number.parseInt(process.env.FUNCTIONAL_TEST_DEADLINE_TIMEOUT_MS ?? '15000', 10),

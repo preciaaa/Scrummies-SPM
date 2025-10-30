@@ -11,7 +11,7 @@
  * - Error handling and validation
  * 
  * Prerequisites:
- * Backend server running at http://localhost:5000
+ * Backend server running at http://localhost:5001
  * Test user accounts exist in the database with IDs used in the tests:
  *  testAuthorId = '0fd92a73-de4d-4abd-b795-29f25510b19d'
  *  user1Id = ‘315195e9-0571-4402-8438-7dfffc7c95ba’
@@ -35,7 +35,7 @@ let createdCommentIds = [];
 const testAuthorId = '6b5cbaf2-c341-4705-ba5a-7348cc18cbf2';
 const user1Id = '9cd91dfa-cd92-41a4-bfcd-0b4924201645';
 const user2Id = '6b5cbaf2-c341-4705-ba5a-7348cc18cbf2';
-const API_URL = 'http://localhost:5000';
+const API_URL = 'http://localhost:5001';
 
 async function createComment(taskId, authorId, content) {
   const res = await request(API_URL)
@@ -79,7 +79,7 @@ beforeAll(async () => {
 });
 
 describe('Comment Management - Functional Tests', () => {
-  const API_URL = 'http://localhost:5000';
+  const API_URL = 'http://localhost:5001';
 
 
   describe('User Story: Get All Comments', () => {

@@ -19,6 +19,7 @@ jobs:
     env:
       NODE_ENV: test
       PORT: 5001
+      BACKEND_URL: http://localhost:5001
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -36,19 +37,13 @@ jobs:
         working-directory: ./backend
         run: npm ci
 
-      - name: Start backend test server
+      - name: Start backend test server and run tests
         working-directory: ./backend
-        run: npm run dev:test &
-      
-      - name: Wait for server to start
-        run: npx wait-on http://localhost:5001
-
-      - name: Run backend tests
-        working-directory: ./backend
-        run: npm test
-
-      - name: Stop backend server
-        run: kill $(lsof -t -i:5001) || true
+        run: |
+          npm run dev:test &
+          npx wait-on http://localhost:5001
+          npm test
+          kill $(lsof -t -i:5001) || true
 
   frontend-tests:
     name: Run Frontend Tests

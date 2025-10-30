@@ -9,7 +9,7 @@
  * - Viewing and filtering projects
  * 
  * Prerequisites:
- * - Backend server running on http://localhost:5000
+ * - Backend server running on http://localhost:5001
  * - Test user IDs configured below
  * 
  * Installation:
@@ -23,7 +23,7 @@ import request from 'supertest';
 import { jest } from '@jest/globals';
 
 // Configuration
-const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
+const API_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 
 // Set timeout for all tests
 jest.setTimeout(30000); // 30 seconds

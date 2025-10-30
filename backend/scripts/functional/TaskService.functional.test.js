@@ -13,7 +13,7 @@
  * - Filter tasks by project
  * 
  * Prerequisites:
- * - Backend server running on http://localhost:5000
+ * - Backend server running on http://localhost:5001
  * - Test user accounts available in the database
  * - Test projects available in the database
  * - Proper database setup with task, project, and collaborator tables
@@ -26,7 +26,7 @@
  */
 
 import request from 'supertest';
-const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
+const API_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 
 let createdTaskIds = [];
 let createdProjectIds = [];
