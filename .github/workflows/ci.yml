@@ -37,13 +37,19 @@ jobs:
         working-directory: ./backend
         run: npm ci
 
-      - name: Start backend test server and run tests
+      - name: Start backend test server
         working-directory: ./backend
-        run: |
-          npm run dev:test &
-          npx wait-on http://localhost:5001
-          npm test
-          kill $(lsof -t -i:5001) || true
+        run: nohup npm run dev:test > backend.log 2>&1 &
+
+      - name: Wait for backend
+        run: npx wait-on http://localhost:5001
+
+      - name: Run backend tests
+        working-directory: ./backend
+        run: npm test
+
+      - name: Stop backend server
+        run: kill $(lsof -t -i:5001) || true
 
   frontend-tests:
     name: Run Frontend Tests
