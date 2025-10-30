@@ -184,13 +184,8 @@ export default {
       this.searchError = null;
 
       try {
-        // Build the search URL with department filter
+        // Build the search URL without department filter (company-wide search)
         let url = `/api/profiles/search?query=${encodeURIComponent(this.searchQuery)}&projectId=${this.projectId}`;
-        
-        // Add department filter if available
-        if (this.currentUserDepartment) {
-          url += `&departmentId=${this.currentUserDepartment}`;
-        }
         
         console.log('🔍 Searching with URL:', url);
         

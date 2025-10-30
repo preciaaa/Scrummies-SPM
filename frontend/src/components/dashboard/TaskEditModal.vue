@@ -258,12 +258,14 @@ async function loadTaskCollaborators(taskId: string | number) {
 
 async function loadParentTaskCollaborators(parentTaskId: string | number) {
   try {
+    console.log('🔍 Loading collaborators for parent task:', parentTaskId)
     const res = await fetch(`http://localhost:5000/api/tasks/${parentTaskId}/collaborators`)
     const data = await res.json()
     projectCollaborators.value = data.collaborators || []
-    console.log('Loaded parent task collaborators (for subtask):', projectCollaborators.value)
+    console.log('✅ Loaded parent task collaborators (for subtask):', projectCollaborators.value)
+    console.log('📊 Total collaborators loaded:', projectCollaborators.value.length)
   } catch (err) {
-    console.error('Failed to load parent task collaborators:', err)
+    console.error('❌ Failed to load parent task collaborators:', err)
     projectCollaborators.value = []
   }
 }
@@ -601,6 +603,7 @@ async function updateCollaborators(taskId: string | number) {
 
     // Add collaborators with inviter ID
     if (collaboratorsToAdd.value.length > 0) {
+      console.log('➕ Adding collaborators:', collaboratorsToAdd.value, 'to task:', taskId)
       await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -609,6 +612,7 @@ async function updateCollaborators(taskId: string | number) {
           inviterId: props.currentUserId  // Pass current user as inviter
         })
       })
+      console.log('✅ Collaborators added successfully')
     }
 
     console.log('✅ Collaborators updated successfully')

@@ -5,6 +5,8 @@ class NotificationController {
     this.notificationService = notificationService;
 
     this.getNotificationByUser = this.getNotificationByUser.bind(this);
+    this.createNotification = this.createNotification.bind(this);
+    this.deleteNotification = this.deleteNotification.bind(this);
     this.updateNotificationStatus = this.updateNotificationStatus.bind(this);
     this.createTaskAssignmentNotification = this.createTaskAssignmentNotification.bind(this);
     this.createTaskCollaboratorNotification = this.createTaskCollaboratorNotification.bind(this);
@@ -16,7 +18,7 @@ class NotificationController {
     try {
       const { userId } = req.params;
       const notifications = await this.notificationService.getNotificationByUser(userId);
-      res.json({ notifications });
+      res.status(200).json({ notifications });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -24,9 +26,11 @@ class NotificationController {
 
   async createNotification(req, res) {
     try {
-      const { notification, type, received_by } = req.body;
-      const data = await this.notificationService.createNotification({ notification, type, received_by });
-      res.status(201).json({ notification: data });
+      const { notification, type, received_by, task_id = null, project_id = null } = req.body;
+      const data = await this.notificationService.createNotification({ notification, type, received_by, task_id, project_id });
+      // Maintain backward-compatible response shape: notification as an array
+      const payload = Array.isArray(data) ? data : [data];
+      res.status(201).json({ notification: payload });
     } catch (error) {
       this.handleError(res, error);
     }
@@ -37,7 +41,7 @@ class NotificationController {
       const { id } = req.params;
       const success = await this.notificationService.deleteNotification(id);
       if (success) {
-        res.status(200).json({ message: 'Notification deleted successfully' });
+        res.status(200).json({ success: true });
       } else {
         res.status(404).json({ error: 'Notification not found' });
       }
@@ -50,7 +54,9 @@ class NotificationController {
     try {
       const { id } = req.params;
       const { read_status } = req.body;
-      if (typeof read_status !== 'boolean') throw new Error('read_status must be boolean');
+      if (typeof read_status !== 'boolean') {
+        return res.status(400).json({ error: 'read_status must be boolean' });
+      }
 
       const notification = await this.notificationService.updateNotificationStatus(id, read_status);
       res.status(201).json({ notification });
