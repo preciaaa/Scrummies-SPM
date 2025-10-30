@@ -62,15 +62,17 @@ describe('NotificationController', () => {
 
   describe('createNotification', () => {
     it('creates a notification and returns 201', async () => {
-      const mockNotification = { id: 'n1', notification: 'Hi', type: 'task', received_by: 'u1' };
+      const created = { id: 'n1', notification: 'Hi', type: 'task', received_by: 'u1', task_id: null, project_id: null };
 
-      NotificationService.prototype.createNotification = jest
-        .fn()
-        .mockResolvedValue([mockNotification]);
+      // Mock the service
+      NotificationService.prototype.createNotification = jest.fn().mockResolvedValue(created);
 
+      // Mock request & response
       mockReq.body = { notification: 'Hi', type: 'task', received_by: 'u1' };
+
       await controller.createNotification(mockReq, mockRes);
 
+      // Ensure service called with all fields
       expect(NotificationService.prototype.createNotification).toHaveBeenCalledWith({
         notification: 'Hi',
         type: 'task',
@@ -78,8 +80,9 @@ describe('NotificationController', () => {
         task_id: null,
         project_id: null
       });
+
+      // Check controller response
       expect(mockRes.status).toHaveBeenCalledWith(201);
-      // Controller returns an array payload for backward compatibility with integration tests
       expect(mockRes.json).toHaveBeenCalledWith({ notification: [created] });
     });
 

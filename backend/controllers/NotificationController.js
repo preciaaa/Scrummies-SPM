@@ -26,8 +26,8 @@ class NotificationController {
 
   async createNotification(req, res) {
     try {
-      const { notification, type, received_by } = req.body;
-      const data = await this.notificationService.createNotification({ notification, type, received_by });
+      const { notification, type, received_by, task_id = null, project_id = null } = req.body;
+      const data = await this.notificationService.createNotification({ notification, type, received_by, task_id, project_id });
       // Maintain backward-compatible response shape: notification as an array
       const payload = Array.isArray(data) ? data : [data];
       res.status(201).json({ notification: payload });
