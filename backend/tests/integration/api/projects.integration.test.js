@@ -199,7 +199,7 @@ describe('Project API integration', () => {
       })
       .expect(201);
 
-    expect(inviteResponse.body.invitation.project_id).toBe(project.id);
+    expect(inviteResponse.body.project_id).toBe(project.id);
 
     // Collaborator list should include new collaborator
     const collabList = await request(app)
@@ -722,6 +722,7 @@ describe('Project API integration', () => {
       userId: collaboratorFixture.user.id,
       messageContains: 'invited to collaborate on a project',
     });
+    console.log(notifications);
     expect(notifications.length).toBe(1);
 
     registerCleanup(async () => {

@@ -6,6 +6,7 @@ class ProjectController {
 
     this.listProjects = this.listProjects.bind(this);
     this.listUserProjects = this.listUserProjects.bind(this);
+    this.listAllUserProjects = this.listAllUserProjects.bind(this);
     this.checkName = this.checkName.bind(this);
     this.getProject = this.getProject.bind(this);
     this.createProject = this.createProject.bind(this);
@@ -20,7 +21,7 @@ class ProjectController {
     this.transferOwnership = this.transferOwnership.bind(this);
   }
 
-  async listProjects(_req, res) {
+  async listProjects(req, res) {
     try {
       const projects = await this.projectService.getAll();
       res.json({ projects });
@@ -40,13 +41,20 @@ class ProjectController {
         projectIds: projects.map(p => p.id)
       });
     } catch (error) {
-      console.error('Error in listUserProjects:', error);
-      res.status(500).json({
-        success: false,
-        message: error.message
-      });
+      this.handleError(res, error);
     }
   }
+
+  async listAllUserProjects(req, res) {
+    try {
+      const { userId } = req.params;
+      const projects = await this.projectService.getAllUserProjects(userId);
+      res.json({ projects });
+    } catch (error) {
+      this.handleError(res, error);
+    }
+  }
+
   async checkName(req, res) {
     try {
       const exists = await this.projectService.checkNameExists(req.query.title);
@@ -67,8 +75,7 @@ class ProjectController {
 
   async createProject(req, res) {
     try {
-      const token = req.headers.authorization || req.headers.Authorization;
-      const project = await this.projectService.create(req.body, token);
+      const project = await this.projectService.create(req.body);
       res.status(201).json({ project });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -101,17 +108,11 @@ class ProjectController {
       this.handleError(res, error);
     }
   }
-  async listAllUserProjects(req, res) {
-    try {
-      const projects = await this.projectService.getAllUserProjects(req.params.userId);
-      res.json({ projects });
-    } catch (error) {
-      this.handleError(res, error, 400);
-    }
-  }
+
   async getCollaboratorProjects(req, res) {
     try {
-      const projects = await this.projectService.getCollaboratorProjects(req.params.userId);
+      const { userId } = req.params;
+      const projects = await this.projectService.getCollaboratorProjects(userId);
       res.json({ projects });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -129,10 +130,17 @@ class ProjectController {
 
   async inviteCollaborator(req, res) {
     try {
-      const invitation = await this.projectService.inviteCollaborator(req.body);
-      res.status(201).json({ invitation });
+      const { projectId } = req.params;      
+      const { collaborator_id } = req.body;   
+
+      const invitation = await this.projectService.inviteCollaborator({
+        project_id: projectId,
+        collaborator_id
+      });
+
+      res.status(201).json(invitation);
     } catch (error) {
-      this.handleError(res, error, 409);
+      this.handleError(res, error);
     }
   }
 
@@ -161,7 +169,11 @@ class ProjectController {
     try {
       const { projectId } = req.params;
       const { currentOwnerId, newOwnerId } = req.body || {};
-      const result = await this.projectService.transferOwnership({ projectId, currentOwnerId, newOwnerId });
+      const result = await this.projectService.transferOwnership({ 
+        projectId, 
+        currentOwnerId, 
+        newOwnerId 
+      });
       res.json(result);
     } catch (error) {
       this.handleError(res, error, 400);
@@ -169,6 +181,9 @@ class ProjectController {
   }
 
   handleError(res, error, defaultStatus = 500) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.error('[ProjectController] Error:', error);
+    }
     const status = error?.statusCode || error?.status || defaultStatus;
     res.status(status).json({ error: error?.message || 'Unexpected error occurred' });
   }

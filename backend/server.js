@@ -1,6 +1,6 @@
 // backend/server.js
 import dotenv from 'dotenv';
-dotenv.config();
+dotenv.config({ path: process.env.NODE_ENV === 'test' ? '.env.test' : '.env' });
 
 import './lib/recurringTasks.js';
 import './lib/dueTasks.js';

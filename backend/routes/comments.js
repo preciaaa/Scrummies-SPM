@@ -8,4 +8,5 @@ router.get('/:taskId', controller.getCommentByTaskId);
 router.post('/:taskId', controller.addComment);
 router.put('/:commentId', controller.updateComment);
 router.delete('/:commentId', controller.deleteComment);
+router.get('/', controller.getAllComments);
 export default router;

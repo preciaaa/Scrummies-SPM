@@ -44,6 +44,7 @@ describe('NotificationController', () => {
       await controller.getNotificationByUser(mockReq, mockRes);
 
       expect(NotificationService.prototype.getNotificationByUser).toHaveBeenCalledWith('user-123');
+      expect(mockRes.status).toHaveBeenCalledWith(200);
       expect(mockRes.json).toHaveBeenCalledWith({ notifications });
     });
 
@@ -61,30 +62,45 @@ describe('NotificationController', () => {
 
   describe('createNotification', () => {
     it('creates a notification and returns 201', async () => {
-      const created = { id: 'n1' };
+      const created = { id: 'n1', notification: 'Hi', type: 'task', received_by: 'u1', task_id: null, project_id: null };
+
+      // Mock the service
       NotificationService.prototype.createNotification = jest.fn().mockResolvedValue(created);
 
+      // Mock request & response
       mockReq.body = { notification: 'Hi', type: 'task', received_by: 'u1' };
+
       await controller.createNotification(mockReq, mockRes);
 
-      expect(NotificationService.prototype.createNotification).toHaveBeenCalledWith({ notification: 'Hi', type: 'task', received_by: 'u1' });
+      // Ensure service called with all fields
+      expect(NotificationService.prototype.createNotification).toHaveBeenCalledWith({
+        notification: 'Hi',
+        type: 'task',
+        received_by: 'u1',
+        task_id: null,
+        project_id: null
+      });
+
+      // Check controller response
       expect(mockRes.status).toHaveBeenCalledWith(201);
-      expect(mockRes.json).toHaveBeenCalledWith({ notification: created });
+      expect(mockRes.json).toHaveBeenCalledWith({ notification: [created] });
     });
 
     it('handles errors via handleError (500 default)', async () => {
       const err = new Error('Insert failed');
       NotificationService.prototype.createNotification = jest.fn().mockRejectedValue(err);
-      mockReq.body = { notification: 'Hi', type: 'task', received_by: 'u1' };
 
+      mockReq.body = { notification: 'Hi', type: 'task', received_by: 'u1' };
       await controller.createNotification(mockReq, mockRes);
+
       expect(mockRes.status).toHaveBeenCalledWith(500);
       expect(mockRes.json).toHaveBeenCalledWith({ error: 'Insert failed' });
     });
   });
 
+
   describe('updateNotificationStatus', () => {
-    it('updates read_status and returns 201', async () => {
+    it('updates read_status and returns 200', async () => {
       const updated = { id: 'n1', read_status: true };
       NotificationService.prototype.updateNotificationStatus = jest.fn().mockResolvedValue(updated);
 
@@ -115,7 +131,7 @@ describe('NotificationController', () => {
       await controller.deleteNotification(mockReq, mockRes);
       expect(NotificationService.prototype.deleteNotification).toHaveBeenCalledWith('n1');
       expect(mockRes.status).toHaveBeenCalledWith(200);
-      expect(mockRes.json).toHaveBeenCalledWith({ message: 'Notification deleted successfully' });
+      expect(mockRes.json).toHaveBeenCalledWith({ success: true });
     });
 
     it('returns 404 when notification not found', async () => {

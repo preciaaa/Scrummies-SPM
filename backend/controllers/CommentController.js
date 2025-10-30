@@ -5,11 +5,22 @@ class CommentController {
   constructor({ commentService = new CommentService(), notificationService = new NotificationService() } = {}) {
     this.commentService = commentService;
     this.notificationService = notificationService;
-
+    
+    this.getAllComments = this.getAllComments.bind(this);
     this.getCommentByTaskId = this.getCommentByTaskId.bind(this);
     this.addComment = this.addComment.bind(this);
     this.updateComment = this.updateComment.bind(this);
     this.deleteComment = this.deleteComment.bind(this);
+  }
+
+  async getAllComments(req, res) {
+    try {
+
+      const comments = await this.commentService.getAll();
+      res.json(comments);
+    } catch (error) {
+      res.status(error.statusCode || 500).json({ message: error.message });
+    }
   }
 
   async getCommentByTaskId(req, res) {

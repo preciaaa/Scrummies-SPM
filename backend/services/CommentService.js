@@ -16,13 +16,28 @@ class CommentService {
   }
 
   async getAll() {
-    const { data, error } = await this.supabase.from('comment').select('*');
-    if (error) throw this.createError(error.message, error.status || 500);
-    return data;
-  }
+    try {
+      console.log('Supabase client:', this.supabase);
+      const { data, error } = await this.supabase.from('comment').select('*');
+      if (error) {
+        console.error('Supabase select error:', error);
+        throw this.createError(error.message, error.status || 500);
+      }
+      console.log('Comments retrieved:', data);
+      return data;
+    } catch (err) {
+      console.error('getAll failed:', err);
+      throw err;
+    }
+  };
+
 
   async getCommentByTaskId(taskId) {
     if (!taskId) throw this.createError('taskId parameter is required', 400);
+    const numericId = Number(taskId);
+    if (isNaN(numericId)) {
+      throw this.createError('Invalid taskId format, must be a number', 400);
+    }
 
     const { data, error } = await this.supabase
       .from('comment')
@@ -89,6 +104,16 @@ class CommentService {
     if (!taskId || !authorId) throw this.createError('Task ID and Author ID are required', 400);
     if (!content || !content.trim()) throw this.createError('Comment cannot be empty', 400);
 
+    const { data: task, error: taskError } = await this.supabase
+      .from('task')
+      .select('id')
+      .eq('id', taskId)
+      .single();
+
+    if (taskError || !task) {
+      throw this.createError('Task does not exist', 400);
+    }
+    
     const { data, error } = await this.supabase
       .from('comment')
       .insert([{ task_id: taskId, author_id: authorId, content: content.trim() }])

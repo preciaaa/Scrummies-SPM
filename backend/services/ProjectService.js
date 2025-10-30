@@ -1,11 +1,8 @@
 import { supabaseClient } from '../lib/supabaseClient.js';
-import AuthService from './AuthService.js';
 import NotificationService from './NotificationService.js';
-
 class ProjectService {
-  constructor({ supabase = supabaseClient, authService = new AuthService({ supabase }), notificationService = new NotificationService({ supabase }) } = {}) {
+  constructor({ supabase = supabaseClient, notificationService = new NotificationService({ supabase }) } = {}) {
     this.supabase = supabase;
-    this.authService = authService;
     this.notificationService = notificationService;
   }
 
@@ -17,49 +14,50 @@ class ProjectService {
 
   async getAll() {
     const { data, error } = await this.supabase.from('project').select('*');
-
-    if (error) {
-      throw this.createError(error.message, error.status || 500);
-    }
-
+    if (error) throw this.createError(error.message, error.status || 500);
     return data;
   }
 
   async getUserProjects(userId) {
-    if (!userId) {
-      throw this.createError('userId parameter is required', 400);
+    try {
+      if (!userId) throw this.createError('userId parameter is required', 400);
+
+      // Fetch projects owned by the user
+      const { data: ownedProjects, error: ownedError } = await this.supabase
+        .from('project')
+        .select('id, title, description, owner')
+        .eq('owner', userId);
+
+      if (ownedError) {
+        throw this.createError(ownedError.message, 400);
+      }
+
+      // Fetch projects where the user is a collaborator
+      const { data: collaboratorRecords, error: collabError } = await this.supabase
+        .from('project_collaborator')
+        .select('project:project_id (id, title, description, owner)')
+        .eq('collaborator_id', userId);
+
+      if (collabError) {
+        throw this.createError(collabError.message, 400);
+      }
+
+      const collaboratorProjects = collaboratorRecords.map(r => r.project).filter(Boolean);
+
+      const uniqueCollaboratorProjects = collaboratorProjects.filter(
+        project => project.owner !== userId
+      );
+
+      const allProjects = [
+        ...ownedProjects,
+        ...uniqueCollaboratorProjects
+      ];
+
+      return allProjects;
+
+    } catch (error) {
+      throw this.createError(error.message, 500);
     }
-
-    const { data: ownedProjects, error: ownedError } = await this.supabase
-      .from('project')
-      .select('id, title, description, owner')
-      .eq('owner', userId);
-
-    if (ownedError) {
-      throw this.createError(ownedError.message, ownedError.status || 500);
-    }
-
-    const { data: collaboratorEntries, error: collaboratorError } = await this.supabase
-      .from('project_collaborator')
-      .select('project_id, project:project_id ( id, title, description, owner )')
-      .eq('collaborator_id', userId);
-
-    if (collaboratorError) {
-      throw this.createError(collaboratorError.message, collaboratorError.status || 500);
-    }
-
-    const collaboratorProjects = (collaboratorEntries || [])
-      .map(entry => entry.project)
-      .filter(Boolean);
-
-    const allProjects = [
-      ...(ownedProjects || []),
-      ...collaboratorProjects
-    ];
-
-    const uniqueProjects = Array.from(new Map(allProjects.map(project => [project.id, project])).values());
-
-    return uniqueProjects;
   }
 
   async checkNameExists(title) {
@@ -82,46 +80,38 @@ class ProjectService {
     return Boolean(data && data.length > 0);
   }
 
-  async create({ title, description, owner } = {}, token = null) {
-    console.log('Creating project with owner:', token);
-    // Validate authentication if token provided
-    if (token) {
-      const { user } = await this.authService.getUser(token.id);
-      if (!user) {
-        throw this.createError('Unauthorized', 401);
-      }
-    }
-
+  async create({ title, description=null, owner } = {}) {
     const trimmedTitle = (title || '').trim();
-    const trimmedDescription = description === undefined || description === null
-      ? null
-      : String(description).trim();
+    const trimmedDescription = (description || '').trim() || null;
 
+    // Validate title after trimming
     if (!trimmedTitle) {
       throw this.createError('Project title is required', 400);
     }
 
-    const exists = await this.checkNameExists(trimmedTitle);
-    if (exists) {
-      throw this.createError('A project with this name already exists', 409);
+    // Validate owner is provided
+    if (!owner) {
+      throw this.createError('Project owner is required', 400);
+    }
+
+    const nameExists = await this.checkNameExists(trimmedTitle);
+    if (nameExists) {
+      throw this.createError('Project title already exists', 409);
     }
 
     const payload = {
       title: trimmedTitle,
-      description: trimmedDescription || null,
+      description: trimmedDescription,
       owner: owner,
     };
 
-    // Use service role to insert (should bypass RLS)
     const { data, error } = await this.supabase
       .from('project')
       .insert([payload])
       .select()
       .single();
 
-    if (error) {
-      throw this.createError(error.message, error.status || 400);
-    }
+    if (error) throw this.createError(error.message, error.status || 400);
 
     return data;
   }
@@ -131,15 +121,19 @@ class ProjectService {
       .from('project')
       .select('*')
       .eq('id', id)
-      .single();
+      .maybeSingle(); // <-- use maybeSingle here
 
     if (error) {
-      const status = error.status === 406 ? 404 : error.status || 404;
+      const status = error.status === 406 ? 404 : error.status || 500;
       throw this.createError(error.message, status);
     }
 
+    if (!data) throw this.createError('Project not found', 404);
+
     return data;
   }
+
+  
   async getAllUserProjects(userId) {
     if (!userId) {
       throw this.createError('userId parameter is required', 400);
@@ -173,6 +167,7 @@ class ProjectService {
 
     return uniqueProjects;
   }
+
   async update(id, input = {}) {
     const payload = {};
 
@@ -205,6 +200,16 @@ class ProjectService {
   }
 
   async delete(id) {
+    // Break notification FK references before deleting the project
+    const { error: notificationUpdateError } = await this.supabase
+      .from('notification')
+      .update({ project_id: null })
+      .eq('project_id', id);
+
+    if (notificationUpdateError) {
+      throw this.createError(notificationUpdateError.message, notificationUpdateError.status || 500);
+    }
+
     const { error } = await this.supabase.from('project').delete().eq('id', id);
 
     if (error) {
@@ -217,7 +222,7 @@ class ProjectService {
   async getCollaborators(projectId) {
     console.log('🔍 Fetching collaborators for project:', projectId);
 
-    // First, get all project_collaborator records (without status field for now)
+    // Fetch all project_collaborator records
     const { data, error } = await this.supabase
       .from('project_collaborator')
       .select('collaborator_id')
@@ -228,18 +233,14 @@ class ProjectService {
       throw this.createError(error.message, error.status || 500);
     }
 
-    console.log('📦 Raw collaborator records:', data);
-
     if (!data || data.length === 0) {
       console.log('ℹ️ No collaborators found');
       return [];
     }
 
-    // Get the collaborator IDs
     const collaboratorIds = data.map(item => item.collaborator_id);
-    console.log('👥 Fetching profiles for IDs:', collaboratorIds);
 
-    // Now fetch the profile details
+    // Fetch profiles for the collaborators
     const { data: profiles, error: profileError } = await this.supabase
       .from('profiles')
       .select('id, fullname, role_id')
@@ -250,23 +251,15 @@ class ProjectService {
       throw this.createError(profileError.message, profileError.status || 500);
     }
 
-    console.log('📦 Fetched profiles:', profiles);
-
-    // Combine the data (all collaborators are 'active' until status field is added to DB)
-    const collaborators = (profiles || []).map((profile) => ({
+    return (profiles || []).map(profile => ({
       id: profile.id,
       fullname: profile.fullname || 'Unknown',
       role_id: profile.role_id || null,
-      status: 'active', // Default to active since status column doesn't exist yet
+      status: 'active',
     }));
-
-    console.log('✅ Formatted collaborators:', collaborators);
-
-    return collaborators;
   }
 
   async getCollaboratorProjects(userId) {
-    // Get collaborator projects
     const { data: collabData, error: collabError } = await this.supabase
       .from('project_collaborator')
       .select('project_id, project:project_id ( id, title, description, owner )')
@@ -296,6 +289,21 @@ class ProjectService {
   }
 
   async addCollaborator({ project_id, collaborator_id }) {
+    if (!project_id || !collaborator_id) {
+      throw { status: 400, message: 'project_id and collaborator_id are required' };
+    }
+    
+    // Prevent owner from being added as a collaborator
+    const { data: project } = await this.supabase
+      .from('project')
+      .select('owner')
+      .eq('id', project_id)
+      .single();
+
+    if (project.owner === collaborator_id) {
+      throw this.createError('Owner cannot be a collaborator', 400);
+    }
+
     const { data, error } = await this.supabase
       .from('project_collaborator')
       .insert([{ project_id, collaborator_id }])
@@ -309,8 +317,26 @@ class ProjectService {
     return data;
   }
 
-  async inviteCollaborator({ project_id, collaborator_id, invited_by }) {
-    console.log('📨 Inviting collaborator:', { project_id, collaborator_id, invited_by });
+  async inviteCollaborator({ project_id, collaborator_id, invited_by=null }) {
+    console.log('inviteCollaborator called', { project_id, collaborator_id, invited_by });
+    if (!project_id || !collaborator_id) {
+      throw this.createError('project_id and collaborator_id are required', 400);
+    }
+
+    // Prevent owner from being added as a collaborator
+    const { data: project, error: projectError } = await this.supabase
+      .from('project')
+      .select('owner')
+      .eq('id', project_id)
+      .single();
+
+    if (projectError || !project) {
+      throw this.createError(projectError?.message || 'Project not found', projectError?.status || 404);
+    }
+
+    if (project.owner === collaborator_id) {
+      throw this.createError('Owner cannot be a collaborator', 400);
+    }
 
     // Check if collaborator already exists
     const { data: existing } = await this.supabase
@@ -318,13 +344,13 @@ class ProjectService {
       .select('*')
       .eq('project_id', project_id)
       .eq('collaborator_id', collaborator_id)
-      .single();
+      .maybeSingle();
 
     if (existing) {
       throw this.createError('User is already a collaborator on this project', 409);
     }
 
-    // Add collaborator (without status/invited_at fields since they don't exist in DB yet)
+    // Add collaborator
     const { data, error } = await this.supabase
       .from('project_collaborator')
       .insert([{
@@ -341,34 +367,20 @@ class ProjectService {
 
     console.log('✅ Collaborator added:', data);
 
-    // Create notification for the invited user via NotificationService (singular table 'notification')
+    // Create notification for the invited user
     try {
       await this.notificationService.createNotification({
         notification: 'You have been invited to collaborate on a project',
         type: 'project_invitation',
-        received_by: collaborator_id
+        received_by: collaborator_id,
+        project_id: project_id
       });
       console.log('✅ Invitation notification created');
-      const { error: notifError } = await this.supabase
-        .from('notifications')
-        .insert([{
-          user_id: collaborator_id,
-          type: 'project_invitation',
-          message: `You have been invited to collaborate on a project`,
-          project_id: project_id,
-          created_at: new Date().toISOString(),
-          read: false
-        }]);
-
-      if (notifError) {
-        console.warn('⚠️ Could not create notification (table may not exist):', notifError.message);
-      } else {
-        console.log('✅ Notification created');
-      }
+      
     } catch (notifError) {
       console.warn('⚠️ Could not create invitation notification:', notifError?.message || notifError);
     }
-
+    
     return data;
   }
 
@@ -422,7 +434,7 @@ class ProjectService {
   }
 
   async removeCollaborator(projectId, userId) {
-    // Delete the collaborator from project_collaborators
+    // Delete the collaborator from project_collaborator
     const { error: deleteError } = await this.supabase
       .from('project_collaborator')
       .delete()
@@ -434,26 +446,23 @@ class ProjectService {
     }
 
     // Remove task assignments for this user in this project
-    // First get all tasks in this project
     const { data: tasks, error: tasksError } = await this.supabase
       .from('task')
       .select('id')
       .eq('project_id', projectId);
 
     if (tasksError) {
-      // Log but don't fail - collaborator is already removed
       console.error('Error fetching tasks for cleanup:', tasksError);
     } else if (tasks && tasks.length > 0) {
       const taskIds = tasks.map(t => t.id);
 
       const { error: assignmentError } = await this.supabase
-        .from('task_assignment')
+        .from('task_collaborator')
         .delete()
-        .eq('user_id', userId)
+        .eq('collaborator_id', userId)
         .in('task_id', taskIds);
 
       if (assignmentError) {
-        // Log but don't fail - collaborator is already removed
         console.error('Error removing task assignments:', assignmentError);
       }
     }
@@ -466,7 +475,6 @@ class ProjectService {
 
   /**
    * Transfer project ownership to an existing collaborator.
-   * - Only current owner can initiate
    * - New owner must be an existing collaborator
    * - Previous owner becomes a collaborator (if not already)
    */
@@ -475,7 +483,7 @@ class ProjectService {
       throw this.createError('projectId, currentOwnerId and newOwnerId are required', 400);
     }
 
-    // 1) Get project and validate current owner
+    // Get project and validate current owner
     const { data: project, error: projectError } = await this.supabase
       .from('project')
       .select('id, owner, title')
@@ -494,7 +502,7 @@ class ProjectService {
       throw this.createError('New owner must be different from current owner', 400);
     }
 
-    // 2) Ensure new owner is an existing collaborator
+    // Ensure new owner is an existing collaborator
     const { data: collabRecord, error: collabError } = await this.supabase
       .from('project_collaborator')
       .select('project_id, collaborator_id')
@@ -510,7 +518,7 @@ class ProjectService {
       throw this.createError('New owner must be an existing project collaborator', 400);
     }
 
-    // 3) Perform transfer: update project owner
+    // Perform transfer: update project owner
     const { data: updatedProject, error: updateError } = await this.supabase
       .from('project')
       .update({ owner: newOwnerId })
@@ -522,7 +530,7 @@ class ProjectService {
       throw this.createError(updateError.message, updateError.status || 500);
     }
 
-    // 4) Ensure previous owner becomes a collaborator (if not already)
+    // Ensure previous owner becomes a collaborator (if not already)
     const { data: prevOwnerCollab, error: prevOwnerCheckError } = await this.supabase
       .from('project_collaborator')
       .select('project_id, collaborator_id')
@@ -531,7 +539,6 @@ class ProjectService {
       .maybeSingle();
 
     if (prevOwnerCheckError) {
-      // Non-fatal but reportable
       console.warn('⚠️ Error checking previous owner collaborator record:', prevOwnerCheckError);
     }
 
@@ -544,7 +551,7 @@ class ProjectService {
       }
     }
 
-    // 5) Optionally remove new owner from collaborators to avoid duplication
+    // Remove new owner from collaborators to avoid duplication
     try {
       await this.supabase
         .from('project_collaborator')
@@ -555,9 +562,13 @@ class ProjectService {
       console.warn('⚠️ Could not remove new owner from collaborators (non-fatal):', cleanupError);
     }
 
-    // 6) Notify all members about the ownership change via NotificationService (best-effort)
+    // Notify all members about the ownership change
     try {
-      await this.notificationService.createProjectOwnershipChangeNotifications({ projectId, currentOwnerId, newOwnerId });
+      await this.notificationService.createProjectOwnershipChangeNotifications({ 
+        projectId, 
+        currentOwnerId, 
+        newOwnerId 
+      });
     } catch (notifyError) {
       console.warn('⚠️ Ownership change notifications failed (non-fatal):', notifyError);
     }

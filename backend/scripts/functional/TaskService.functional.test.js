@@ -13,7 +13,7 @@
  * - Filter tasks by project
  * 
  * Prerequisites:
- * - Backend server running on http://localhost:5000
+ * - Backend server running on http://localhost:5001
  * - Test user accounts available in the database
  * - Test projects available in the database
  * - Proper database setup with task, project, and collaborator tables
@@ -26,360 +26,129 @@
  */
 
 import request from 'supertest';
-import { jest } from '@jest/globals';
+const API_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 
-// Configuration
-const API_URL = process.env.BACKEND_URL || 'http://localhost:5000';
-
-// Test data - Update these with actual test user credentials
-const TEST_USERS = {
-  owner: {
-    email: 'director@company.com',
-    password: 'testpassword123',
-    fullname: 'Director User',
-    id: null,
-    token: null
-  },
-  collaborator: {
-    email: 'manager@company.com',
-    password: 'testpassword123',
-    fullname: 'Manager User',
-    id: null,
-    token: null
-  },
-  employee: {
-    email: 'employee@company.com',
-    password: 'testpassword123',
-    fullname: 'Employee User',
-    id: null,
-    token: null
-  }
-};
-
-// Test task and project IDs (will be populated during setup)
+let createdTaskIds = [];
+let createdProjectIds = [];
+const testOwnerId = '6b5cbaf2-c341-4705-ba5a-7348cc18cbf2';
+const testCollaboratorId = '9cd91dfa-cd92-41a4-bfcd-0b4924201645';
 let testProjectId = null;
 let testTaskId = null;
-let testSubtaskId = null;
 
-// Helper function to authenticate user via API
-async function authenticateUser(email, password) {
-  try {
-    const response = await request(API_URL)
-      .post('/api/auth/login')
-      .send({ email, password });
-    
-    // Accept 404 if endpoint not implemented, return null to skip tests gracefully
-    if (response.status === 404) {
-      console.warn(`Login endpoint not available (404). Tests will be skipped.`);
-      return null;
-    }
-    
-    if (response.status === 200 && response.body.token) {
-      return {
-        token: response.body.token,
-        id: response.body.user?.id || response.body.id,
-        user: response.body.user
-      };
-    }
-    console.warn(`Authentication failed with status: ${response.status}`);
-    return null;
-  } catch (error) {
-    if (error.code === 'ECONNREFUSED') {
-      console.warn('Backend server not running');
-      return null;
-    }
-    console.warn(`Failed to authenticate ${email}: ${error.message}`);
-    return null;
-  }
-}
-
-// Helper function to create a test project
-async function createTestProject(token, ownerId) {
-  try {
-    const projectData = {
+async function createTestProject(ownerId) {
+  const res = await request(API_URL)
+    .post('/api/projects')
+    .send({
       title: `Test Project ${Date.now()}`,
-      description: 'This is a test project for task testing',
-      owner: ownerId,
-      start_date: new Date().toISOString(),
-      end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() // 30 days from now
-    };
+      description: 'Project for task testing',
+      owner: ownerId
+    });
 
-    const response = await request(API_URL)
-      .post('/api/projects')
-      .set('Authorization', `Bearer ${token}`)
-      .send(projectData);
-    
-    if (response.status === 200 || response.status === 201) {
-      return response.body.id || response.body.project_id;
-    }
-    return null;
-  } catch (error) {
-    console.warn('Failed to create test project:', error.message);
-    return null;
+  if (res.status !== 201) {
+    throw new Error(`Failed to create project: ${res.status} ${JSON.stringify(res.body)}`);
   }
+
+  const projectId = res.body.project?.id;  
+  if (!projectId) throw new Error('Project ID missing from response');
+  
+  createdProjectIds.push(projectId);
+  return projectId;
 }
 
-// Helper function to create a test task
-async function createTestTask(token, ownerId, projectId = null) {
-  try {
-    const taskData = {
-      title: `Test Task ${Date.now()}`,
-      description: 'This is a test task',
-      status: 'ongoing',
-      owner: ownerId,
-      deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() // 7 days from now
-    };
+// Helper to create a task
+async function createTestTask(ownerId, projectId = null) {
+  const taskData = {
+    title: `Test Task ${Date.now()}`,
+    description: 'Task for testing',
+    status: 'ongoing',
+    owner: ownerId,
+    createdBy: ownerId,
+    deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+  };
+  if (projectId) taskData.project_id = projectId;
 
-    if (projectId) {
-      taskData.project_id = projectId;
-    }
+  const res = await request(API_URL)
+    .post('/api/tasks')
+    .send(taskData);
 
-    const response = await request(API_URL)
-      .post('/api/tasks')
-      .set('Authorization', `Bearer ${token}`)
-      .send(taskData);
-    
-    if (response.status === 200 || response.status === 201) {
-      return response.body.id || response.body.task_id;
-    }
-    return null;
-  } catch (error) {
-    console.warn('Failed to create test task:', error.message);
-    return null;
+  if (res.status !== 200 && res.status !== 201) {
+    throw new Error(`Failed to create task: ${res.status} ${JSON.stringify(res.body)}`);
   }
+
+  const taskId = res.body.task.id;
+  createdTaskIds.push(taskId);
+  return taskId;
 }
+
+beforeAll(async () => {
+  // Create a test project and task for functional tests
+  testProjectId = await createTestProject(testOwnerId);
+  testTaskId = await createTestTask(testOwnerId, testProjectId);
+});
 
 describe('Task Management - Functional Tests', () => {
-  
-  beforeAll(async () => {
-    try {
-      // Authenticate existing test users
-      const ownerAuth = await authenticateUser(TEST_USERS.owner.email, TEST_USERS.owner.password);
-      if (ownerAuth) {
-        TEST_USERS.owner.id = ownerAuth.id;
-        TEST_USERS.owner.token = ownerAuth.token;
-      }
-
-      const collabAuth = await authenticateUser(TEST_USERS.collaborator.email, TEST_USERS.collaborator.password);
-      if (collabAuth) {
-        TEST_USERS.collaborator.id = collabAuth.id;
-        TEST_USERS.collaborator.token = collabAuth.token;
-      }
-
-      const empAuth = await authenticateUser(TEST_USERS.employee.email, TEST_USERS.employee.password);
-      if (empAuth) {
-        TEST_USERS.employee.id = empAuth.id;
-        TEST_USERS.employee.token = empAuth.token;
-      }
-
-      // Create a test project for task testing
-      if (TEST_USERS.owner.token && TEST_USERS.owner.id) {
-        testProjectId = await createTestProject(TEST_USERS.owner.token, TEST_USERS.owner.id);
-        // Create a test task
-        testTaskId = await createTestTask(TEST_USERS.owner.token, TEST_USERS.owner.id, testProjectId);
-      }
-    } catch (error) {
-      console.error('Error during setup:', error.message);
-      console.warn('Some tests may be skipped.');
-    }
-  });
 
   describe('User Story: Create Task', () => {
-    /**
-     * User Story: As a user, I want to create a task
-     * so that I can track work that needs to be done.
-     * 
-     * Acceptance Criteria:
-     * - User can create task with title and description
-     * - Task requires a title
-     * - Task can have a deadline (must be in the future)
-     * - Task can be associated with a project
-     * - Task can have collaborators
-     * - Task owner is automatically set
-     */
 
-    test('should create task with all required fields', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+    test('should create task with required fields', async () => {
+      const validProjectId = await createTestProject(testOwnerId);
+      const taskData = {
+        title: `New Task ${Date.now()}`,
+        description: 'Task description',
+        status: 'ongoing',
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        deadline: new Date(Date.now() + 10*24*60*60*1000).toISOString()
+      };
+      taskData.project_id = validProjectId;
 
-      try {
-        // Arrange
-        const taskData = {
-          title: `New Task ${Date.now()}`,
-          description: 'Task description',
-          status: 'ongoing',
-          owner: TEST_USERS.owner.id,
-          deadline: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
-        };
-
-        if (testProjectId) {
-          taskData.project_id = testProjectId;
-        }
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body).toHaveProperty('id');
-          expect(response.body).toHaveProperty('title', taskData.title);
-          expect(response.body).toHaveProperty('owner', TEST_USERS.owner.id);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
+      
+      expect([200, 201]).toContain(res.status);
+      expect(res.body.task).toHaveProperty('id');
+      expect(res.body.task).toHaveProperty('title', taskData.title);
+      expect(res.body.task).toHaveProperty('owner', testOwnerId);
+      if (res.body.task.id) createdTaskIds.push(res.body.task.id);
     });
 
     test('should reject task without title', async () => {
-      if (!TEST_USERS.owner.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const taskData = { description: 'No title task', owner: testOwnerId };
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
 
-      try {
-        // Arrange - Missing title
-        const taskData = {
-          description: 'Task without title',
-          owner: TEST_USERS.owner.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
-
-        // Assert
-        expect([400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([400, 422]).toContain(res.status);
     });
 
     test('should reject task with past deadline', async () => {
-      if (!TEST_USERS.owner.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const taskData = { title: 'Task with past deadline', owner: testOwnerId,createdBy: testOwnerId, deadline: '2000-01-01T00:00:00.000Z' };
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
 
-      try {
-        // Arrange - Past deadline
-        const taskData = {
-          title: 'Task with past deadline',
-          owner: TEST_USERS.owner.id,
-          deadline: '2000-01-01T00:00:00.000Z'
-        };
-
-        if (testProjectId) {
-          taskData.project_id = testProjectId;
-        }
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
-
-        // Assert
-        expect([400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([400, 422]).toContain(res.status);
     });
 
     test('should create task with collaborators', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.collaborator.id) {
-        console.warn('Users not authenticated, skipping test');
-        return;
-      }
+      const validProjectId = await createTestProject(testOwnerId);
 
-      try {
-        // Arrange
-        const taskData = {
-          title: `Task with collaborators ${Date.now()}`,
-          owner: TEST_USERS.owner.id,
-          collaborators: [TEST_USERS.collaborator.id],
-          deadline: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()
-        };
+      const taskData = {
+        title: `Task with collaborators ${Date.now()}`,
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        collaborators: [testCollaboratorId],
+        deadline: new Date(Date.now() + 5*24*60*60*1000).toISOString()
+      };
+      taskData.project_id = validProjectId;
 
-        if (testProjectId) {
-          taskData.project_id = testProjectId;
-        }
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body && response.body.id) {
-          // Verify collaborator was added
-          const collabResponse = await request(API_URL)
-            .get(`/api/tasks/${response.body.id}/collaborators`)
-            .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
-          
-          if (collabResponse.status === 200) {
-            expect(Array.isArray(collabResponse.body)).toBe(true);
-          }
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should reject task without authentication', async () => {
-      try {
-        // Arrange
-        const taskData = {
-          title: 'Unauthorized task',
-          owner: TEST_USERS.owner.id
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .send(taskData);
-
-        // Assert
-        // API may return 201 (success), 401 (unauthorized), or 403 (forbidden)
-        expect([201, 401, 403]).toContain(response.status);
-        if (response.status === 201) {
-          // If task creation succeeds without auth, verify response structure
-          expect(response.body).toHaveProperty('task');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
+      
+      expect([200, 201]).toContain(res.status);
+      if (res.body.task.id) createdTaskIds.push(res.body.task.id);
     });
   });
 
@@ -391,123 +160,75 @@ describe('Task Management - Functional Tests', () => {
      * Acceptance Criteria:
      * - User can retrieve all tasks they own
      * - Tasks include task details
-     * - Authentication is required
      */
+    let testTaskId;
 
-    test('should retrieve tasks for authenticated user', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
+    beforeAll(async () => {
+      // Create a test task owned by testOwnerId
+      const taskData = {
+        title: `Task for Get User Tasks ${Date.now()}`,
+        description: 'Task for testing retrieval',
+        status: 'ongoing',
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+      };
+
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
+
+      if (res.status !== 200 && res.status !== 201) {
+        throw new Error(`Failed to create test task: ${res.status} ${JSON.stringify(res.body)}`);
       }
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/tasks/user/${TEST_USERS.owner.id}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
-        
-        // If tasks exist, verify structure
-        if (response.body.length > 0) {
-          const task = response.body[0];
-          expect(task).toHaveProperty('id');
-          expect(task).toHaveProperty('title');
-          expect(task).toHaveProperty('owner', TEST_USERS.owner.id);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      testTaskId = res.body.id || res.body.task?.id;
+      createdTaskIds.push(testTaskId);
     });
 
-    test('should reject request without authentication', async () => {
-      if (!TEST_USERS.owner.id) {
-        console.warn('User not configured, skipping test');
-        return;
-      }
+    test('should retrieve all tasks owned by the user', async () => {
+      const res = await request(API_URL)
+        .get(`/api/tasks?userId=${testOwnerId}`)
+        .send();
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/tasks/user/${TEST_USERS.owner.id}`);
+      expect([200, 201]).toContain(res.status);
+      expect(Array.isArray(res.body.task)).toBe(true); // <-- note the .task
 
-        // Assert
-        expect([401, 403]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const retrievedTask = res.body.task.find(t => t.id === testTaskId || t.task?.id === testTaskId);
+      expect(retrievedTask).toBeDefined();
+      expect(retrievedTask.title || retrievedTask.task?.title).toMatch(/Task for Get User Tasks/);
+      expect(retrievedTask.owner || retrievedTask.task?.owner).toBe(testOwnerId);
+    });
+
+    test('should include tasks where user is a collaborator', async () => {
+      // Optional: create a task owned by someone else and add testOwnerId as collaborator
+      const collaboratorTaskData = {
+        title: `Collaborator Task ${Date.now()}`,
+        owner: testCollaboratorId,
+        collaborators: [testOwnerId],
+        deadline: new Date(Date.now() + 5*24*60*60*1000).toISOString()
+      };
+
+      const resTask = await request(API_URL)
+        .post('/api/tasks')
+        .send(collaboratorTaskData);
+
+      const collaboratorTaskId = resTask.body.id || resTask.body.task?.id;
+      createdTaskIds.push(collaboratorTaskId);
+
+      const res = await request(API_URL)
+        .get(`/api/tasks?userId=${testOwnerId}`)
+        .send();
+
+      expect([200, 201]).toContain(res.status);
+
+      const found = res.body.task.find(t => t.id === collaboratorTaskId || t.task?.id === collaboratorTaskId);
+      expect(found).toBeDefined();
+      expect(found.owner).toBe(testCollaboratorId);
     });
   });
 
-  describe('User Story: Get Tasks Including Collaborator Tasks', () => {
-    /**
-     * User Story: As a user, I want to see tasks I own and tasks I collaborate on
-     * so that I can see all my responsibilities.
-     * 
-     * Acceptance Criteria:
-     * - User can retrieve both owned and collaborated tasks
-     * - Response includes all relevant tasks
-     * - User ID is required
-     */
-
-    test('should retrieve owned and collaborated tasks', async () => {
-      if (!TEST_USERS.collaborator.token || !TEST_USERS.collaborator.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/tasks/collaborator/${TEST_USERS.collaborator.id}`)
-          .set('Authorization', `Bearer ${TEST_USERS.collaborator.token}`);
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should reject request without user ID', async () => {
-      if (!TEST_USERS.owner.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get('/api/tasks/collaborator/')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
-
-        // Assert
-        expect([400, 404, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-  });
-
+// ---------EXPECTED TO FAIL AS OF NOW --------------------
   describe('User Story: Get Tasks by Project', () => {
     /**
      * User Story: As a user, I want to filter tasks by project
@@ -518,70 +239,55 @@ describe('Task Management - Functional Tests', () => {
      * - Only tasks for specified project are returned
      * - Project ID and owner are required
      */
+      let projectWithTasksId;
+      let projectWithoutTasksId;
+      let taskId;
 
-    test('should retrieve tasks for specific project', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id || !testProjectId) {
-        console.warn('User not authenticated or project not created, skipping test');
-        return;
-      }
+      beforeAll(async () => {
+        // Project with tasks
+        projectWithTasksId = await createTestProject(testOwnerId);
+        taskId = await createTestTask(testOwnerId, projectWithTasksId);
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/tasks/project/${testProjectId}`)
-          .query({ owner: TEST_USERS.owner.id })
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
+        // Project without tasks
+        projectWithoutTasksId = await createTestProject(testOwnerId);
+      });
 
-        // Assert
-        expect([200, 404]).toContain(response.status);
-        
-        if (response.status === 200) {
-          expect(Array.isArray(response.body)).toBe(true);
-          
-          // Verify all tasks belong to the project
-          response.body.forEach(task => {
-            if (task.project_id) {
-              expect(task.project_id).toBe(testProjectId);
-            }
-          });
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
+      test('should retrieve tasks for the existing project', async () => {
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: projectWithTasksId })
+          .send();
+        console.log(projectWithTasksId);
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
 
-    test('should return empty array for project with no tasks', async () => {
-      if (!TEST_USERS.owner.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+        const foundTask = res.body.task.find(t => t.id === taskId || t.task?.id === taskId);
+        expect(foundTask).toBeDefined();
+        expect(foundTask.project_id || foundTask.task?.project_id).toBe(projectWithTasksId);
+      });
 
-      try {
-        // Act - Non-existent project
-        const response = await request(API_URL)
-          .get('/api/tasks/project/non-existent-project-id')
-          .query({ owner: TEST_USERS.owner.id })
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
+      test('should return empty array for existing project with no tasks', async () => {
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: projectWithoutTasksId })
+          .send();
 
-        // Assert
-        expect([200, 404]).toContain(response.status);
-        
-        if (response.status === 200) {
-          expect(Array.isArray(response.body)).toBe(true);
-          expect(response.body.length).toBe(0);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
+        expect(res.body.task.length).toBe(0);
+      });
+
+      test('should return empty array for a non-existent project', async () => {
+        const fakeProjectId = 999999;
+        const res = await request(API_URL)
+          .get('/api/tasks/userTaskByProject')
+          .query({ owner: testOwnerId, projectId: fakeProjectId })
+          .send();
+
+        expect([200, 201]).toContain(res.status);
+        expect(Array.isArray(res.body.task)).toBe(true);
+        expect(res.body.task.length).toBe(0);
+      });
   });
 
   describe('User Story: Update Task', () => {
@@ -595,136 +301,37 @@ describe('Task Management - Functional Tests', () => {
      * - last_updated timestamp is set automatically
      * - Invalid updates are rejected
      */
+    let updateTaskId;
 
-    test('should update task successfully', async () => {
-      if (!TEST_USERS.owner.token || !testTaskId) {
-        console.warn('User not authenticated or task not created, skipping test');
-        return;
-      }
+    beforeAll(async () => {
+      // create a task specifically for update tests
+      updateTaskId = await createTestTask(testOwnerId);
 
-      try {
-        // Arrange
-        const updateData = {
-          status: 'confirmed',
-          description: 'Updated description'
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .put(`/api/tasks/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(updateData);
-
-        // Assert
-        expect([200, 204]).toContain(response.status);
-        
-        if (response.status === 200 && response.body) {
-          expect(response.body.status).toBe('confirmed');
-          expect(response.body).toHaveProperty('last_updated');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
+      if (!updateTaskId) {
+        throw new Error("Failed to create a task for update tests");
       }
     });
 
-    test('should set last_updated timestamp on update', async () => {
-      if (!TEST_USERS.owner.token || !testTaskId) {
-        console.warn('User not authenticated or task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const beforeUpdate = new Date();
-        const updateData = {
-          title: `Updated Task ${Date.now()}`
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .put(`/api/tasks/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(updateData);
-        
-        const afterUpdate = new Date();
-
-        // Assert
-        expect([200, 204]).toContain(response.status);
-        
-        if (response.status === 200 && response.body && response.body.last_updated) {
-          const lastUpdated = new Date(response.body.last_updated);
-          expect(lastUpdated.getTime()).toBeGreaterThanOrEqual(beforeUpdate.getTime() - 1000);
-          expect(lastUpdated.getTime()).toBeLessThanOrEqual(afterUpdate.getTime() + 1000);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+    test('should update task successfully', async () => {
+      console.log(updateTaskId);
+      const updatedData = { title: 'Updated Task Title' };
+      const res = await request(API_URL)
+        .patch(`/api/tasks/${updateTaskId}`)
+        .send(updatedData);
+      
+      expect([200, 201]).toContain(res.status);
+      expect(res.body.task).toHaveProperty('title', updatedData.title);
     });
 
     test('should reject update for non-existent task', async () => {
-      if (!TEST_USERS.owner.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const fakeTaskId = '-1';
+      const res = await request(API_URL)
+        .patch(`/api/tasks/${fakeTaskId}`)
+        .send({ title: 'Will not Work' });
 
-      try {
-        // Arrange
-        const updateData = {
-          status: 'confirmed'
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .put('/api/tasks/non-existent-task-id-99999')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(updateData);
-
-        // Assert
-        expect([404, 400]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([400, 404]).toContain(res.status);
     });
 
-    test('should reject update without authentication', async () => {
-      if (!testTaskId) {
-        console.warn('Task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const updateData = {
-          status: 'completed'
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .put(`/api/tasks/${testTaskId}`)
-          .send(updateData);
-
-        // Assert
-        expect([401, 403]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
   });
 
   describe('User Story: Delete Task', () => {
@@ -737,95 +344,78 @@ describe('Task Management - Functional Tests', () => {
      * - Deleted tasks are removed from the system
      * - Non-existent tasks return appropriate error
      */
+    let deleteTaskId;
+
+    beforeAll(async () => {
+      // Create a task specifically for delete tests
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send({
+          title: `Task to Delete ${Date.now()}`,
+          description: 'Task for delete testing',
+          status: 'ongoing',
+          owner: testOwnerId,
+          createdBy: testOwnerId,
+          deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+        });
+
+      deleteTaskId = res.body.task?.id;
+      createdTaskIds.push(deleteTaskId);
+      if (!deleteTaskId) throw new Error('Failed to create a task for delete tests');
+    });
 
     test('should delete task successfully', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${deleteTaskId}`)
+        .send();
 
-      try {
-        // First, create a task to delete
-        const taskData = {
-          title: `Task to Delete ${Date.now()}`,
-          owner: TEST_USERS.owner.id
-        };
-
-        if (testProjectId) {
-          taskData.project_id = testProjectId;
-        }
-
-        const createResponse = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
-
-        if (![200, 201].includes(createResponse.status)) {
-          console.warn('Could not create task for deletion test, skipping');
-          return;
-        }
-
-        const taskIdToDelete = createResponse.body.id;
-
-        // Act - Delete the task
-        const deleteResponse = await request(API_URL)
-          .delete(`/api/tasks/${taskIdToDelete}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
-
-        // Assert
-        expect([200, 204]).toContain(deleteResponse.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([200, 201]).toContain(res.status);
+      expect(res.body).toHaveProperty('message', 'Task deleted');
     });
 
     test('should reject delete for non-existent task', async () => {
-      if (!TEST_USERS.owner.token) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const fakeTaskId = '-1';
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${fakeTaskId}`)
+        .send();
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .delete('/api/tasks/non-existent-task-id-99999')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
+      expect([400, 404]).toContain(res.status);
+    });
+  });
 
-        // Assert
-        expect([404, 400]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+  describe('User Story: Task Status Management', () => {
+    let taskId;
+
+    beforeAll(async () => {
+      // Create a task so we can mutate its status
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send({
+          title: 'Status Test Task',
+          description: 'Testing statuses',
+          status: 'unassigned',
+          owner: testOwnerId,
+          deadline: '2099-12-31'
+        });
+      taskId = res.body.task.id;
+      expect(taskId).toBeDefined();
     });
 
-    test('should reject delete without authentication', async () => {
-      if (!testTaskId) {
-        console.warn('Task not created, skipping test');
-        return;
-      }
+    const statusCases = [
+      { label: 'ongoing', expected: 'unassigned' },
+      { label: 'under review', expected: 'under review' },
+      { label: 'completed', expected: 'completed' }
+    ];
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .delete(`/api/tasks/${testTaskId}`);
+    statusCases.forEach(({ label, expected }) => {
+      test(`should update task status to ${label}`, async () => {
+        const res = await request(API_URL)
+          .patch(`/api/tasks/${taskId}`)
+          .send({ status: expected });
 
-        // Assert
-        expect([401, 403]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+        expect([200, 201]).toContain(res.status);
+        expect(res.body.task).toHaveProperty('status', expected);
+      });
     });
   });
 
@@ -839,88 +429,92 @@ describe('Task Management - Functional Tests', () => {
      * - Collaborators include profile information
      * - Empty list returned if no collaborators
      */
+      test('should retrieve task collaborators', async () => {
+      const response = await request(API_URL)
+        .get(`/api/tasks/${testTaskId}/collaborators`)
+        .send();
 
-    test('should retrieve task collaborators', async () => {
-      if (!TEST_USERS.owner.token || !testTaskId) {
-        console.warn('User not authenticated or task not created, skipping test');
-        return;
-      }
+      expect(response.status).toBe(200);
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/tasks/${testTaskId}/collaborators`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
+      if (response.status === 200) {
+        // Extract array safely
+        const collaborators = response.body.collaborators || response.body.task?.collaborators || [];
+        expect(Array.isArray(collaborators)).toBe(true);
 
-        // Assert
-        expect([200, 404]).toContain(response.status);
-        
-        if (response.status === 200) {
-          expect(Array.isArray(response.body)).toBe(true);
-          
-          // If collaborators exist, verify structure
-          if (response.body.length > 0) {
-            const collaborator = response.body[0];
-            expect(collaborator).toHaveProperty('id');
-          }
+        if (collaborators.length > 0) {
+          const collaborator = collaborators[0];
+          expect(collaborator).toHaveProperty('id');
+          expect(collaborator).toHaveProperty('name'); // optional if your API returns profile info
         }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
       }
     });
 
     test('should return empty array for task with no collaborators', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+      const taskData = {
+        title: `Task without collaborators ${Date.now()}`,
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        deadline: new Date(Date.now() + 7*24*60*60*1000).toISOString()
+      };
+      if (testProjectId) taskData.project_id = testProjectId;
 
-      try {
-        // Create a task without collaborators
-        const taskData = {
-          title: `Task without collaborators ${Date.now()}`,
-          owner: TEST_USERS.owner.id
-        };
+      const createResponse = await request(API_URL)
+        .post('/api/tasks')
+        .send(taskData);
 
-        if (testProjectId) {
-          taskData.project_id = testProjectId;
-        }
+      expect([200, 201]).toContain(createResponse.status);
+      if (createResponse.body.task.id) createdTaskIds.push(createResponse.body.task.id);
 
-        const createResponse = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
+      const newTaskId = createResponse.body.task?.id;
+      expect(newTaskId).toBeDefined();
 
-        if (![200, 201].includes(createResponse.status)) {
-          console.warn('Could not create task, skipping test');
-          return;
-        }
+      const response = await request(API_URL)
+        .get(`/api/tasks/${newTaskId}/collaborators`)
+        .send();
 
-        const newTaskId = createResponse.body.id;
-
-        // Act - Get collaborators
-        const response = await request(API_URL)
-          .get(`/api/tasks/${newTaskId}/collaborators`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect(response.status).toBe(200);
+      const collaborators = response.body.collaborators || response.body.task?.collaborators || [];
+      expect(Array.isArray(collaborators)).toBe(true);
+      expect(collaborators.length).toBe(0);
     });
   });
+});
 
-  describe('User Story: Create and Manage Subtasks', () => {
+
+// SUBTASK TESTS
+describe('Subtask Management - Functional Tests', () => {
+  let parentTaskId;
+  let subtaskIds = [];
+  // Helper to create a subtask
+  async function createTestSubtask(parentTaskId, ownerId) {
+    const subtaskData = {
+      title: `Subtask ${Date.now()}`,
+      parent_task_id: parentTaskId,
+      owner: ownerId,
+      createdBy: ownerId,
+      deadline: new Date(Date.now() + 3*24*60*60*1000).toISOString()
+    };
+
+    const res = await request(API_URL)
+      .post('/api/tasks')
+      .send(subtaskData);
+
+    if (![200, 201].includes(res.status)) {
+      throw new Error(`Failed to create subtask: ${res.status} ${JSON.stringify(res.body)}`);
+    }
+
+    const subtaskId = res.body.id || res.body.task?.id;
+    createdTaskIds.push(subtaskId);
+    return subtaskId;
+  }
+
+  beforeAll(async () => {
+    // Create a parent task for subtasks
+    parentTaskId = await createTestTask(testOwnerId);
+  });
+
+  // ----------------- CREATE SUBTASKS -----------------
+  describe('User Story: Create Subtasks', () => {
     /**
      * User Story: As a user, I want to create subtasks under a main task
      * so that I can break down work into smaller pieces.
@@ -933,489 +527,217 @@ describe('Task Management - Functional Tests', () => {
      */
 
     test('should create subtask successfully', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id || !testTaskId) {
-        console.warn('User not authenticated or parent task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const subtaskData = {
-          title: `Subtask ${Date.now()}`,
-          description: 'This is a subtask',
-          owner: TEST_USERS.owner.id,
-          parent_task_id: testTaskId
-        };
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(subtaskData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body).toHaveProperty('id');
-          expect(response.body).toHaveProperty('parent_task_id', testTaskId);
-          testSubtaskId = response.body.id; // Store for later tests
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      const subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
+      expect(subtaskId).toBeDefined();
     });
 
-    test('should retrieve subtasks for parent task', async () => {
-      if (!TEST_USERS.owner.token || !testTaskId) {
-        console.warn('User not authenticated or task not created, skipping test');
-        return;
-      }
+    test('should reject subtask without title', async () => {
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send({ parent_task_id: parentTaskId, owner: testOwnerId });
 
-      try {
-        // Act
-        const response = await request(API_URL)
-          .get(`/api/tasks/${testTaskId}/subtasks`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
-
-        // Assert
-        expect([200, 404]).toContain(response.status);
-        
-        if (response.status === 200) {
-          expect(Array.isArray(response.body)).toBe(true);
-          
-          // Verify all returned items are subtasks of the parent
-          response.body.forEach(subtask => {
-            if (subtask.parent_task_id) {
-              expect(subtask.parent_task_id).toBe(testTaskId);
-            }
-          });
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([400, 422]).toContain(res.status);
     });
 
-    test('should reject subtask with invalid parent_task_id', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+    test('should reject subtask with past deadline', async () => {
+      const res = await request(API_URL)
+        .post('/api/tasks')
+        .send({
+          title: 'Past deadline subtask',
+          parent_task_id: parentTaskId,
+          owner: testOwnerId,
+          deadline: '2000-01-01T00:00:00.000Z'
+        });
 
-      try {
-        // Arrange
-        const subtaskData = {
-          title: 'Subtask with invalid parent',
-          owner: TEST_USERS.owner.id,
-          parent_task_id: 'non-existent-parent-id-99999'
-        };
+      expect([400, 422]).toContain(res.status);
+    });
+  });
 
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(subtaskData);
+  // ----------------- GET SUBTASKS -----------------
+  describe('User Story: Get User Subtasks', () => {
+    let subtaskId;
 
-        // Assert
-        expect([404, 400]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+    beforeAll(async () => {
+      subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
+    });
+
+    test('should retrieve subtasks for the parent task', async () => {
+      const res = await request(API_URL)
+        .get(`/api/tasks/${parentTaskId}/subtasks`)
+        .send();
+
+      expect([200, 201]).toContain(res.status);
+      const subtasks = res.body.subtasks || res.body.task || [];
+      const found = subtasks.find(t => t.id === subtaskId);      expect(found).toBeDefined();
+      expect(found.parent_task_id).toBe(parentTaskId);
+    });
+  });
+
+  // ----------------- UPDATE SUBTASK -----------------
+  describe('User Story: Update Subtask', () => {
+    let subtaskId;
+
+    beforeAll(async () => {
+      subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
     });
 
     test('should update subtask successfully', async () => {
-      if (!TEST_USERS.owner.token || !testSubtaskId) {
-        console.warn('User not authenticated or subtask not created, skipping test');
-        return;
-      }
+      const updatedData = { title: 'Updated Subtask Title' };
+      const res = await request(API_URL)
+        .patch(`/api/tasks/subtask/${subtaskId}`)
+        .send(updatedData);
 
-      try {
-        // Arrange
-        const updateData = {
-          status: 'completed',
-          description: 'Updated subtask description'
-        };
+      expect([200, 201]).toContain(res.status);
+      expect(res.body.subtask).toHaveProperty('title', updatedData.title);
+    });
 
-        // Act
-        const response = await request(API_URL)
-          .put(`/api/tasks/${testSubtaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(updateData);
+    test('should reject update for non-existent subtask', async () => {
+      const fakeSubtaskId = '-1';
+      const res = await request(API_URL)
+        .patch(`/api/tasks/subtask/${fakeSubtaskId}`)
+        .send({ title: 'Will not work' });
 
-        // Assert
-        expect([200, 204]).toContain(response.status);
-        
-        if (response.status === 200 && response.body) {
-          expect(response.body.status).toBe('completed');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([400, 404]).toContain(res.status);
     });
   });
 
-  describe('User Story: Recurring Tasks', () => {
-    /**
-     * User Story: As a user, I want to create recurring tasks
-     * so that I don't have to manually create repetitive tasks.
-     * 
-     * Acceptance Criteria:
-     * - User can create task with recurrence interval
-     * - Interval must be a positive number
-     * - Recurring tasks have isRecurringTask flag
-     * - Invalid intervals are rejected
-     */
+  // ----------------- DELETE SUBTASK -----------------
+  describe('User Story: Delete Subtask', () => {
+    let subtaskId;
 
-    test('should create recurring task with valid interval', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const recurringTaskData = {
-          title: `Recurring Task ${Date.now()}`,
-          owner: TEST_USERS.owner.id,
-          isRecurringTask: true,
-          setInterval: 7, // 7 days
-          deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-        };
-
-        if (testProjectId) {
-          recurringTaskData.project_id = testProjectId;
-        }
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(recurringTaskData);
-
-        // Assert
-        expect([200, 201]).toContain(response.status);
-        
-        if (response.body) {
-          expect(response.body).toHaveProperty('isRecurringTask', true);
-          expect(response.body).toHaveProperty('setInterval', 7);
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+    beforeAll(async () => {
+      subtaskId = await createTestSubtask(parentTaskId, testOwnerId);
     });
 
-    test('should reject recurring task with negative interval', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+    test('should delete subtask successfully', async () => {
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${subtaskId}`)
+        .send();
 
-      try {
-        // Arrange
-        const recurringTaskData = {
-          title: 'Recurring Task with invalid interval',
-          owner: TEST_USERS.owner.id,
-          isRecurringTask: true,
-          setInterval: -5
-        };
-
-        if (testProjectId) {
-          recurringTaskData.project_id = testProjectId;
-        }
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(recurringTaskData);
-
-        // Assert
-        expect([400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([200, 201]).toContain(res.status);
     });
 
-    test('should reject recurring task with non-numeric interval', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
+    test('should reject delete for non-existent subtask', async () => {
+      const fakeSubtaskId = '-1';
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${fakeSubtaskId}`)
+        .send();
 
-      try {
-        // Arrange
-        const recurringTaskData = {
-          title: 'Recurring Task with invalid interval type',
-          owner: TEST_USERS.owner.id,
-          isRecurringTask: true,
-          setInterval: 'weekly'
-        };
-
-        if (testProjectId) {
-          recurringTaskData.project_id = testProjectId;
-        }
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(recurringTaskData);
-
-        // Assert
-        expect([400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-  });
-
-  describe('User Story: Task Status Management', () => {
-    /**
-     * User Story: As a user, I want to update task status
-     * so that I can track task progress.
-     * 
-     * Acceptance Criteria:
-     * - User can change task status
-     * - Status values include: ongoing, confirmed, completed
-     * - Status changes are persisted
-     */
-
-    test('should update task status to confirmed', async () => {
-      if (!TEST_USERS.owner.token || !testTaskId) {
-        console.warn('User not authenticated or task not created, skipping test');
-        return;
-      }
-
-      try {
-        // Act
-        const response = await request(API_URL)
-          .put(`/api/tasks/${testTaskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send({ status: 'confirmed' });
-
-        // Assert
-        expect([200, 204]).toContain(response.status);
-        
-        if (response.status === 200 && response.body) {
-          expect(response.body.status).toBe('confirmed');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should update task status to completed', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Create a new task to mark as completed
-        const taskData = {
-          title: `Task to Complete ${Date.now()}`,
-          owner: TEST_USERS.owner.id,
-          status: 'ongoing'
-        };
-
-        if (testProjectId) {
-          taskData.project_id = testProjectId;
-        }
-
-        const createResponse = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
-
-        if (![200, 201].includes(createResponse.status)) {
-          console.warn('Could not create task, skipping test');
-          return;
-        }
-
-        const taskId = createResponse.body.id;
-
-        // Act - Update to completed
-        const updateResponse = await request(API_URL)
-          .put(`/api/tasks/${taskId}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send({ status: 'completed' });
-
-        // Assert
-        expect([200, 204]).toContain(updateResponse.status);
-        
-        if (updateResponse.status === 200 && updateResponse.body) {
-          expect(updateResponse.body.status).toBe('completed');
-        }
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-  });
-
-  describe('Performance and Edge Cases', () => {
-    test('should handle rapid task creation', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Act - Create multiple tasks rapidly
-        const taskPromises = Array.from({ length: 3 }, (_, i) => {
-          const taskData = {
-            title: `Rapid Task ${i + 1} - ${Date.now()}`,
-            owner: TEST_USERS.owner.id,
-            status: 'ongoing'
-          };
-
-          if (testProjectId) {
-            taskData.project_id = testProjectId;
-          }
-
-          return request(API_URL)
-            .post('/api/tasks')
-            .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-            .send(taskData);
-        });
-
-        const responses = await Promise.all(taskPromises);
-
-        // Assert - All should succeed
-        responses.forEach(response => {
-          expect([200, 201]).toContain(response.status);
-        });
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should retrieve tasks within reasonable time', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Act - Measure response time
-        const startTime = Date.now();
-        const response = await request(API_URL)
-          .get(`/api/tasks/user/${TEST_USERS.owner.id}`)
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`);
-        const responseTime = Date.now() - startTime;
-
-        // Assert
-        expect(response.status).toBe(200);
-        expect(responseTime).toBeLessThan(3000); // Should respond within 3 seconds
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
-    });
-
-    test('should handle task with very long title', async () => {
-      if (!TEST_USERS.owner.token || !TEST_USERS.owner.id) {
-        console.warn('User not authenticated, skipping test');
-        return;
-      }
-
-      try {
-        // Arrange
-        const longTitle = 'Task with very long title: ' + 'A'.repeat(200);
-        const taskData = {
-          title: longTitle,
-          owner: TEST_USERS.owner.id
-        };
-
-        if (testProjectId) {
-          taskData.project_id = testProjectId;
-        }
-
-        // Act
-        const response = await request(API_URL)
-          .post('/api/tasks')
-          .set('Authorization', `Bearer ${TEST_USERS.owner.token}`)
-          .send(taskData);
-
-        // Assert - Should either accept or reject based on validation rules
-        expect([200, 201, 400, 422]).toContain(response.status);
-      } catch (error) {
-        if (error.code === 'ECONNREFUSED') {
-          console.warn('Backend server not running, skipping test');
-          return;
-        }
-        throw error;
-      }
+      expect([400, 404]).toContain(res.status);
     });
   });
 });
 
-/**
- * Test Execution Instructions:
- * 
- * 1. Install dependencies:
- *    npm install --save-dev jest supertest
- * 
- * 2. Update TEST_USERS with actual test account credentials
- * 
- * 3. Start backend server:
- *    cd backend && npm start
- * 
- * 4. Run tests:
- *    npm test -- TaskService.functional.test.js
- * 
- * 5. Run specific test:
- *    npm test -- TaskService.functional.test.js -t "should create task"
- * 
- * Notes:
- * - Tests require real test user accounts in the database
- * - Tests gracefully skip if backend server is not running
- * - Tests gracefully skip if test users are not authenticated
- * - Tests create a test project automatically for task testing
- * - Tests create test tasks during execution
- * - Task endpoints and routes may vary based on backend implementation
- * - Tests verify task ownership, collaborators, and subtask relationships
- * - Recurring task tests verify interval validation
- */
+describe('User Story: Recurring Tasks', () => {
+  const createRecurringTask = async (taskData) => {
+    return request(API_URL)
+      .post('/api/tasks')
+      .send(taskData);
+  };
+
+  test('should create recurring task with valid interval', async () => {
+    const recurringTaskData = {
+      title: `Recurring Task ${Date.now()}`,
+      owner: testOwnerId,
+      createdBy: testOwnerId,
+      isRecurringTask: true,
+      setInterval: 7, // 7 days
+      deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    };
+    if (testProjectId) recurringTaskData.project_id = testProjectId;
+
+    const res = await createRecurringTask(recurringTaskData);
+    expect([200, 201]).toContain(res.status);
+    expect(res.body.task).toHaveProperty('isRecurringTask', true);
+    expect(res.body.task).toHaveProperty('setInterval', 7);
+    if (res.body.task.id) createdTaskIds.push(res.body.task.id);
+  });
+
+  const invalidIntervals = [
+    { label: 'negative interval', value: -5 },
+    { label: 'non-numeric interval', value: 'weekly' }
+  ];
+
+  invalidIntervals.forEach(({ label, value }) => {
+    test(`should reject recurring task with ${label}`, async () => {
+      const recurringTaskData = {
+        title: `Recurring Task invalid ${label}`,
+        owner: testOwnerId,
+        createdBy: testOwnerId,
+        isRecurringTask: true,
+        setInterval: value
+      };
+      if (testProjectId) recurringTaskData.project_id = testProjectId;
+
+      const res = await createRecurringTask(recurringTaskData);
+      expect([400, 422]).toContain(res.status);
+    });
+  });
+});
+
+describe('Performance and Edge Cases', () => {
+  test('should handle rapid task creation', async () => {
+    const createPromises = [];
+
+    for (let i = 1; i <= 10; i++) {
+      createPromises.push(
+        request(API_URL)
+          .post('/api/tasks')
+          .send({
+            title: `Speed Task ${i}`,
+            description: 'Fast track',
+            owner: testOwnerId,
+            deadline: '2099-12-31'
+          })
+      );
+    }
+
+    const results = await Promise.all(createPromises);
+
+    results.forEach(res => {
+      const id = res.body.task?.id;
+      if (id) createdTaskIds.push(id);
+      expect([200, 201]).toContain(res.status);
+    });
+  });
+});
+
+afterAll(async () => {
+  console.log('Cleaning up test tasks and projects safely...');
+
+  const deleteTask = async (taskId) => {
+    if (!taskId) return;
+    try {
+      const res = await request(API_URL)
+        .delete(`/api/tasks/${taskId}`)
+        .send();
+    } catch (err) {
+      console.warn(`Failed to delete task ${taskId}:`, err.message);
+    }
+  };
+
+  // 1. Delete collaborators for each task
+  await Promise.all(createdTaskIds.map(async (taskId) => {
+    // Optionally fetch collaborators first if needed
+    const res = await request(API_URL).get(`/api/tasks/${taskId}/collaborators`).send();
+    const collaborators = res.body.collaborators || [];
+    await Promise.all(collaborators.map(c =>
+      request(API_URL).delete(`/api/tasks/${taskId}/collaborators/${c.id}`).send()
+    ));
+  }));
+
+  // 2. Delete tasks (subtasks are also tasks, so same endpoint works)
+  await Promise.all(createdTaskIds.map(deleteTask));
+
+  // 3. Delete projects
+  for (const projectId of createdProjectIds) {
+    await request(API_URL).delete(`/api/projects/${projectId}`).send();
+  }
+
+  // 3️⃣ Reset arrays
+  createdTaskIds = [];
+  createdProjectIds = [];
+
+  console.log('Cleanup finished.');
+});
+

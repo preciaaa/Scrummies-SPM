@@ -300,7 +300,8 @@ export default {
 
     async fetchProjects() {
       try {
-        const response = await fetch('/api/projects');
+        // Fetch only projects that the user owns or is a collaborator on
+        const response = await fetch(`/api/projects/user/${this.currentUser.id}`);
         if (response.ok) {
           const data = await response.json();
           this.projects = data.projects;
