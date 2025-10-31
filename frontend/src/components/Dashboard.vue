@@ -86,7 +86,11 @@
           <div class="col-lg-5">
             <TaskForm 
               :collaborators="collaborators"
-              :user="{ id: userProfile.id, role_id: userProfile.role_id}"
+              :user="{ 
+                id: userProfile.id, 
+                role_id: userProfile.role_id,
+                fullname: userProfile.fullname || userProfile.name || 'User'
+              }"
               :projects="projects"
               :project-id="currentProjectId"
               @add-task="addTask"
@@ -280,29 +284,30 @@ watch(currentProjectId, async (newId) => {
   }
 }, { immediate: true })
 
-async function addTask(task: any) {
+async function addTask(taskData) {
+  console.log('Sending POST request to /api/tasks');
+  console.log('Task data:', taskData);
+  
   try {
-
-    const resolvedOwner = task.owner && task.owner.trim() !== "" ? task.owner : props.user.id;
-
-    const payload = {
-      ...task,
-      createdBy: props.user.id,
-      owner: resolvedOwner,
-      project_id: currentProjectId.value,
+    const response = await fetch('/api/tasks', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(taskData)
+    });
+    
+    console.log('Response status:', response.status);
+    const data = await response.json();
+    console.log('Response data:', data);
+    
+    if (!response.ok) {
+      throw new Error(data.error || 'Failed to create task');
     }
     
-    console.log('Sending payload:', payload);
-    
-    const res = await axios.post("http://localhost:5000/api/tasks", payload)
-    tasks.value.push(res.data.task)
+    // Handle success
   } catch (error) {
-     console.error('Task creation error:', {
-        message: error.message,
-        statusCode: error.statusCode,
-        details: error.details,
-        stack: error.stack
-      });
+    console.error('Error creating task:', error);
   }
 }
 

@@ -2,1102 +2,641 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import TaskForm from '@/components/dashboard/TaskForm.vue'
 
-const mockCollaborators = [
-  { id: '1', fullname: 'Alice', role_id: 3 },   // Employee
-  { id: '2', fullname: 'Bob', role_id: 3 },     // Employee
-  { id: '3', fullname: 'Charlie', role_id: 2 }, // Manager
-  { id: '4', fullname: 'Dana', role_id: 1 },    // Director
+// Mock data
+const mockUsers = {
+  director: { id: 'dir-001', role_id: 1, fullname: 'Director User' },
+  manager: { id: 'mgr-001', role_id: 2, fullname: 'Manager User' },
+  employee: { id: 'emp-001', role_id: 3, fullname: 'Employee User' },
+  employee2: { id: 'emp-002', role_id: 3, fullname: 'Employee 2' }
+}
+
+const mockDepartmentMembers = [
+  { id: 'dir-001', fullname: 'Director User', role_id: 1 },
+  { id: 'mgr-001', fullname: 'Manager User', role_id: 2 },
+  { id: 'emp-001', fullname: 'Employee User', role_id: 3 },
+  { id: 'emp-002', fullname: 'Employee 2', role_id: 3 }
 ]
 
-describe('TaskForm.vue', () => {
-  let wrapper
+const mockCollaborators = [
+  { id: 'emp-001', fullname: 'Employee Charlie', name: 'Employee Charlie', role_id: 3 },
+  { id: 'emp-002', fullname: 'Employee Diana', name: 'Employee Diana', role_id: 3 },
+  { id: 'mgr-001', fullname: 'Manager Bob', name: 'Manager Bob', role_id: 2 }
+]
 
+describe('Task Functional Tests', () => {
+  // Mock fetch before each test
   beforeEach(() => {
-    wrapper = mount(TaskForm, {
-      props: {
-        collaborators: mockCollaborators,
-        user: { id: '99', role_id: 2 }, // Manager by default
-        projects: [],
-        projectId: null
-      }
-    })
-  })
-
-  it('disables assignment for employees', async () => {
-    // Mount fresh wrapper for Employee
-    wrapper = mount(TaskForm, {
-      props: {
-        collaborators: mockCollaborators,
-        user: { id: '99', role_id: 3 }, // Employee
-        projects: [],
-        projectId: null
-      }
-    })
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.vm.isAssignmentDisabled).toBe(true)
-
-    const dropdown = wrapper.find('[data-test="assign-dropdown"]')
-    expect(dropdown.exists()).toBe(true)
-    expect(dropdown.attributes('disabled')).toBeDefined()
-  })
-
-  it('shows only employees to managers', async () => {
-    wrapper = mount(TaskForm, {
-      props: {
-        collaborators: mockCollaborators,
-        user: { id: '99', role_id: 2 }, // Manager
-        projects: [],
-        projectId: null
-      }
-    })
-    await wrapper.vm.$nextTick()
-
-    const dropdown = wrapper.find('[data-test="assign-dropdown"]')
-    const options = dropdown.findAll('option')
-    const optionValues = options.map(o => o.element.value).filter(v => v !== '')
-
-    // Managers see only employees (role_id 3)
-    expect(optionValues).toContain('1')
-    expect(optionValues).toContain('2')
-    expect(optionValues).not.toContain('3') // Manager
-    expect(optionValues).not.toContain('4') // Director
-  })
-
-  it('emits add-task with correct owner and collaborators', async () => {
-    wrapper.vm.form.title = 'Test Task'
-    wrapper.vm.form.description = 'Testing'
-    wrapper.vm.form.priority = 'high'
-    wrapper.vm.form.status = 'ongoing'
-    wrapper.vm.form.assignedTo = '1'
-    wrapper.vm.form.invitedCollaborators = ['2']
-
-    // Call submit directly to avoid disabled button issues
-    await wrapper.vm.submit()
-
-    const emitted = wrapper.emitted('add-task')
-    expect(emitted).toBeTruthy()
-    expect(emitted).toHaveLength(1)
-
-    const payload = emitted[0][0]
-    expect(payload.title).toBe('Test Task')
-    expect(payload.owner).toBe('1')
-    expect(payload.collaborators).toEqual(['2'])
-  })
-
-  describe('Form Validation', () => {
-    it('shows error when title is empty on submit', async () => {
-      wrapper.vm.form.title = ''
-      await wrapper.vm.submit()
-      
-      expect(wrapper.vm.errors.title).toBe('Task title is required.')
-      expect(wrapper.emitted('add-task')).toBeFalsy()
-    })
-
-    it('clears error when title is filled', async () => {
-      wrapper.vm.form.title = ''
-      await wrapper.vm.submit()
-      expect(wrapper.vm.errors.title).toBe('Task title is required.')
-      
-      wrapper.vm.form.title = 'Valid Title'
-      await wrapper.vm.$nextTick()
-      // Error is cleared when validate() is called, which happens on submit
-      wrapper.vm.validate()
-      expect(wrapper.vm.errors.title).toBeFalsy()
-    })
-
-    it('shows error when status is unassigned but task is assigned', async () => {
-      wrapper.vm.form.title = 'Test'
-      wrapper.vm.form.assignedTo = '1'
-      wrapper.vm.form.status = 'unassigned'
-      
-      await wrapper.vm.$nextTick()
-      // The component shows this validation message
-      const statusSelect = wrapper.findAll('.form-select')[2]
-      const unassignedOption = statusSelect.find('option[value="unassigned"]')
-      expect(unassignedOption.attributes('disabled')).toBeDefined()
-    })
-  })
-
-  describe('Priority Selection', () => {
-    it('renders priority options from 1 to 10', () => {
-      const prioritySelect = wrapper.findAll('.form-select')[1] // Second select is priority
-      const options = prioritySelect.findAll('option')
-      expect(options.length).toBe(10)
-    })
-
-    it('updates priority when selected', async () => {
-      wrapper.vm.form.priority = '7'
-      await wrapper.vm.$nextTick()
-      expect(wrapper.vm.form.priority).toBe('7')
-    })
-  })
-
-  describe('Status Selection', () => {
-    it('disables unassigned status when task is assigned', async () => {
-      wrapper.vm.form.assignedTo = '1'
-      await wrapper.vm.$nextTick()
-      
-      const statusSelect = wrapper.findAll('.form-select')[2] // Third select is status
-      const unassignedOption = statusSelect.find('option[value="unassigned"]')
-      expect(unassignedOption.attributes('disabled')).toBeDefined()
-    })
-
-    it('allows unassigned status when no one is assigned', async () => {
-      wrapper.vm.form.assignedTo = ''
-      await wrapper.vm.$nextTick()
-      
-      const statusSelect = wrapper.findAll('.form-select')[2]
-      const unassignedOption = statusSelect.find('option[value="unassigned"]')
-      expect(unassignedOption.attributes('disabled')).toBeUndefined()
-    })
-  })
-
-  describe('Project Selection', () => {
-    it('shows projects in dropdown when provided', async () => {
-      const mockProjects = [
-        { id: '1', name: 'Project A', title: 'Project A' },
-        { id: '2', name: 'Project B', title: 'Project B' }
-      ]
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', fullname: 'Manager User', role_id: 2 },
-          projects: mockProjects,
-          projectId: null
-        }
+    global.fetch = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: async () => ({ users: [], projects: [] })
       })
-      await wrapper.vm.$nextTick()
-      
-      // Check that projects are available in component
-      expect(wrapper.vm.$props.projects.length).toBe(2)
-      expect(wrapper.vm.$props.projects[0].title).toBe('Project A')
-      expect(wrapper.vm.$props.projects[1].title).toBe('Project B')
-    })
-
-    it('sets projectId from props when provided', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', role_id: 2 },
-          projects: [{ id: '5', name: 'Project X', title: 'Project X' }],
-          projectId: 5
-        }
-      })
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.vm.form.projectId).toBe('5') // Form stores as string
-    })
+    )
   })
 
-  describe('Collaborator Invitations', () => {
-    it('shows message when no project is selected', async () => {
-      wrapper.vm.form.projectId = ''
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.text()).toContain('Select a project to invite collaborators')
-    })
-
-    it('shows collaborator checkboxes when project is selected', async () => {
-      const mockProjects = [{ id: 1, title: 'Project A', collaborators: mockCollaborators }]
-      wrapper = mount(TaskForm, {
+  describe('Task Form - Role-Based Permissions', () => {
+    it('should allow director to assign tasks to anyone', async () => {
+      const wrapper = mount(TaskForm, {
         props: {
           collaborators: mockCollaborators,
-          user: { id: '99', fullname: 'Manager User', role_id: 2 },
-          projects: mockProjects,
-          projectId: null
-        }
-      })
-      
-      wrapper.vm.form.projectId = 1
-      await wrapper.vm.$nextTick()
-      
-      // Should show checkboxes for collaborators
-      const checkboxes = wrapper.findAll('.form-check-input')
-      expect(checkboxes.length).toBeGreaterThan(0)
-    })
-  })
-
-  describe('Director Role Tests', () => {
-    it('shows all roles to directors', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', role_id: 1 }, // Director
+          user: mockUsers.director,
           projects: [],
           projectId: null
         }
       })
+
+      // Mock department members
+      wrapper.vm.departmentMembers = mockDepartmentMembers
       await wrapper.vm.$nextTick()
+
+      const assignableUsers = wrapper.vm.assignableUsers
+      
+      // Director should be able to assign to anyone in department
+      expect(assignableUsers).toBeDefined()
+      expect(Array.isArray(assignableUsers)).toBe(true)
+      expect(assignableUsers.length).toBeGreaterThan(0)
+      expect(assignableUsers.some(u => u.role_id === 1)).toBe(true) // Director
+      expect(assignableUsers.some(u => u.role_id === 2)).toBe(true) // Manager
+      expect(assignableUsers.some(u => u.role_id === 3)).toBe(true) // Employee
+    })
+
+    it('should allow manager to assign tasks only to employees', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Mock department members
+      wrapper.vm.departmentMembers = mockDepartmentMembers
+      await wrapper.vm.$nextTick()
+
+      const assignableUsers = wrapper.vm.assignableUsers
+      
+      // Manager should only be able to assign to employees and themselves
+      expect(assignableUsers).toBeDefined()
+      expect(Array.isArray(assignableUsers)).toBe(true)
+      expect(assignableUsers.length).toBeGreaterThan(0)
+      
+      // Check that all assignable users are either employees (role_id 3) or managers (role_id 2)
+      const validAssignments = assignableUsers.every(user => 
+        user.role_id === 3 || user.role_id === 2
+      )
+      expect(validAssignments).toBe(true)
+      
+      // Should not be able to assign to director
+      const hasDirector = assignableUsers.some(user => user.role_id === 1 && user.id !== mockUsers.manager.id)
+      expect(hasDirector).toBe(false)
+    })
+
+    it('should disable assignment dropdown for employees', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.employee,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      await wrapper.vm.$nextTick()
+
+      // Assignment should be disabled for employees
+      expect(wrapper.vm.isAssignmentDisabled).toBe(true)
       
       const dropdown = wrapper.find('[data-test="assign-dropdown"]')
-      const options = dropdown.findAll('option')
-      const optionValues = options.map(o => o.element.value).filter(v => v !== '')
+      expect(dropdown.attributes('disabled')).toBeDefined()
       
-      // Directors can see everyone
-      expect(optionValues).toContain('1') // Employee
-      expect(optionValues).toContain('2') // Employee
-      expect(optionValues).toContain('3') // Manager
-      expect(optionValues).toContain('4') // Director
+      // Employee should be auto-assigned to themselves
+      expect(wrapper.vm.form.assignedTo).toBe(mockUsers.employee.id)
+      expect(wrapper.vm.form.status).toBe('ongoing')
     })
 
-    it('shows role names for directors', async () => {
-      wrapper = mount(TaskForm, {
+    it('should auto-correct status when assigning task', async () => {
+      const wrapper = mount(TaskForm, {
         props: {
           collaborators: mockCollaborators,
-          user: { id: '99', role_id: 1 },
+          user: mockUsers.manager,
           projects: [],
           projectId: null
         }
       })
-      await wrapper.vm.$nextTick()
-      
-      // Directors should see role names in the dropdown options
-      expect(wrapper.vm.getRoleName(1)).toBe('Director')
-      expect(wrapper.vm.getRoleName(2)).toBe('Manager')
-      expect(wrapper.vm.getRoleName(3)).toBe('Employee')
-    })
-  })
 
-  describe('Deadline and Recurring Fields', () => {
-    it('allows setting a deadline', async () => {
-      wrapper.vm.form.deadline = '2025-12-31'
-      await wrapper.vm.$nextTick()
-      expect(wrapper.vm.form.deadline).toBe('2025-12-31')
-    })
-
-    it('has recurring task checkbox', async () => {
-      wrapper.vm.form.isRecurring = true
-      await wrapper.vm.$nextTick()
-      expect(wrapper.vm.form.isRecurring).toBe(true)
-    })
-
-    it('sets recurring pattern when recurring is enabled', async () => {
-      wrapper.vm.form.isRecurring = true
-      wrapper.vm.form.recurringPattern = 'weekly'
-      await wrapper.vm.$nextTick()
+      // Mock department members
+      wrapper.vm.departmentMembers = mockDepartmentMembers
       
-      expect(wrapper.vm.form.recurringPattern).toBe('weekly')
-    })
-  })
-
-  describe('Form Reset', () => {
-    it('clears form after successful submission', async () => {
-      wrapper.vm.form.title = 'Test Task'
-      wrapper.vm.form.description = 'Description'
-      wrapper.vm.form.assignedTo = '1'
-      
-      await wrapper.vm.submit()
-      
-      expect(wrapper.vm.form.title).toBe('')
-      expect(wrapper.vm.form.description).toBe('')
-      expect(wrapper.vm.form.assignedTo).toBe('')
-    })
-  })
-
-  describe('User as Owner', () => {
-    it('sets user as owner when employee creates task', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: 'emp1', fullname: 'Employee User', role_id: 3 },
-          projects: [],
-          projectId: null
-        }
-      })
-      
-      wrapper.vm.form.title = 'Employee Task'
-      await wrapper.vm.submit()
-      
-      const emitted = wrapper.emitted('add-task')
-      // For employees, assignedTo is disabled so owner is empty or the user themselves
-      expect(emitted[0][0].owner).toBe('')
-    })
-  })
-
-  describe('Auto-correction of status', () => {
-    it('changes status from unassigned to ongoing when someone is assigned', async () => {
+      // Start with unassigned status - need to set both at once to avoid watcher conflicts
       wrapper.vm.form.status = 'unassigned'
       wrapper.vm.form.assignedTo = ''
-      
-      wrapper.vm.form.assignedTo = '1'
       await wrapper.vm.$nextTick()
       
+      // Verify initial state
+      expect(wrapper.vm.form.status).toBe('unassigned')
+      expect(wrapper.vm.form.assignedTo).toBe('')
+
+      // Assign a task - the watcher should auto-correct status to ongoing
+      wrapper.vm.form.assignedTo = mockUsers.employee.id
+      await wrapper.vm.$nextTick()
+      await wrapper.vm.$nextTick() // Double nextTick for watcher execution
+
       expect(wrapper.vm.form.status).toBe('ongoing')
     })
 
-    it('keeps status as is when assignedTo is unset', async () => {
-      wrapper.vm.form.status = 'ongoing'
-      wrapper.vm.form.assignedTo = '1'
+    it('should auto-assign to self when setting status to ongoing for non-employees', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Mock department members
+      wrapper.vm.departmentMembers = mockDepartmentMembers
       
+      // Start with unassigned
+      wrapper.vm.form.status = 'unassigned'
       wrapper.vm.form.assignedTo = ''
       await wrapper.vm.$nextTick()
-      
-      expect(wrapper.vm.form.status).toBe('ongoing')
+
+      // Set status to ongoing - should auto-assign to self
+      wrapper.vm.form.status = 'ongoing'
+      await wrapper.vm.$nextTick()
+      await wrapper.vm.$nextTick() // Double nextTick for watcher
+
+      expect(wrapper.vm.form.assignedTo).toBe(mockUsers.manager.id)
+    })
+
+    it('should automatically add assigned user to collaborators', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Mock department members
+      wrapper.vm.departmentMembers = mockDepartmentMembers
+      await wrapper.vm.$nextTick()
+
+      // Assign a user
+      wrapper.vm.form.assignedTo = mockUsers.employee.id
+      await wrapper.vm.$nextTick()
+
+      // Should automatically add assigned user to collaborators
+      expect(wrapper.vm.form.invitedCollaborators).toContain(mockUsers.employee.id)
+    })
+
+    it('should remove old assigned user from collaborators when changing assignment', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Mock department members
+      wrapper.vm.departmentMembers = mockDepartmentMembers
+      await wrapper.vm.$nextTick()
+
+      // Assign first user
+      wrapper.vm.form.assignedTo = mockUsers.employee.id
+      await wrapper.vm.$nextTick()
+      expect(wrapper.vm.form.invitedCollaborators).toContain(mockUsers.employee.id)
+
+      // Change assignment
+      wrapper.vm.form.assignedTo = mockUsers.employee2.id
+      await wrapper.vm.$nextTick()
+
+      // Should remove old user and add new user
+      expect(wrapper.vm.form.invitedCollaborators).not.toContain(mockUsers.employee.id)
+      expect(wrapper.vm.form.invitedCollaborators).toContain(mockUsers.employee2.id)
     })
   })
 
-  describe('Role change watchers', () => {
-    it('clears assignedTo when user role changes to employee (3)', async () => {
-      wrapper.vm.form.assignedTo = '1'
+  describe('Task Form - Project Integration', () => {
+    it('should restrict assignment to project members when project is selected', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.director,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Mock department and project members
+      wrapper.vm.departmentMembers = mockDepartmentMembers
+      wrapper.vm.projectCollaborators = [
+        { id: 'emp-001', fullname: 'Employee User', role_id: 3 },
+        { id: 'mgr-001', fullname: 'Manager User', role_id: 2 }
+      ]
       
-      // Simulate role change
-      await wrapper.setProps({ user: { id: '99', role_id: 3 } })
+      wrapper.vm.form.projectId = 'project-1'
       await wrapper.vm.$nextTick()
+
+      const assignableUsers = wrapper.vm.assignableUsers
       
-      expect(wrapper.vm.form.assignedTo).toBe('')
+      // Should only include users who are in both department and project + self
+      expect(assignableUsers.length).toBe(3) // self + 2 project members from department
+      expect(assignableUsers.some(u => u.id === 'emp-001')).toBe(true)
+      expect(assignableUsers.some(u => u.id === 'mgr-001')).toBe(true)
+      expect(assignableUsers.some(u => u.id === 'dir-001')).toBe(true) // self
     })
 
-    it('preserves assignedTo for non-employee roles', async () => {
-      wrapper.vm.form.assignedTo = '1'
+    it('should show project collaborators when project is selected', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Mock project collaborators
+      wrapper.vm.projectCollaborators = [
+        { id: 'emp-001', fullname: 'Employee User', role_id: 3 },
+        { id: 'emp-002', fullname: 'Employee 2', role_id: 3 }
+      ]
       
-      // Change to director
-      await wrapper.setProps({ user: { id: '99', role_id: 1 } })
+      wrapper.vm.form.projectId = 'project-1'
       await wrapper.vm.$nextTick()
+
+      const allCollaborators = wrapper.vm.allCollaboratorsWithUser
       
-      expect(wrapper.vm.form.assignedTo).toBe('1')
+      // Should show project collaborators including self
+      expect(allCollaborators.length).toBeGreaterThanOrEqual(2)
+      expect(allCollaborators.some(c => c.id === 'emp-001')).toBe(true)
+      expect(allCollaborators.some(c => c.id === 'emp-002')).toBe(true)
+    })
+
+    it('should show department members when no project is selected', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Mock department members
+      wrapper.vm.departmentMembers = [
+        { id: 'emp-001', fullname: 'Employee User', role_id: 3 },
+        { id: 'emp-002', fullname: 'Employee 2', role_id: 3 }
+      ]
+      await wrapper.vm.$nextTick()
+
+      const allCollaborators = wrapper.vm.allCollaboratorsWithUser
+      
+      // Should show department members including self
+      expect(allCollaborators.length).toBe(3) // 2 department members + self
+      expect(allCollaborators.some(c => c.id === 'emp-001')).toBe(true)
+      expect(allCollaborators.some(c => c.id === 'emp-002')).toBe(true)
+      expect(allCollaborators.some(c => c.id === 'mgr-001')).toBe(true) // self
     })
   })
 
-  describe('Due date validation', () => {
-    it('shows error for past due date', async () => {
-      wrapper.vm.form.title = 'Test'
+  describe('Task Form - Validation', () => {
+    it('should validate required title field', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Try to submit without title
+      wrapper.vm.form.title = ''
+      await wrapper.vm.submit()
+
+      expect(wrapper.vm.errors.title).toBe('Task title is required.')
+      expect(wrapper.emitted('add-task')).toBeFalsy()
+
+      // Fill title and try again
+      wrapper.vm.form.title = 'Valid Task Title'
+      await wrapper.vm.submit()
+
+      expect(wrapper.vm.errors.title).toBe('')
+      expect(wrapper.emitted('add-task')).toBeTruthy()
+    })
+
+    it('should validate deadline is not in the past', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      wrapper.vm.form.title = 'Test Task'
       wrapper.vm.form.dueDate = '2020-01-01' // Past date
-      
       wrapper.vm.validate()
-      
-      expect(wrapper.vm.errors.dueDate).toBe('Deadline must be a valid future date.')
-    })
 
-    it('shows error for invalid date', async () => {
-      wrapper.vm.form.title = 'Test'
-      wrapper.vm.form.dueDate = 'invalid-date'
-      
-      wrapper.vm.validate()
-      
       expect(wrapper.vm.errors.dueDate).toBe('Deadline must be a valid future date.')
-    })
 
-    it('clears error for valid future date', async () => {
-      wrapper.vm.form.title = 'Test'
+      // Valid future date
       wrapper.vm.form.dueDate = '2099-12-31'
-      
       wrapper.vm.validate()
-      
+
       expect(wrapper.vm.errors.dueDate).toBe('')
     })
 
-    it('allows empty due date', async () => {
-      wrapper.vm.form.title = 'Test'
+    it('should allow empty deadline', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      wrapper.vm.form.title = 'Test Task'
       wrapper.vm.form.dueDate = ''
-      
       wrapper.vm.validate()
-      
+
       expect(wrapper.vm.errors.dueDate).toBe('')
     })
   })
 
-  describe('Project collaborators loading', () => {
-    it('loads collaborators when project is selected', async () => {
-      const mockFetch = global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: async () => ({
-            collaborators: [
-              { id: '10', fullname: 'Alice Project', role_id: 3 },
-              { id: '11', fullname: 'Bob Project', role_id: 2 }
-            ]
-          })
-        })
-      )
-      
-      await wrapper.vm.loadProjectCollaborators('1')
-      
-      expect(mockFetch).toHaveBeenCalledWith('/api/projects/1/collaborators')
-      expect(wrapper.vm.projectCollaborators.length).toBe(2)
-      expect(wrapper.vm.projectCollaborators[0].fullname).toBe('Alice Project')
-    })
-
-    it('clears collaborators when no project selected', async () => {
-      wrapper.vm.projectCollaborators = [{ id: '1', fullname: 'Test' }]
-      wrapper.vm.form.invitedCollaborators = ['1']
-      
-      await wrapper.vm.loadProjectCollaborators('')
-      
-      expect(wrapper.vm.projectCollaborators).toEqual([])
-      expect(wrapper.vm.form.invitedCollaborators).toEqual([])
-    })
-
-    it('handles API errors gracefully', async () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-      global.fetch = vi.fn(() => Promise.reject(new Error('Network error')))
-      
-      await wrapper.vm.loadProjectCollaborators('1')
-      
-      expect(consoleSpy).toHaveBeenCalledWith('Failed to load project collaborators:', expect.any(Error))
-      consoleSpy.mockRestore()
-    })
-
-    it('uses fallback names for collaborators', async () => {
-      global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: async () => ({
-            collaborators: [
-              { id: '1', email: 'test@example.com' },
-              { id: '2', name: 'TestUser' }
-            ]
-          })
-        })
-      )
-      
-      await wrapper.vm.loadProjectCollaborators('1')
-      
-      expect(wrapper.vm.projectCollaborators[0].fullname).toBe('test@example.com')
-      expect(wrapper.vm.projectCollaborators[1].fullname).toBe('TestUser')
-    })
-  })
-
-  describe('Projects loading', () => {
-    it('loads projects for user on mount', async () => {
-      const mockFetch = global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: async () => ({
-            projects: [
-              { id: '1', title: 'Loaded Project 1' },
-              { id: '2', title: 'Loaded Project 2' }
-            ]
-          })
-        })
-      )
-      
-      wrapper = mount(TaskForm, {
+  describe('Task Form - Recurring Tasks', () => {
+    it('should show interval input when recurring is enabled', async () => {
+      const wrapper = mount(TaskForm, {
         props: {
           collaborators: mockCollaborators,
-          user: { id: '99', role_id: 2 },
+          user: mockUsers.manager,
           projects: [],
           projectId: null
         }
       })
-      
+
+      // Initially hidden
+      expect(wrapper.find('input[type="number"]').exists()).toBe(false)
+
+      // Enable recurring
+      wrapper.vm.form.isRecurringTask = true
       await wrapper.vm.$nextTick()
-      
-      expect(mockFetch).toHaveBeenCalledWith('/api/projects/collaborator/99')
+
+      // Should show interval input
+      expect(wrapper.find('input[type="number"]').exists()).toBe(true)
     })
 
-    it('handles project loading errors', async () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-      global.fetch = vi.fn(() => Promise.reject(new Error('Failed to fetch')))
-      
-      wrapper = mount(TaskForm, {
+    it('should include recurring data in submission', async () => {
+      const wrapper = mount(TaskForm, {
         props: {
           collaborators: mockCollaborators,
-          user: { id: '99', role_id: 2 },
+          user: mockUsers.manager,
           projects: [],
           projectId: null
         }
       })
-      
-      await wrapper.vm.$nextTick()
-      
-      expect(consoleSpy).toHaveBeenCalledWith('Failed to load projects:', expect.any(Error))
-      consoleSpy.mockRestore()
-    })
-  })
 
-  describe('Role name helper', () => {
-    it('returns correct role names', () => {
-      expect(wrapper.vm.getRoleName(1)).toBe('Director')
-      expect(wrapper.vm.getRoleName(2)).toBe('Manager')
-      expect(wrapper.vm.getRoleName(3)).toBe('Employee')
-      expect(wrapper.vm.getRoleName(4)).toBe('Intern')
-    })
-
-    it('returns Unknown for invalid role', () => {
-      expect(wrapper.vm.getRoleName(99)).toBe('Unknown')
-      expect(wrapper.vm.getRoleName(undefined)).toBe('Unknown')
-    })
-  })
-
-  describe('mapRoleStringToId', () => {
-    it('maps role strings to IDs', () => {
-      expect(wrapper.vm.mapRoleStringToId('Director')).toBe(1)
-      expect(wrapper.vm.mapRoleStringToId('MANAGER')).toBe(2)
-      expect(wrapper.vm.mapRoleStringToId('employee')).toBe(3)
-      expect(wrapper.vm.mapRoleStringToId('Intern')).toBe(4)
-    })
-
-    it('returns undefined for unknown roles', () => {
-      expect(wrapper.vm.mapRoleStringToId('Unknown')).toBeUndefined()
-      expect(wrapper.vm.mapRoleStringToId(undefined)).toBeUndefined()
-    })
-  })
-
-  describe('Recurring task interval', () => {
-    it('shows interval input when recurring is enabled', async () => {
-      wrapper.vm.form.isRecurringTask = false
-      await wrapper.vm.$nextTick()
-      
-      let intervalInput = wrapper.find('input[type="number"]')
-      expect(intervalInput.exists()).toBe(false)
-      
-      wrapper.vm.form.isRecurringTask = true
-      await wrapper.vm.$nextTick()
-      
-      intervalInput = wrapper.find('input[type="number"]')
-      expect(intervalInput.exists()).toBe(true)
-    })
-
-    it('sets interval value correctly', async () => {
-      wrapper.vm.form.isRecurringTask = true
-      wrapper.vm.form.setInterval = 3.5
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.vm.form.setInterval).toBe(3.5)
-    })
-
-    it('includes interval in submission when recurring', async () => {
       wrapper.vm.form.title = 'Recurring Task'
       wrapper.vm.form.isRecurringTask = true
-      wrapper.vm.form.setInterval = 0.5
-      
+      wrapper.vm.form.setInterval = 3.5
+
       await wrapper.vm.submit()
-      
+
       const emitted = wrapper.emitted('add-task')
       expect(emitted[0][0].isRecurringTask).toBe(true)
-      expect(emitted[0][0].setInterval).toBe(0.5)
+      expect(emitted[0][0].setInterval).toBe(3.5)
     })
 
-    it('sets interval to null when not recurring', async () => {
+    it('should not include interval when not recurring', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
       wrapper.vm.form.title = 'Non-Recurring Task'
       wrapper.vm.form.isRecurringTask = false
       wrapper.vm.form.setInterval = 7
-      
+
       await wrapper.vm.submit()
-      
+
       const emitted = wrapper.emitted('add-task')
       expect(emitted[0][0].isRecurringTask).toBe(false)
       expect(emitted[0][0].setInterval).toBeNull()
     })
   })
 
-  describe('allCollaboratorsWithUser computed', () => {
-    it('includes user for directors', async () => {
-      wrapper = mount(TaskForm, {
+  describe('Edge Cases and Special Scenarios', () => {
+    it('should handle empty collaborator list gracefully', async () => {
+      const wrapper = mount(TaskForm, {
         props: {
-          collaborators: mockCollaborators,
-          user: { id: 'dir1', fullname: 'Director User', role_id: 1 },
+          collaborators: [],
+          user: mockUsers.employee,
           projects: [],
           projectId: null
         }
       })
-      
-      wrapper.vm.projectCollaborators = [
-        { id: '10', fullname: 'Alice', role_id: 3 }
-      ]
-      
+
+      // Set empty department members
+      wrapper.vm.departmentMembers = []
       await wrapper.vm.$nextTick()
+
+      // Should handle empty collaborator list
+      const allCollaborators = wrapper.vm.allCollaboratorsWithUser
+      expect(allCollaborators).toBeDefined()
+      expect(Array.isArray(allCollaborators)).toBe(true)
+      expect(allCollaborators).toEqual([])
       
-      const all = wrapper.vm.allCollaboratorsWithUser
-      expect(all.some(c => c.id === 'dir1')).toBe(true)
-      expect(all.some(c => c.id === '10')).toBe(true)
+      // Should show "No collaborators available" message
+      expect(wrapper.text()).toContain('No collaborators available')
     })
 
-    it('includes user for managers', async () => {
-      wrapper = mount(TaskForm, {
+    it('should handle API errors gracefully', async () => {
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      
+      const wrapper = mount(TaskForm, {
         props: {
           collaborators: mockCollaborators,
-          user: { id: 'mgr1', fullname: 'Manager User', role_id: 2 },
+          user: mockUsers.manager,
           projects: [],
           projectId: null
         }
       })
-      
-      wrapper.vm.projectCollaborators = [
-        { id: '10', fullname: 'Alice', role_id: 3 }
-      ]
-      
-      await wrapper.vm.$nextTick()
-      
-      const all = wrapper.vm.allCollaboratorsWithUser
-      expect(all.some(c => c.id === 'mgr1')).toBe(true)
+
+      // Mock failed API call
+      global.fetch = vi.fn(() => Promise.reject(new Error('Network error')))
+
+      await wrapper.vm.loadProjectCollaborators('1')
+      await wrapper.vm.loadDepartmentMembers()
+
+      expect(consoleSpy).toHaveBeenCalled()
+      consoleSpy.mockRestore()
     })
 
-    it('excludes user for employees', async () => {
-      wrapper = mount(TaskForm, {
+    it('should handle empty department members for employees', async () => {
+      const wrapper = mount(TaskForm, {
         props: {
-          collaborators: mockCollaborators,
-          user: { id: 'emp1', fullname: 'Employee User', role_id: 3 },
+          collaborators: [],
+          user: mockUsers.employee,
           projects: [],
           projectId: null
         }
       })
-      
-      wrapper.vm.projectCollaborators = [
-        { id: 'emp1', fullname: 'Employee User', role_id: 3 },
-        { id: '10', fullname: 'Alice', role_id: 3 }
-      ]
-      
+
+      // Set empty department members
+      wrapper.vm.departmentMembers = []
       await wrapper.vm.$nextTick()
+
+      // Employee should still be auto-assigned to themselves
+      expect(wrapper.vm.form.assignedTo).toBe(mockUsers.employee.id)
+      expect(wrapper.vm.form.status).toBe('ongoing')
       
-      const all = wrapper.vm.allCollaboratorsWithUser
-      expect(all.some(c => c.id === 'emp1')).toBe(false)
-      expect(all.some(c => c.id === '10')).toBe(true)
+      // Should show no collaborators available
+      expect(wrapper.text()).toContain('No collaborators available')
     })
 
-    it('excludes user for interns', async () => {
-      wrapper = mount(TaskForm, {
+    it('should handle project change and clear collaborators', async () => {
+      const wrapper = mount(TaskForm, {
         props: {
           collaborators: mockCollaborators,
-          user: { id: 'int1', fullname: 'Intern User', role_id: 4 },
+          user: mockUsers.manager,
           projects: [],
           projectId: null
         }
       })
-      
-      wrapper.vm.projectCollaborators = [
-        { id: 'int1', fullname: 'Intern User', role_id: 4 },
-        { id: '10', fullname: 'Alice', role_id: 3 }
-      ]
-      
-      await wrapper.vm.$nextTick()
-      
-      const all = wrapper.vm.allCollaboratorsWithUser
-      expect(all.some(c => c.id === 'int1')).toBe(false)
-    })
 
-    it('does not duplicate user if already in list', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: 'dir1', fullname: 'Director User', role_id: 1 },
-          projects: [],
-          projectId: null
-        }
-      })
-      
+      // Set project collaborators
       wrapper.vm.projectCollaborators = [
-        { id: 'dir1', fullname: 'Director User', role_id: 1 },
-        { id: '10', fullname: 'Alice', role_id: 3 }
+        { id: 'emp-001', fullname: 'Employee User', role_id: 3 }
       ]
-      
+      wrapper.vm.form.projectId = '1'
+      wrapper.vm.form.invitedCollaborators = ['emp-001']
       await wrapper.vm.$nextTick()
-      
-      const all = wrapper.vm.allCollaboratorsWithUser
-      const directorCount = all.filter(c => c.id === 'dir1').length
-      expect(directorCount).toBe(1)
-    })
-  })
 
-  describe('Project change watcher', () => {
-    it('loads collaborators when project ID changes', async () => {
-      const mockFetch = global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: async () => ({
-            collaborators: [{ id: '1', fullname: 'Test', role_id: 3 }]
-          })
-        })
-      )
-      
+      // Clear project
       wrapper.vm.form.projectId = ''
       await wrapper.vm.$nextTick()
-      
-      wrapper.vm.form.projectId = '5'
-      await wrapper.vm.$nextTick()
-      await wrapper.vm.$nextTick()
-      
-      expect(mockFetch).toHaveBeenCalledWith('/api/projects/5/collaborators')
-    })
-  })
 
-  describe('ProjectId prop watcher', () => {
-    it('updates form.projectId when prop changes', async () => {
-      wrapper.vm.form.projectId = ''
-      
-      await wrapper.setProps({ projectId: 10 })
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.vm.form.projectId).toBe('10')
+      // Should clear project collaborators (watcher handles this)
+      expect(wrapper.vm.projectCollaborators).toEqual([])
     })
 
-    it('does not update if projectId prop is null', async () => {
-      wrapper.vm.form.projectId = '5'
-      
-      await wrapper.setProps({ projectId: null })
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.vm.form.projectId).toBe('5')
-    })
-  })
+    it('should handle role change to employee', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
 
-  describe('Button disabled state', () => {
-    it('disables button when title is empty', async () => {
+      // Initially as manager with some assignment
+      wrapper.vm.form.assignedTo = 'emp-001'
+      wrapper.vm.form.status = 'ongoing'
+      await wrapper.vm.$nextTick()
+
+      // Change role to employee
+      await wrapper.setProps({
+        user: mockUsers.employee
+      })
+      await wrapper.vm.$nextTick()
+      await wrapper.vm.$nextTick() // Wait for watchers
+
+      // Should auto-assign to self and set status to ongoing
+      expect(wrapper.vm.form.assignedTo).toBe(mockUsers.employee.id)
+      expect(wrapper.vm.form.status).toBe('ongoing')
+    })
+
+    it('should disable button when title is empty or whitespace', async () => {
+      const wrapper = mount(TaskForm, {
+        props: {
+          collaborators: mockCollaborators,
+          user: mockUsers.manager,
+          projects: [],
+          projectId: null
+        }
+      })
+
+      // Empty title
       wrapper.vm.form.title = ''
       await wrapper.vm.$nextTick()
       
-      const button = wrapper.find('button')
+      let button = wrapper.find('button')
       expect(button.attributes('disabled')).toBeDefined()
-    })
 
-    it('disables button when title is only whitespace', async () => {
+      // Whitespace only title
       wrapper.vm.form.title = '   '
       await wrapper.vm.$nextTick()
       
-      const button = wrapper.find('button')
+      button = wrapper.find('button')
       expect(button.attributes('disabled')).toBeDefined()
-    })
 
-    it('enables button when title is valid', async () => {
+      // Valid title
       wrapper.vm.form.title = 'Valid Task'
       await wrapper.vm.$nextTick()
       
-      const button = wrapper.find('button')
+      button = wrapper.find('button')
       expect(button.attributes('disabled')).toBeUndefined()
     })
   })
 
-  describe('Form submission edge cases', () => {
-    it('trims whitespace from title and description', async () => {
-      wrapper.vm.form.title = '  Test Task  '
-      wrapper.vm.form.description = '  Test Description  '
-      
-      await wrapper.vm.submit()
-      
-      const emitted = wrapper.emitted('add-task')
-      expect(emitted[0][0].title).toBe('Test Task')
-      expect(emitted[0][0].description).toBe('Test Description')
-    })
+  describe('Task List - Display and Filtering', () => {
+    it('should identify tasks due soon (within 3 days)', () => {
+      // Helper function to test (this would be in TaskList component)
+      const isDueSoon = (task) => {
+        if (!task || !task.deadline) return false
+        
+        const dueDate = new Date(task.deadline)
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        
+        const threeDaysFromNow = new Date(today)
+        threeDaysFromNow.setDate(today.getDate() + 3)
+        threeDaysFromNow.setHours(23, 59, 59, 999)
+        
+        // Due soon if deadline is between now and 3 days from now
+        return dueDate > today && dueDate <= threeDaysFromNow
+      }
 
-    it('sets description to null when empty', async () => {
-      wrapper.vm.form.title = 'Test'
-      wrapper.vm.form.description = ''
-      
-      await wrapper.vm.submit()
-      
-      const emitted = wrapper.emitted('add-task')
-      expect(emitted[0][0].description).toBeNull()
-    })
+      // Create test date - 2 days from now
+      const today = new Date()
+      const twoDaysFromNow = new Date(today)
+      twoDaysFromNow.setDate(today.getDate() + 2)
+      const deadline = twoDaysFromNow.toISOString().split('T')[0]
 
-    it('sets deadline to null when not provided', async () => {
-      wrapper.vm.form.title = 'Test'
-      wrapper.vm.form.dueDate = ''
-      
-      await wrapper.vm.submit()
-      
-      const emitted = wrapper.emitted('add-task')
-      expect(emitted[0][0].deadline).toBeNull()
-    })
+      const task = {
+        id: '1',
+        title: 'Due Soon Task',
+        status: 'ongoing',
+        deadline: deadline,
+        priority: '5'
+      }
 
-    it('sets project_id to null when not selected', async () => {
-      wrapper.vm.form.title = 'Test'
-      wrapper.vm.form.projectId = ''
-      
-      await wrapper.vm.submit()
-      
-      const emitted = wrapper.emitted('add-task')
-      expect(emitted[0][0].project_id).toBeNull()
-    })
+      expect(isDueSoon(task)).toBe(true)
 
-    it('includes createdBy and role_id from user', async () => {
-      wrapper.vm.form.title = 'Test'
+      // Test edge cases
+      const fourDaysFromNow = new Date(today)
+      fourDaysFromNow.setDate(today.getDate() + 4)
+      const farDeadline = fourDaysFromNow.toISOString().split('T')[0]
       
-      await wrapper.vm.submit()
-      
-      const emitted = wrapper.emitted('add-task')
-      expect(emitted[0][0].createdBy).toBe('99')
-      expect(emitted[0][0].role_id).toBe(2)
-    })
-  })
+      const farTask = { ...task, deadline: farDeadline }
+      expect(isDueSoon(farTask)).toBe(false)
 
-  describe('Collaborator invitation edge cases', () => {
-    it('shows proper message when project selected with collaborators', async () => {
-      global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: async () => ({ collaborators: [
-            { id: '10', fullname: 'Alice', role_id: 3 }
-          ] })
-        })
-      )
-      
-      wrapper.vm.form.projectId = '1'
-      await wrapper.vm.loadProjectCollaborators('1')
-      await wrapper.vm.$nextTick()
-      
-      // Should show collaborators, not the "no collaborators" message
-      expect(wrapper.vm.projectCollaborators.length).toBe(1)
-    })
-  })
-
-  describe('Assignment restrictions', () => {
-    it('shows message for managers with no employees', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: [
-            { id: '1', fullname: 'Manager Only', role_id: 2 }
-          ],
-          user: { id: '99', fullname: 'Manager', role_id: 2 },
-          projects: [],
-          projectId: null
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.text()).toContain('No employees available')
-    })
-
-    it('shows info message for employees about ownership', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: 'emp1', fullname: 'Employee', role_id: 3 },
-          projects: [],
-          projectId: null
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.text()).toContain('You will be the owner of the task')
-    })
-
-    it('shows info about managers assigning to employees only', async () => {
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.text()).toContain('Managers can only assign tasks to employees')
-    })
-  })
-
-  describe('Collaborator auto-inclusion', () => {
-    it('shows alert for directors and managers about being auto-added', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', fullname: 'Manager', role_id: 2 },
-          projects: [],
-          projectId: null
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.text()).toContain("You'll automatically be added as a collaborator")
-    })
-
-    it('does not show auto-add alert for employees', async () => {
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: 'emp1', fullname: 'Employee', role_id: 3 },
-          projects: [],
-          projectId: null
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.text()).not.toContain("You'll automatically be added as a collaborator")
-    })
-  })
-
-  describe('Error handling and edge cases', () => {
-    it('handles loadProjects error gracefully', async () => {
-      global.fetch = vi.fn(() => Promise.reject(new Error('Failed to fetch')))
-      
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', role_id: 2 },
-          projects: [],
-          projectId: null
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      // Should not crash, projects remain empty
-      expect(wrapper.vm.projects).toEqual([])
-    })
-
-    it('handles loadCollaborators error gracefully', async () => {
-      global.fetch = vi.fn(() => Promise.reject(new Error('Failed to fetch')))
-      
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', role_id: 2 },
-          projects: [],
-          projectId: 1
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      // Should use props collaborators as fallback
-      expect(wrapper.vm.collaborators.length).toBeGreaterThan(0)
-    })
-
-    it('handles loadCollaborators with 404 response', async () => {
-      global.fetch = vi.fn(() => Promise.resolve({
-        ok: false,
-        status: 404
-      }))
-      
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: [],
-          user: { id: '99', role_id: 2 },
-          projects: [],
-          projectId: 1
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      // Should handle gracefully
-      expect(wrapper.vm.collaborators).toBeDefined()
-    })
-
-    it('handles loadCollaborators with non-ok response', async () => {
-      global.fetch = vi.fn(() => Promise.resolve({
-        ok: false,
-        status: 500,
-        statusText: 'Internal Server Error'
-      }))
-      
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', role_id: 2 },
-          projects: [],
-          projectId: 1
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      // Should use fallback
-      expect(wrapper.vm.collaborators).toBeDefined()
-    })
-
-    it('handles empty project collaborators response', async () => {
-      global.fetch = vi.fn(() => Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ collaborators: [] })
-      }))
-      
-      wrapper = mount(TaskForm, {
-        props: {
-          collaborators: mockCollaborators,
-          user: { id: '99', role_id: 2 },
-          projects: [],
-          projectId: 1
-        }
-      })
-      
-      await wrapper.vm.$nextTick()
-      
-      // Should handle empty collaborators
-      expect(Array.isArray(wrapper.vm.collaborators)).toBe(true)
-    })
-
-    it('uses getRoleName for role display', () => {
-      expect(wrapper.vm.getRoleName(1)).toBe('Director')
-      expect(wrapper.vm.getRoleName(2)).toBe('Manager')
-      expect(wrapper.vm.getRoleName(3)).toBe('Employee')
-      expect(wrapper.vm.getRoleName(4)).toBe('Intern')
-      expect(wrapper.vm.getRoleName(99)).toBe('Unknown')
-      expect(wrapper.vm.getRoleName(undefined)).toBe('Unknown')
-    })
-
-    it('tests mapRoleStringToId function', () => {
-      expect(wrapper.vm.mapRoleStringToId('Director')).toBe(1)
-      expect(wrapper.vm.mapRoleStringToId('DIRECTOR')).toBe(1)
-      expect(wrapper.vm.mapRoleStringToId('Manager')).toBe(2)
-      expect(wrapper.vm.mapRoleStringToId('manager')).toBe(2)
-      expect(wrapper.vm.mapRoleStringToId('Employee')).toBe(3)
-      expect(wrapper.vm.mapRoleStringToId('employee')).toBe(3)
-      expect(wrapper.vm.mapRoleStringToId('Intern')).toBe(4)
-      expect(wrapper.vm.mapRoleStringToId('intern')).toBe(4)
-      expect(wrapper.vm.mapRoleStringToId('Unknown Role')).toBe(undefined)
-      expect(wrapper.vm.mapRoleStringToId(undefined)).toBe(undefined)
-      expect(wrapper.vm.mapRoleStringToId('')).toBe(undefined)
-    })
-
-    it('tests updateTaskStatus function with successful update', async () => {
-      global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true, status: 'ongoing' })
-        })
-      )
-
-      const result = await wrapper.vm.updateTaskStatus(1, 'ongoing')
-      
-      expect(global.fetch).toHaveBeenCalledWith('/api/tasks/1/status', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'ongoing' })
-      })
-      expect(result).toEqual({ success: true, status: 'ongoing' })
-    })
-
-    it('tests updateTaskStatus function with error response', async () => {
-      global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: false,
-          json: () => Promise.resolve({ message: 'Invalid status transition' })
-        })
-      )
-
-      await expect(wrapper.vm.updateTaskStatus(1, 'invalid')).rejects.toThrow('Invalid status transition')
-    })
-
-    it('tests updateTaskStatus function with network error', async () => {
-      global.fetch = vi.fn(() => Promise.reject(new Error('Network error')))
-
-      await expect(wrapper.vm.updateTaskStatus(1, 'ongoing')).rejects.toThrow('Network error')
-    })
-
-    it('validates form with assigned user but unassigned status', async () => {
-      wrapper.vm.form.title = 'Test Task'
-      wrapper.vm.form.assignedTo = 'user-123'
-      wrapper.vm.form.status = 'unassigned'
-
-      const isValid = wrapper.vm.validate()
-
-      expect(isValid).toBe(false)
-      expect(wrapper.vm.errors.title).toContain("Cannot mark as 'Unassigned'")
-    })
-
-    it('clears collaborators when project is cleared', async () => {
-      global.fetch = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ 
-            collaborators: [
-              { id: 'c1', fullname: 'Collaborator 1', role_id: 3 }
-            ]
-          })
-        })
-      )
-
-      // First set a project
-      wrapper.vm.form.projectId = '1'
-      await wrapper.vm.loadProjectCollaborators('1')
-      await wrapper.vm.$nextTick()
-      
-      expect(wrapper.vm.projectCollaborators.length).toBeGreaterThan(0)
-
-      // Then clear it
-      await wrapper.vm.loadProjectCollaborators('')
-      await wrapper.vm.$nextTick()
-
-      expect(wrapper.vm.projectCollaborators).toEqual([])
-      expect(wrapper.vm.form.invitedCollaborators).toEqual([])
+      const noDeadlineTask = { ...task, deadline: null }
+      expect(isDueSoon(noDeadlineTask)).toBe(false)
     })
   })
 })

@@ -160,7 +160,70 @@ class TaskService {
     // Attach extra fields
     return { ...task, assignTo: owner, collaborators, project };
   }
+  async getProjectCollaborators(req, res) {
+    try {
+      const { projectId } = req.params;
 
+      // Get project details to fetch owner
+      const { data: project, error: projectError } = await this.supabase
+        .from('project')
+        .select('owner')
+        .eq('id', projectId)
+        .single();
+
+      if (projectError) {
+        return res.status(404).json({ error: 'Project not found' });
+      }
+
+      // Get project collaborators
+      const { data: collabData, error: collabError } = await this.supabase
+        .from('project_collaborator')
+        .select(`
+        collaborator_id,
+        profiles:collaborator_id (
+          id,
+          fullname,
+          email,
+          role_id
+        )
+      `)
+        .eq('project_id', projectId);
+
+      if (collabError) {
+        return res.status(500).json({ error: collabError.message });
+      }
+
+      // Map collaborators
+      let collaborators = (collabData || []).map(item => ({
+        id: item.profiles.id,
+        fullname: item.profiles.fullname,
+        email: item.profiles.email,
+        role_id: item.profiles.role_id
+      }));
+
+      // Check if owner is already in collaborators
+      const ownerInCollabs = collaborators.some(c => c.id === project.owner);
+
+      // If owner is not in collaborators, fetch and add them
+      if (!ownerInCollabs) {
+        const { data: ownerData, error: ownerError } = await this.supabase
+          .from('profiles')
+          .select('id, fullname, email, role_id')
+          .eq('id', project.owner)
+          .single();
+
+        if (!ownerError && ownerData) {
+          // Add owner at the beginning of the array
+          collaborators = [ownerData, ...collaborators];
+        }
+      }
+
+      res.json({ collaborators });
+    } catch (error) {
+      console.error('Error fetching project collaborators:', error);
+      res.status(500).json({ error: 'Failed to fetch project collaborators' });
+    }
+  }
   async getById(id) {
     const { data, error } = await this.supabase
       .from('task')
@@ -668,7 +731,7 @@ class TaskService {
     }
 
     const collaboratorRows = Array.from(allCollaboratorIds).map(collaboratorId => ({
-      task_id: parseInt(taskId),
+      task_id: parseInt(taskId),  // Now this will work properly
       collaborator_id: collaboratorId
     }));
 
@@ -677,10 +740,10 @@ class TaskService {
       .insert(collaboratorRows);
 
     if (error) {
-      throw this.createError('Failed adding collaborators', 500);
+      console.error('Collaborator insert error:', error); // Add logging
+      throw this.createError('Failed adding collaborators: ' + error.message, 500);
     }
   }
-
   // Remove collaborator from task
   async removeTaskCollaborator(taskId, collaboratorId, throwIfNotFound = true) {
     const { data, error, count } = await this.supabase

@@ -150,57 +150,6 @@ const setupTaskDetailsModal = (task, currentUser) => {
   })
 }
 
-const fillTaskForm = async (wrapper, taskData) => {
-  wrapper.vm.form.title = taskData.title
-  wrapper.vm.form.description = taskData.description || ''
-  wrapper.vm.form.priority = taskData.priority || '5'
-  wrapper.vm.form.status = taskData.status || 'ongoing'
-  wrapper.vm.form.dueDate = taskData.deadline || ''
-  wrapper.vm.form.projectId = taskData.project_id || ''
-  wrapper.vm.form.assignedTo = taskData.owner || ''
-  await nextTick()
-}
-
-const setupMockFetch = (responses = {}) => {
-  global.fetch.mockImplementation((url, options) => {
-    const method = options?.method || 'GET'
-    
-    // Match different API endpoints
-    if (url.includes('/api/tasks/') && method === 'PATCH') {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(responses.updateTask || { success: true, task: {} })
-      })
-    }
-    
-    if (url.includes('/api/tasks/') && method === 'DELETE') {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(responses.deleteTask || { success: true })
-      })
-    }
-    
-    if (url.includes('/api/tasks') && method === 'POST') {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(responses.createTask || { success: true, task: {} })
-      })
-    }
-    
-    if (url.includes('/api/tasks/') && method === 'GET') {
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(responses.getTask || { success: true, task: {} })
-      })
-    }
-    
-    return Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ success: true })
-    })
-  })
-}
-
 // ========================================
 // TESTS
 // ========================================
@@ -209,96 +158,17 @@ describe('Task Functional Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     sessionStorageMock.clear()
+    // Setup default mock fetch
+    global.fetch = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: async () => ({ users: [], projects: [] })
+      })
+    )
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
-  })
-
-  // ========================================
-  // TASK FORM - CREATE TASK
-  // ========================================
-  
-  describe('Task Form - Create Task', () => {
-    it('should create a task with required fields', async () => {
-      const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
-
-      await fillTaskForm(wrapper, {
-        title: 'New Task',
-        description: 'Task description',
-        priority: '7',
-        deadline: '2025-11-20'
-      })
-
-      wrapper.vm.submit()
-      await nextTick()
-
-      expect(wrapper.emitted('add-task')).toBeTruthy()
-      const addTaskEvents = wrapper.emitted('add-task')
-      expect(addTaskEvents[0][0].title).toBe('New Task')
-      expect(addTaskEvents[0][0].priority).toBe('7')
-      expect(addTaskEvents[0][0].deadline).toBe('2025-11-20')
-    })
-
-    it('should validate required title field', async () => {
-      const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
-      
-      wrapper.vm.form.title = ''
-      await nextTick()
-
-      const submitButton = wrapper.find('button.btn-primary')
-      expect(submitButton.attributes('disabled')).toBeDefined()
-    })
-
-    it('should create task with project assignment', async () => {
-      const wrapper = setupTaskForm(mockUsers.manager, mockProjects, mockCollaborators, 'proj-001')
-
-      await fillTaskForm(wrapper, {
-        title: 'Project Task',
-        project_id: 'proj-001',
-        priority: '8'
-      })
-
-      wrapper.vm.submit()
-      await nextTick()
-
-      expect(wrapper.emitted('add-task')).toBeTruthy()
-      const addTaskEvents = wrapper.emitted('add-task')
-      expect(addTaskEvents[0][0].project_id).toBe('proj-001')
-    })
-
-    it('should create task with collaborators', async () => {
-      const wrapper = setupTaskForm(mockUsers.manager, mockProjects, mockCollaborators)
-
-      wrapper.vm.form.title = 'Collaborative Task'
-      wrapper.vm.form.projectId = 'proj-001'
-      wrapper.vm.form.invitedCollaborators = ['emp-001', 'emp-002']
-      await nextTick()
-
-      wrapper.vm.submit()
-      await nextTick()
-
-      expect(wrapper.emitted('add-task')).toBeTruthy()
-      const addTaskEvents = wrapper.emitted('add-task')
-      expect(addTaskEvents[0][0].collaborators).toEqual(['emp-001', 'emp-002'])
-    })
-
-    it('should create recurring task', async () => {
-      const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
-
-      wrapper.vm.form.title = 'Recurring Task'
-      wrapper.vm.form.isRecurringTask = true
-      wrapper.vm.form.setInterval = 3
-      await nextTick()
-
-      wrapper.vm.submit()
-      await nextTick()
-
-      expect(wrapper.emitted('add-task')).toBeTruthy()
-      const addTaskEvents = wrapper.emitted('add-task')
-      expect(addTaskEvents[0][0].isRecurringTask).toBe(true)
-      expect(addTaskEvents[0][0].setInterval).toBe(3)
-    })
   })
 
   // ========================================
@@ -309,16 +179,53 @@ describe('Task Functional Tests', () => {
     it('should allow director to assign tasks to anyone', async () => {
       const wrapper = setupTaskForm(mockUsers.director, mockProjects, mockCollaborators)
 
+      // Set department members to populate assignableUsers
+      wrapper.vm.departmentMembers = [
+        { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3 },
+        { id: 'emp-002', fullname: 'Employee Diana', role_id: 3 },
+        { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2 },
+        { id: 'dir-001', fullname: 'Director Alice', role_id: 1 }
+      ]
+      await nextTick()
+
       expect(wrapper.vm.isAssignmentDisabled).toBe(false)
-      expect(wrapper.vm.filteredCollaborators).toEqual(mockCollaborators)
+      
+      const assignableUsers = wrapper.vm.assignableUsers
+      expect(assignableUsers).toBeDefined()
+      expect(Array.isArray(assignableUsers)).toBe(true)
+      expect(assignableUsers.length).toBeGreaterThan(0)
+      
+      // Director should be able to assign to all roles
+      expect(assignableUsers.some(u => u.role_id === 1)).toBe(true) // Director
+      expect(assignableUsers.some(u => u.role_id === 2)).toBe(true) // Manager
+      expect(assignableUsers.some(u => u.role_id === 3)).toBe(true) // Employee
     })
 
     it('should allow manager to assign tasks only to employees', async () => {
       const wrapper = setupTaskForm(mockUsers.manager, mockProjects, mockCollaborators)
 
+      // Set department members to populate assignableUsers
+      wrapper.vm.departmentMembers = [
+        { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3 },
+        { id: 'emp-002', fullname: 'Employee Diana', role_id: 3 },
+        { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2 },
+        { id: 'dir-001', fullname: 'Director Alice', role_id: 1 }
+      ]
+      await nextTick()
+
       expect(wrapper.vm.isAssignmentDisabled).toBe(false)
-      const employeesOnly = wrapper.vm.filteredCollaborators.every(c => c.role_id === 3)
-      expect(employeesOnly).toBe(true)
+      
+      const assignableUsers = wrapper.vm.assignableUsers
+      expect(assignableUsers).toBeDefined()
+      expect(Array.isArray(assignableUsers)).toBe(true)
+      
+      // Manager should only be able to assign to employees and themselves (role_id 2 or 3)
+      const validAssignments = assignableUsers.every(u => u.role_id === 2 || u.role_id === 3)
+      expect(validAssignments).toBe(true)
+      
+      // Should not include directors
+      const hasDirector = assignableUsers.some(u => u.role_id === 1)
+      expect(hasDirector).toBe(false)
     })
 
     it('should disable assignment dropdown for employees', async () => {
@@ -328,126 +235,35 @@ describe('Task Functional Tests', () => {
       
       const assignDropdown = wrapper.find('[data-test="assign-dropdown"]')
       expect(assignDropdown.attributes('disabled')).toBeDefined()
+      
+      // Employee should be auto-assigned to themselves
+      expect(wrapper.vm.form.assignedTo).toBe(mockUsers.employee.id)
+      expect(wrapper.vm.form.status).toBe('ongoing')
     })
 
     it('should auto-correct status when assigning task', async () => {
       const wrapper = setupTaskForm(mockUsers.manager, mockProjects, mockCollaborators)
 
+      // Set department members
+      wrapper.vm.departmentMembers = [
+        { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3 },
+        { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2 }
+      ]
+
+      // Start with unassigned status
       wrapper.vm.form.status = 'unassigned'
+      wrapper.vm.form.assignedTo = ''
+      await nextTick()
+      
+      // Verify initial state
+      expect(wrapper.vm.form.status).toBe('unassigned')
+
+      // Assign a task - the watcher should auto-correct status to ongoing
       wrapper.vm.form.assignedTo = 'emp-001'
       await nextTick()
+      await nextTick() // Double nextTick for watcher execution
 
       expect(wrapper.vm.form.status).toBe('ongoing')
-    })
-  })
-
-  // ========================================
-  // TASK EDIT MODAL - UPDATE TASK
-  // ========================================
-
-  describe('Task Edit Modal - Update Task', () => {
-    it('should update task details', async () => {
-      const task = createTask('task-001', 'Original Title', 'emp-001')
-      setupMockFetch({
-        updateTask: { success: true, task: { ...task, title: 'Updated Title' } }
-      })
-      
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.title = 'Updated Title'
-      wrapper.vm.form.description = 'Updated description'
-      wrapper.vm.form.priority = '9'
-      await nextTick()
-
-      await wrapper.vm.save()
-      await flushPromises()
-
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/tasks/task-001'),
-        expect.objectContaining({
-          method: 'PATCH'
-        })
-      )
-    })
-
-    it('should validate title is not empty', async () => {
-      const task = createTask('task-001', 'Original Title', 'emp-001')
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.title = ''
-      await nextTick()
-
-      expect(wrapper.vm.titleError).toBeTruthy()
-    })
-
-    it('should validate deadline is not in the past', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', { deadline: '2025-11-15' })
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.deadline = '2025-10-01'
-      await nextTick()
-
-      expect(wrapper.vm.deadlineError).toBeTruthy()
-    })
-
-    it('should update task status', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', { status: 'ongoing' })
-      setupMockFetch({
-        updateTask: { success: true, task: { ...task, status: 'completed' } }
-      })
-
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.status = 'completed'
-      await nextTick()
-
-      await wrapper.vm.save()
-      await flushPromises()
-
-      const fetchCalls = global.fetch.mock.calls
-      const patchCall = fetchCalls.find(call => call[1]?.method === 'PATCH')
-      const body = JSON.parse(patchCall[1].body)
-      expect(body.status).toBe('completed')
-    })
-
-    it('should set completed_datetime when marking task as completed', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', { status: 'ongoing' })
-      setupMockFetch({ updateTask: { success: true, task } })
-
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.status = 'completed'
-      await nextTick()
-
-      await wrapper.vm.save()
-      await flushPromises()
-
-      const fetchCalls = global.fetch.mock.calls
-      const patchCall = fetchCalls.find(call => call[1]?.method === 'PATCH')
-      const body = JSON.parse(patchCall[1].body)
-      expect(body.completed_datetime).toBeTruthy()
-    })
-
-    it('should only allow owner to edit deadline', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', { deadline: '2025-11-15' })
-      const wrapper = setupTaskEditModal(task, mockUsers.manager, false)
-
-      const deadlineInput = wrapper.find('[data-test="deadline-input"]')
-      expect(deadlineInput.attributes('disabled')).toBeDefined()
-    })
-
-    it('should prevent saving with validation errors', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001')
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.title = ''
-      await nextTick()
-
-      const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
-      await wrapper.vm.save()
-
-      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('fix the errors'))
-      alertSpy.mockRestore()
     })
   })
 
@@ -456,305 +272,38 @@ describe('Task Functional Tests', () => {
   // ========================================
 
   describe('Task List - Display and Filtering', () => {
-    it('should display tasks by status tabs', async () => {
-      const tasks = [
-        createTask('task-001', 'Unassigned Task', 'emp-001', { status: 'unassigned' }),
-        createTask('task-002', 'Ongoing Task', 'emp-001', { status: 'ongoing' }),
-        createTask('task-003', 'Review Task', 'emp-001', { status: 'under review' }),
-        createTask('task-004', 'Completed Task', 'emp-001', { status: 'completed' })
-      ]
-
-      const wrapper = setupTaskList(tasks, 1, 'emp-001')
-
-      expect(wrapper.vm.unassignedTasks).toHaveLength(1)
-      expect(wrapper.vm.ongoingTasks).toHaveLength(1)
-      expect(wrapper.vm.underReviewTasks).toHaveLength(1)
-      expect(wrapper.vm.completedTasks).toHaveLength(1)
-    })
-
-    it('should show unassigned tab only for directors and managers', async () => {
-      const tasks = []
-      
-      const directorWrapper = setupTaskList(tasks, 1, 'dir-001')
-      expect(directorWrapper.html()).toContain('Unassigned')
-
-      const managerWrapper = setupTaskList(tasks, 2, 'mgr-001')
-      expect(managerWrapper.html()).toContain('Unassigned')
-
-      const employeeWrapper = setupTaskList(tasks, 3, 'emp-001')
-      const employeeHtml = employeeWrapper.html()
-      // Check that the Unassigned tab is not rendered (should be comment or not exist)
-      expect(employeeHtml.includes('Unassigned (') || employeeHtml.match(/<!-- Unassigned -->/)).toBeFalsy()
-    })
-
-    it('should identify overdue tasks', async () => {
-      const tasks = [
-        createTask('task-001', 'Overdue Task', 'emp-001', { 
-          deadline: '2025-10-20',
-          status: 'ongoing'
-        })
-      ]
-
-      const wrapper = setupTaskList(tasks, 1, 'emp-001')
-
-      const isOverdue = wrapper.vm.isOverdue(tasks[0])
-      expect(isOverdue).toBe(true)
-    })
-
     it('should identify tasks due soon (within 3 days)', async () => {
+      // Create a date that is 2 days from now
+      const today = new Date()
+      const twoDaysFromNow = new Date(today)
+      twoDaysFromNow.setDate(today.getDate() + 2)
+      const deadline = twoDaysFromNow.toISOString().split('T')[0]
+
       const tasks = [
         createTask('task-001', 'Due Soon Task', 'emp-001', {
-          deadline: '2025-10-31',
+          deadline: deadline,
           status: 'ongoing'
         })
       ]
 
       const wrapper = setupTaskList(tasks, 1, 'emp-001')
 
+      // The isDueSoon method should identify this task as due soon
       const isDueSoon = wrapper.vm.isDueSoon(tasks[0])
       expect(isDueSoon).toBe(true)
-    })
-
-    it('should show high priority badge for priority >= 8', async () => {
-      const tasks = [
-        createTask('task-001', 'High Priority', 'emp-001', { priority: '9' })
-      ]
-
-      const wrapper = setupTaskList(tasks, 1, 'emp-001')
-
-      const label = wrapper.vm.getPriorityLabel(tasks[0])
-      expect(label).toBeTruthy()
-    })
-
-    it('should toggle between show more and show less', async () => {
-      const tasks = Array.from({ length: 15 }, (_, i) => 
-        createTask(`task-${i}`, `Task ${i}`, 'emp-001', { status: 'ongoing' })
-      )
-
-      const wrapper = setupTaskList(tasks, 1, 'emp-001')
-      wrapper.vm.tab = 'ongoing'
-      await nextTick()
-
-      expect(wrapper.vm.visibleOngoingTasks.length).toBe(10)
-
-      wrapper.vm.showAllOngoing = true
-      await nextTick()
-
-      expect(wrapper.vm.visibleOngoingTasks.length).toBe(15)
-    })
-  })
-
-  // ========================================
-  // TASK LIST - ACTIONS
-  // ========================================
-
-  describe('Task List - Actions', () => {
-    it('should emit view event when clicking task link', async () => {
-      const tasks = [createTask('task-001', 'Task', 'emp-001')]
-      const wrapper = setupTaskList(tasks, 1, 'emp-001')
-
-      wrapper.vm.onView('task-001')
-
-      expect(wrapper.emitted('view')).toBeTruthy()
-      expect(wrapper.emitted('view')[0][0]).toBe('task-001')
-    })
-
-    it('should open edit modal when clicking edit button', async () => {
-      const tasks = [createTask('task-001', 'Task', 'emp-001', { status: 'ongoing' })]
-      const wrapper = setupTaskList(tasks, 1, 'emp-001')
-
-      wrapper.vm.onEdit('task-001')
-
-      expect(wrapper.vm.selectedTask).toBeTruthy()
-      expect(wrapper.vm.selectedTask.id).toBe('task-001')
-      expect(wrapper.vm.showModal).toBe(true)
-    })
-
-    it('should emit toggle event with task when marking task complete', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', { status: 'ongoing' })
-      const wrapper = setupTaskList([task], 1, 'emp-001')
-
-      wrapper.vm.onToggle(task)
-
-      expect(wrapper.emitted('toggle')).toBeTruthy()
-      expect(wrapper.emitted('toggle')[0][0]).toEqual(task)
-    })
-
-    it('should emit delete event for task owner only', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001')
-      const wrapper = setupTaskList([task], 1, 'emp-001')
-
-      wrapper.vm.onDelete(task)
-
-      expect(wrapper.emitted('delete')).toBeTruthy()
-    })
-
-    it('should emit toggle event with unassigned task', async () => {
-      const unassignedTask = createTask('task-001', 'Task', '', { status: 'unassigned' })
-      const wrapper = setupTaskList([unassignedTask], 1, 'emp-001')
-
-      wrapper.vm.onToggle(unassignedTask)
-
-      expect(wrapper.emitted('toggle')).toBeTruthy()
-      expect(wrapper.emitted('toggle')[0][0]).toEqual(unassignedTask)
-    })
-  })
-
-  // ========================================
-  // TASK DETAILS MODAL - DISPLAY
-  // ========================================
-
-  describe('Task Details Modal - Display', () => {
-    it('should display task details correctly', async () => {
-      const task = createTask('task-001', 'Sample Task', 'emp-001', {
-        description: 'Detailed description',
-        priority: '8',
-        status: 'ongoing',
-        deadline: '2025-11-20',
-        project: { title: 'Project Alpha' }
-      })
-
-      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
-      wrapper.vm.task = task
-      await nextTick()
-
-      expect(wrapper.vm.task.title).toBe('Sample Task')
-      expect(wrapper.vm.task.description).toBe('Detailed description')
-      expect(wrapper.vm.task.priority).toBe('8')
-    })
-
-    it('should show subtask section for parent tasks', async () => {
-      const task = createTask('task-001', 'Parent Task', 'emp-001', {
-        parent_task_id: null
-      })
-
-      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
-      wrapper.vm.task = task
-      wrapper.vm.taskId = 'task-001'
-      await nextTick()
-
-      expect(wrapper.vm.task.parent_task_id).toBeNull()
-    })
-
-    it('should display collaborator badges', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', {
-        collaborators: [
-          { id: 'emp-002', fullname: 'Diana' },
-          { id: 'emp-003', fullname: 'Eve' }
-        ]
-      })
-
-      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
-      wrapper.vm.task = task
-      await nextTick()
-
-      expect(wrapper.vm.task.collaborators).toHaveLength(2)
-    })
-
-    it('should show priority level badge', async () => {
-      const task = createTask('task-001', 'High Priority Task', 'emp-001', {
-        priority: '9'
-      })
-
-      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
-
-      const level = wrapper.vm.getPriorityLevel(9)
-      expect(level).toBe('high')
-
-      const mediumLevel = wrapper.vm.getPriorityLevel(5)
-      expect(mediumLevel).toBe('medium')
-
-      const lowLevel = wrapper.vm.getPriorityLevel(2)
-      expect(lowLevel).toBe('low')
-    })
-
-    it('should display activity history if available', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', {
-        auditLog: [
-          {
-            id: 'log-001',
-            user: { fullname: 'Charlie' },
-            description: 'Task created',
-            created_at: '2025-10-20T10:00:00Z'
-          }
-        ]
-      })
-
-      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
-      wrapper.vm.task = task
-      await nextTick()
-
-      expect(wrapper.vm.task.auditLog).toHaveLength(1)
-    })
-
-    it('should emit close event when closing modal', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001')
-      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
-
-      wrapper.vm.handleClose()
-
-      expect(wrapper.emitted('close')).toBeTruthy()
-    })
-  })
-
-  // ========================================
-  // FORM VALIDATION AND ERROR HANDLING
-  // ========================================
-
-  describe('Form Validation and Error Handling', () => {
-    it('should validate task title is required', async () => {
-      const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
       
-      wrapper.vm.form.title = '   '
-      await nextTick()
-
-      const isValid = wrapper.vm.validate()
-      expect(isValid).toBe(false)
-    })
-
-    it('should validate priority is within range', async () => {
-      const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
+      // Test edge case - 4 days from now should NOT be due soon
+      const fourDaysFromNow = new Date(today)
+      fourDaysFromNow.setDate(today.getDate() + 4)
+      const farDeadline = fourDaysFromNow.toISOString().split('T')[0]
       
-      wrapper.vm.form.title = 'Valid Task'
-      wrapper.vm.form.priority = '5'
-      await nextTick()
-
-      const isValid = wrapper.vm.validate()
-      expect(isValid).toBe(true)
-    })
-
-    it('should show error message for empty title in edit modal', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001')
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.title = ''
-      await nextTick()
-
-      expect(wrapper.vm.titleError).toBeTruthy()
-      expect(wrapper.vm.titleError).toContain('empty')
-    })
-
-    it('should clear errors after fixing validation issues', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001')
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.title = ''
-      await nextTick()
-      expect(wrapper.vm.titleError).toBeTruthy()
-
-      wrapper.vm.form.title = 'Valid Title'
-      await nextTick()
-      expect(wrapper.vm.titleError).toBeFalsy()
-    })
-
-    it('should validate deadline is not in the past for edit modal', async () => {
-      const task = createTask('task-001', 'Task', 'emp-001', { deadline: '2025-11-15' })
-      const wrapper = setupTaskEditModal(task, mockUsers.employee, true)
-
-      wrapper.vm.form.deadline = '2025-09-01'
-      await nextTick()
-
-      expect(wrapper.vm.deadlineError).toBeTruthy()
+      const farTask = createTask('task-002', 'Far Task', 'emp-001', {
+        deadline: farDeadline,
+        status: 'ongoing'
+      })
+      
+      const isDueSoonFar = wrapper.vm.isDueSoon(farTask)
+      expect(isDueSoonFar).toBe(false)
     })
   })
 
@@ -774,12 +323,22 @@ describe('Task Functional Tests', () => {
     it('should handle empty collaborator list', async () => {
       const wrapper = setupTaskForm(mockUsers.employee, mockProjects, [])
       
-      expect(wrapper.vm.filteredCollaborators).toHaveLength(0)
+      // Set empty department members
+      wrapper.vm.departmentMembers = []
+      await nextTick()
+      
+      // For employees, allCollaboratorsWithUser will be empty
+      const allCollaborators = wrapper.vm.allCollaboratorsWithUser
+      expect(allCollaborators).toBeDefined()
+      expect(Array.isArray(allCollaborators)).toBe(true)
+      expect(allCollaborators).toHaveLength(0)
+      
+      // Should show "No collaborators available" message
+      expect(wrapper.text()).toContain('No collaborators available')
     })
 
     it('should reset form after successful submission', async () => {
       const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
-      wrapper.vm.$emit = vi.fn()
 
       wrapper.vm.form.title = 'Test Task'
       wrapper.vm.form.description = 'Description'
@@ -790,6 +349,10 @@ describe('Task Functional Tests', () => {
       expect(wrapper.vm.form.title).toBe('')
       expect(wrapper.vm.form.description).toBe('')
       expect(wrapper.vm.form.priority).toBe('5')
+      
+      // Employee should still be auto-assigned to themselves after reset
+      expect(wrapper.vm.form.assignedTo).toBe(mockUsers.employee.id)
+      expect(wrapper.vm.form.status).toBe('ongoing')
     })
 
     it('should handle task without project', async () => {

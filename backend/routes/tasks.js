@@ -9,6 +9,7 @@ router.get('/userTasksIncludingCollaborator', controller.getTasksIncludingCollab
 router.get('/userTask', controller.getUserTasks);
 router.get('/userTaskByProject', controller.getUserTasksByProject);
 router.post('/assign', controller.assignTask);
+router.get('/user/:userId/department', controller.getDepartmentUsers);
 router.get('/:taskId/collaborators', controller.getTaskCollaborators);
 router.post('/:taskId/collaborators', controller.addCollaborators);
 router.delete('/:taskId/collaborators/:collaboratorId', controller.removeTaskCollaborator);

@@ -21,7 +21,7 @@ class TaskController {
     this.removeTaskCollaborator = this.removeTaskCollaborator.bind(this);
     this.handleError = this.handleError.bind(this);
     this.getTasksByProjectMembership = this.getTasksByProjectMembership.bind(this);
-
+    this.getDepartmentUsers = this.getDepartmentUsers.bind(this);
 
   }
 
@@ -90,13 +90,34 @@ class TaskController {
   }
 
   async createTask(req, res) {
+    console.log('🚀 createTask called');
+    console.log('📦 Request body:', JSON.stringify(req.body, null, 2));
+    console.log('📍 Request method:', req.method);
+    console.log('🔗 Request URL:', req.url);
+    console.log('🔗 Request path:', req.path);
+
     try {
+      // Validate required fields
+      if (!req.body.title) {
+        return res.status(400).json({ error: 'Task title is required' });
+      }
+
+      if (!req.body.createdBy) {
+        return res.status(400).json({ error: 'createdBy is required' });
+      }
+
+      console.log('✅ Validation passed, calling taskService.createTask');
+
       const task = await this.taskService.createTask(req.body);
-      
+
+      console.log('✅ Task created:', task.id);
+
       // Send notifications to invited collaborators
       const { collaborators, createdBy } = req.body;
-      
+
       if (collaborators && Array.isArray(collaborators) && collaborators.length > 0) {
+        console.log('📬 Sending notifications to collaborators');
+
         // Get creator's name
         let creatorName = 'A user';
         try {
@@ -105,7 +126,7 @@ class TaskController {
             .select('fullname')
             .eq('id', createdBy)
             .single();
-          
+
           if (creator.data) {
             creatorName = creator.data.fullname;
           }
@@ -127,7 +148,7 @@ class TaskController {
               deadline: task.deadline,
               receivedBy: collaboratorId
             });
-            
+
             console.log(`✅ Sent invite notification to collaborator ${collaboratorId} for new task`);
           } catch (notifError) {
             console.error(`Failed to send notification to ${collaboratorId}:`, notifError);
@@ -137,13 +158,15 @@ class TaskController {
 
         await Promise.all(notificationPromises);
       }
-      
+
+      console.log('✅ Task creation complete, sending response');
       res.status(201).json({ task });
     } catch (error) {
+      console.error('❌ Error in createTask:', error);
+      console.error('Error stack:', error.stack);
       this.handleError(res, error, 400);
     }
   }
-
   async updateTask(req, res) {
     try {
       const task = await this.taskService.updateTask(req.params.id, req.body);
@@ -221,24 +244,24 @@ class TaskController {
 
       // Add collaborators to the task
       await this.taskService.addCollaboratorsToTask(taskId, collaborators, false, null);
-      
+
       // Get task details and inviter info for notifications
       const task = await this.taskService.getByIdEnriched(taskId);
-      
+
       // Debug: Log the task details to check parent_task_id
       console.log('🔍 Task details:', { id: task.id, title: task.title, parent_task_id: task.parent_task_id, isSubtask: !!task.parent_task_id });
-      
+
       // Get inviter profile (default to task owner if not provided)
       const inviterIdToUse = inviterId || task.owner;
       let inviterName = 'A user';
-      
+
       try {
         const inviter = await this.taskService.supabase
           .from('profiles')
           .select('fullname')
           .eq('id', inviterIdToUse)
           .single();
-        
+
         if (inviter.data) {
           inviterName = inviter.data.fullname;
         }
@@ -261,7 +284,7 @@ class TaskController {
             receivedBy: collaboratorId,
             isSubtask: !!task.parent_task_id  // Pass whether this is a subtask
           });
-          
+
           console.log(`✅ Sent invite notification to collaborator ${collaboratorId}`);
         } catch (notifError) {
           console.error(`Failed to send notification to ${collaboratorId}:`, notifError);
@@ -270,8 +293,8 @@ class TaskController {
       });
 
       await Promise.all(notificationPromises);
-      
-      res.json({ 
+
+      res.json({
         message: 'Collaborators added successfully',
         success: true,
         count: collaborators.length
@@ -280,7 +303,38 @@ class TaskController {
       this.handleError(res, error, 400);
     }
   }
+  async getDepartmentUsers(req, res) {
+    try {
+      const { userId } = req.params;
 
+      // Get the user's department_id
+      const { data: userData, error: userError } = await this.taskService.supabase
+        .from('profiles')
+        .select('department_id')
+        .eq('id', userId)
+        .single();
+
+      if (userError) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      // Get all users in the same department (excluding the requesting user)
+      const { data: users, error: usersError } = await this.taskService.supabase
+        .from('profiles')
+        .select('id, fullname, email, role_id')
+        .eq('department_id', userData.department_id)
+        .neq('id', userId);
+
+      if (usersError) {
+        return res.status(500).json({ error: usersError.message });
+      }
+
+      res.json({ users: users || [] });
+    } catch (error) {
+      console.error('Error fetching department users:', error);
+      res.status(500).json({ error: 'Failed to fetch department users' });
+    }
+  }
   async removeTaskCollaborator(req, res) {
     try {
       const { taskId, collaboratorId } = req.params;
