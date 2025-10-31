@@ -67,4 +67,12 @@ router.post('/project', reportController.generateProjectReport);
  */
 router.post('/team', reportController.generateTeamReport);
 
+/**
+ * @route   POST /api/reports/organization
+ * @desc    Generate organization-wide summary report for HR and Admin
+ * @body    { fromDate, toDate, outputFormat, requestingUserId }
+ * @access  HR and Admin department only (department_id = 3)
+ */
+router.post('/organization', reportController.generateOrganizationSummary);
+
 export default router;

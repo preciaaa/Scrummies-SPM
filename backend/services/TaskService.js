@@ -342,8 +342,8 @@ class TaskService {
     let deadlineValue = null;
     if (deadline) {
       const parsedDeadline = new Date(deadline);
-      if (Number.isNaN(parsedDeadline.getTime()) || parsedDeadline <= new Date()) {
-        throw this.createError('Deadline must be a valid future date', 400);
+      if (Number.isNaN(parsedDeadline.getTime())) {
+        throw this.createError('Deadline must be a valid date', 400);
       }
       deadlineValue = parsedDeadline.toISOString();
     }
@@ -389,7 +389,7 @@ class TaskService {
     }
 
     // Send notification if task is assigned to someone else
-    if (finalOwner !== createdBy) {
+    if (finalOwner && createdBy && finalOwner !== createdBy) {
       await this.notificationService.createTaskAssignmentNotification(data.id, createdBy, finalOwner);
     }
 

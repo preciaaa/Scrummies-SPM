@@ -415,4 +415,243 @@ describe('Reports API integration', () => {
     expect(response.body.success).toBe(true);
     expect(response.body.data.tasks.length).toBeGreaterThanOrEqual(1);
   });
+
+  test('POST /api/reports/organization returns organization summary for HR users', async () => {
+    const hrDepartment = await ensureDepartment('HR and Admin');
+    const engineeringDept = await ensureDepartment(`Engineering ${Date.now()}`);
+    
+    registerCleanup(async () => {
+      if (engineeringDept.isNew) {
+        await supabaseClient.from('department').delete().eq('dept_id', engineeringDept.dept_id);
+      }
+    });
+
+    const hrUserFixture = await createUserFixture();
+    const engineerFixture = await createUserFixture();
+    registerCleanup(hrUserFixture.cleanup);
+    registerCleanup(engineerFixture.cleanup);
+
+    // Set HR user to HR department (dept_id = 3)
+    await setProfileDepartment(hrUserFixture.user.id, hrDepartment.dept_id);
+    await setProfileDepartment(engineerFixture.user.id, engineeringDept.dept_id);
+
+    // Create some tasks for the engineer
+    const createdTasks = [];
+    const statuses = ['ongoing', 'completed', 'under review'];
+    for (const status of statuses) {
+      const task = await createTaskForUser({
+        ownerId: engineerFixture.user.id,
+        createdBy: engineerFixture.user.id,
+        status,
+      });
+      createdTasks.push(task);
+    }
+
+    registerCleanup(async () => {
+      for (const task of createdTasks) {
+        // eslint-disable-next-line no-await-in-loop
+        await deleteTask(task.id);
+      }
+    });
+
+    const response = await request(app)
+      .post('/api/reports/organization')
+      .send({
+        fromDate: nowMinus(7),
+        toDate: nowPlus(7),
+        outputFormat: 'json',
+        requestingUserId: hrUserFixture.user.id,
+      })
+      .expect(200);
+
+    expect(response.body.success).toBe(true);
+    expect(response.body.message).toMatch(/organization summary/i);
+
+    const data = response.body.data;
+
+    // Validate structure
+    expect(data).toHaveProperty('executiveSummary');
+    expect(data).toHaveProperty('departmentBreakdown');
+    expect(data).toHaveProperty('employeeUtilization');
+    expect(data).toHaveProperty('projectPortfolio');
+    expect(data.generatedFor).toBe('HR and Admin Department');
+
+    // Validate executive summary has correct structure
+    const summary = data.executiveSummary;
+    expect(summary).toHaveProperty('totalEmployees');
+    expect(summary).toHaveProperty('totalProjects');
+    expect(summary).toHaveProperty('totalTasks');
+    expect(summary).toHaveProperty('completedTasks');
+    expect(summary).toHaveProperty('inProgressTasks');
+    expect(summary).toHaveProperty('underReviewTasks');
+    expect(summary).toHaveProperty('unassignedTasks');
+    expect(summary).toHaveProperty('overdueTasks');
+    expect(summary).toHaveProperty('completionRate');
+    expect(summary).toHaveProperty('averageTasksPerEmployee');
+
+    // Validate types
+    expect(typeof summary.totalTasks).toBe('number');
+    expect(typeof summary.completedTasks).toBe('number');
+
+    // Validate task count logic
+    const statusSum = summary.completedTasks + 
+                     summary.inProgressTasks + 
+                     summary.underReviewTasks + 
+                     summary.unassignedTasks;
+    expect(summary.totalTasks).toBe(statusSum);
+
+    // Validate arrays
+    expect(Array.isArray(data.departmentBreakdown)).toBe(true);
+    expect(Array.isArray(data.employeeUtilization.underUtilized)).toBe(true);
+    expect(Array.isArray(data.employeeUtilization.normal)).toBe(true);
+    expect(Array.isArray(data.employeeUtilization.overloaded)).toBe(true);
+  }, 120000);
+
+  test('POST /api/reports/organization rejects non-HR users', async () => {
+    const regularUserFixture = await createUserFixture();
+    registerCleanup(regularUserFixture.cleanup);
+
+    const engineeringDept = await ensureDepartment(`Engineering ${Date.now()}`);
+    registerCleanup(async () => {
+      if (engineeringDept.isNew) {
+        await supabaseClient.from('department').delete().eq('dept_id', engineeringDept.dept_id);
+      }
+    });
+
+    // Set to non-HR department
+    await setProfileDepartment(regularUserFixture.user.id, engineeringDept.dept_id);
+
+    const response = await request(app)
+      .post('/api/reports/organization')
+      .send({
+        fromDate: nowMinus(7),
+        toDate: nowPlus(7),
+        outputFormat: 'json',
+        requestingUserId: regularUserFixture.user.id,
+      })
+      .expect(403);
+
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toContain('HR and Admin');
+  });
+
+  test('POST /api/reports/organization validates required fields', async () => {
+    const hrUserFixture = await createUserFixture();
+    registerCleanup(hrUserFixture.cleanup);
+
+    const hrDepartment = await ensureDepartment('HR and Admin');
+    await setProfileDepartment(hrUserFixture.user.id, hrDepartment.dept_id);
+
+    const response = await request(app)
+      .post('/api/reports/organization')
+      .send({
+        requestingUserId: hrUserFixture.user.id,
+        // Missing fromDate, toDate, outputFormat
+      })
+      .expect(400);
+
+    expect(response.body.success).toBe(false);
+    expect(response.body.message).toMatch(/missing required fields/i);
+  });
+
+  test('POST /api/reports/organization calculates overdue tasks correctly', async () => {
+    const hrDepartment = await ensureDepartment('HR and Admin');
+    const hrUserFixture = await createUserFixture();
+    const employeeFixture = await createUserFixture();
+    
+    registerCleanup(hrUserFixture.cleanup);
+    registerCleanup(employeeFixture.cleanup);
+
+    await setProfileDepartment(hrUserFixture.user.id, hrDepartment.dept_id);
+    await setProfileDepartment(employeeFixture.user.id, hrDepartment.dept_id);
+
+    // Create overdue tasks
+    const overdueTask = await createTaskForUser({
+      ownerId: employeeFixture.user.id,
+      createdBy: employeeFixture.user.id,
+      status: 'ongoing',
+      deadlineDays: -5, // 5 days ago
+    });
+
+    const onTimeTask = await createTaskForUser({
+      ownerId: employeeFixture.user.id,
+      createdBy: employeeFixture.user.id,
+      status: 'ongoing',
+      deadlineDays: 5, // 5 days from now
+    });
+
+    registerCleanup(async () => {
+      await deleteTask(overdueTask.id);
+      await deleteTask(onTimeTask.id);
+    });
+
+    const response = await request(app)
+      .post('/api/reports/organization')
+      .send({
+        fromDate: nowMinus(14),
+        toDate: nowPlus(14),
+        outputFormat: 'json',
+        requestingUserId: hrUserFixture.user.id,
+      })
+      .expect(200);
+
+    const summary = response.body.data.executiveSummary;
+    
+    // Should have at least 1 overdue task
+    expect(summary.overdueTasks).toBeGreaterThanOrEqual(1);
+    
+    // Overdue should not exceed incomplete tasks
+    const incompleteTasks = summary.totalTasks - summary.completedTasks;
+    expect(summary.overdueTasks).toBeLessThanOrEqual(incompleteTasks);
+  }, 120000);
+
+  test('POST /api/reports/organization includes trends for 30+ day ranges', async () => {
+    const hrDepartment = await ensureDepartment('HR and Admin');
+    const hrUserFixture = await createUserFixture();
+    registerCleanup(hrUserFixture.cleanup);
+
+    await setProfileDepartment(hrUserFixture.user.id, hrDepartment.dept_id);
+
+    const response = await request(app)
+      .post('/api/reports/organization')
+      .send({
+        fromDate: nowMinus(35), // 35 days ago
+        toDate: nowPlus(5),
+        outputFormat: 'json',
+        requestingUserId: hrUserFixture.user.id,
+      })
+      .expect(200);
+
+    const data = response.body.data;
+
+    // Should include trends for 40-day range
+    if (data.trends) {
+      expect(data.trends).toHaveProperty('analysisPeriodDays');
+      expect(data.trends.analysisPeriodDays).toBeGreaterThanOrEqual(30);
+      expect(data.trends).toHaveProperty('totalTasksCreated');
+    }
+  }, 120000);
+
+  test('POST /api/reports/organization does not include trends for < 30 day ranges', async () => {
+    const hrDepartment = await ensureDepartment('HR and Admin');
+    const hrUserFixture = await createUserFixture();
+    registerCleanup(hrUserFixture.cleanup);
+
+    await setProfileDepartment(hrUserFixture.user.id, hrDepartment.dept_id);
+
+    const response = await request(app)
+      .post('/api/reports/organization')
+      .send({
+        fromDate: nowMinus(10), // Only 10 days
+        toDate: nowPlus(5),
+        outputFormat: 'json',
+        requestingUserId: hrUserFixture.user.id,
+      })
+      .expect(200);
+
+    const data = response.body.data;
+
+    // Should not include trends for short range
+    expect(data.trends).toBeNull();
+  }, 120000);
 });

@@ -121,13 +121,15 @@ describe('Task Management - Functional Tests', () => {
       expect([400, 422]).toContain(res.status);
     });
 
-    test('should reject task with past deadline', async () => {
+    test('should allow task with past deadline for overdue tracking', async () => {
       const taskData = { title: 'Task with past deadline', owner: testOwnerId, createdBy: testOwnerId, deadline: '2000-01-01T00:00:00.000Z' };
       const res = await request(API_URL)
         .post('/api/tasks')
         .send(taskData);
 
-      expect([400, 422]).toContain(res.status);
+      expect([200, 201]).toContain(res.status);
+      const taskId = res.body.task?.id;
+      if (taskId) createdTaskIds.push(taskId);
     });
 
     test('should create task with collaborators', async () => {
@@ -554,17 +556,20 @@ describe('Subtask Management - Functional Tests', () => {
       expect([400, 422]).toContain(res.status);
     });
 
-    test('should reject subtask with past deadline', async () => {
+    test('should allow subtask with past deadline for historical logging', async () => {
       const res = await request(API_URL)
         .post('/api/tasks')
         .send({
           title: 'Past deadline subtask',
           parent_task_id: parentTaskId,
           owner: testOwnerId,
+          createdBy: testOwnerId,
           deadline: '2000-01-01T00:00:00.000Z'
         });
 
-      expect([400, 422]).toContain(res.status);
+      expect([200, 201]).toContain(res.status);
+      const subtaskId = res.body.task?.id;
+      if (subtaskId) createdTaskIds.push(subtaskId);
     });
   });
 

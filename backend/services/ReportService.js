@@ -226,13 +226,38 @@ class ReportService {
       completed: [],
     };
 
+    const normalizeStatus = (status) =>
+      status
+        ?.toString()
+        .toLowerCase()
+        .replace(/[_-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || '';
+
     tasks.forEach((task) => {
-      const status = task.status?.toLowerCase() || '';
-      if (status === 'unassigned') categories.projected.push(task);
-      else if (status === 'ongoing') categories.inProgress.push(task);
-      else if (status === 'under review') categories.underReview.push(task);
-      else if (status === 'completed') categories.completed.push(task);
-      else categories.projected.push(task);
+      const normalizedStatus = normalizeStatus(task.status);
+
+      if (['completed', 'done', 'finished', 'closed'].includes(normalizedStatus)) {
+        categories.completed.push(task);
+        return;
+      }
+
+      if (['ongoing', 'in progress', 'in-progress', 'active', 'working'].includes(normalizedStatus)) {
+        categories.inProgress.push(task);
+        return;
+      }
+
+      if (['under review', 'pending review', 'review', 'in review'].includes(normalizedStatus)) {
+        categories.underReview.push(task);
+        return;
+      }
+
+      if (['unassigned', 'projected', 'backlog', 'todo', 'to do', 'not started', 'pending'].includes(normalizedStatus)) {
+        categories.projected.push(task);
+        return;
+      }
+
+      categories.projected.push(task);
     });
 
     return categories;
@@ -2302,6 +2327,498 @@ class ReportService {
     }
 
     return formattedTasks;
+  }
+
+  /**
+   * Fetch all unique tasks in the organization within a date range
+   * This ensures accurate task counting without duplicates
+   */
+  async fetchAllUniqueTasks(fromDate, toDate) {
+    try {
+      let query = this.supabase
+        .from('task')
+        .select('*');
+
+      // Apply date filtering if provided
+      if (fromDate || toDate) {
+        if (fromDate && toDate) {
+          query = query.gte('created_at', fromDate).lte('created_at', toDate);
+        } else if (fromDate) {
+          query = query.gte('created_at', fromDate);
+        } else if (toDate) {
+          query = query.lte('created_at', toDate);
+        }
+      }
+
+      const result = await this.withTimeout(
+        query,
+        this.queryTimeoutMs * 2, // Give more time for large datasets
+        { data: [], error: null }
+      );
+
+      if (result.error) {
+        console.error('❌ Error fetching unique tasks:', result.error);
+        throw result.error;
+      }
+
+      return result.data || [];
+    } catch (error) {
+      console.error('❌ Error in fetchAllUniqueTasks:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Generate organization-wide summary report for HR and Admin
+   * Access: HR and Admin department only (department_id = 3)
+   */
+  async generateOrganizationSummaryReport(filters) {
+    try {
+      const { fromDate, toDate } = filters;
+
+      console.log('📊 Generating organization summary report...');
+
+      // 1. Fetch all unique tasks (to get accurate total count)
+      const uniqueTasks = await this.fetchAllUniqueTasks(fromDate, toDate);
+
+      console.log(`✅ Fetched ${uniqueTasks.length} unique tasks`);
+
+      // 2. Fetch all employees with task statistics (all departments)
+      const employeeReport = await this.generateEmployeeReport({
+        departmentId: null, // Get all departments
+        startDate: fromDate,
+        endDate: toDate
+      });
+
+      console.log(`✅ Fetched ${employeeReport.summary.totalEmployees} employees`);
+
+      // 3. Fetch all projects overview
+      const projectsReport = await this.generateProjectsOverviewReport();
+
+      console.log(`✅ Fetched ${projectsReport.summary.totalProjects} projects`);
+
+      // 4. Calculate organization-wide metrics using unique tasks
+      const organizationMetrics = this.calculateOrganizationMetrics(
+        employeeReport,
+        projectsReport,
+        uniqueTasks
+      );
+
+      console.log('✅ Calculated organization metrics');
+
+      // 5. Analyze department performance
+      const departmentAnalysis = this.analyzeDepartmentPerformance(
+        employeeReport.employees
+      );
+
+      console.log(`✅ Analyzed ${departmentAnalysis.length} departments`);
+
+      // 6. Analyze employee utilization
+      const utilizationAnalysis = this.analyzeEmployeeUtilization(
+        employeeReport.employees
+      );
+
+      console.log('✅ Analyzed employee utilization');
+
+      // 7. Calculate trends (if date range allows)
+      const trends = await this.calculateProductivityTrends(fromDate, toDate);
+
+      if (trends) {
+        console.log('✅ Calculated productivity trends');
+      }
+
+      return {
+        executiveSummary: organizationMetrics,
+        departmentBreakdown: departmentAnalysis,
+        employeeUtilization: utilizationAnalysis,
+        projectPortfolio: {
+          summary: projectsReport.summary,
+          projectsByDepartment: this.groupProjectsByDepartment(projectsReport.projects)
+        },
+        trends,
+        filters: { fromDate, toDate },
+        generatedAt: new Date().toISOString(),
+        generatedFor: 'HR and Admin Department'
+      };
+    } catch (error) {
+      console.error('❌ Error generating organization summary:', error);
+      throw this.createError('Failed to generate organization summary report');
+    }
+  }
+
+  /**
+   * Calculate organization-wide metrics
+   */
+  /**
+   * Calculate organization-wide metrics from unique tasks
+   * Note: We cannot simply sum employeeReport.summary.grandTotal because tasks
+   * can be shared between employees (owner + collaborators), causing duplicates.
+   * This method should be called with actual unique task data.
+  */
+  calculateOrganizationMetrics(employeeReport, projectsReport, uniqueTasks) {
+    // Use organization-wide categorization to keep totals aligned with status buckets
+    const categorizedTasks = this.categorizeTasksByStatus(uniqueTasks);
+    const totalTasks = uniqueTasks.length;
+    const completedTasks = categorizedTasks.completed.length;
+    const inProgressTasks = categorizedTasks.inProgress.length;
+    const underReviewTasks = categorizedTasks.underReview.length;
+    const unassignedTasks = categorizedTasks.projected.length;
+
+    return {
+      totalEmployees: employeeReport.summary.totalEmployees,
+      totalProjects: projectsReport.summary.totalProjects,
+      totalTasks: totalTasks,
+      completedTasks: completedTasks,
+      inProgressTasks: inProgressTasks,
+      underReviewTasks: underReviewTasks,
+      unassignedTasks: unassignedTasks,
+      completionRate: totalTasks > 0 
+        ? ((completedTasks / totalTasks) * 100).toFixed(2)
+        : '0.00',
+      overdueTasks: this.calculateTotalOverdueTasks(uniqueTasks),
+      averageTasksPerEmployee: totalTasks > 0 && employeeReport.summary.totalEmployees > 0
+        ? (totalTasks / employeeReport.summary.totalEmployees).toFixed(1)
+        : '0.0'
+    };
+  }
+
+  /**
+   * Calculate total overdue tasks across organization
+   * Uses actual task data with deadline information
+   */
+  calculateTotalOverdueTasks(uniqueTasks) {
+    const now = new Date();
+    let overdueCount = 0;
+
+    uniqueTasks.forEach(task => {
+      // Task is overdue if:
+      // 1. Has a deadline
+      // 2. Deadline has passed
+      // 3. Status is not "Completed"
+      if (task.deadline && task.status !== 'Completed') {
+        const deadline = new Date(task.deadline);
+        if (deadline < now) {
+          overdueCount++;
+        }
+      }
+    });
+
+    return overdueCount;
+  }
+
+  /**
+   * Analyze department performance
+   */
+  analyzeDepartmentPerformance(employees) {
+    const deptMap = new Map();
+    
+    employees.forEach(emp => {
+      const dept = emp.department;
+      if (!deptMap.has(dept)) {
+        deptMap.set(dept, {
+          name: dept,
+          employeeCount: 0,
+          totalTasks: 0,
+          completedTasks: 0,
+          inProgressTasks: 0,
+          underReviewTasks: 0,
+          unassignedTasks: 0
+        });
+      }
+      
+      const deptData = deptMap.get(dept);
+      deptData.employeeCount++;
+      deptData.totalTasks += emp.totalTasks;
+      deptData.completedTasks += emp.completedTasks;
+      deptData.inProgressTasks += emp.inProgressTasks;
+      deptData.underReviewTasks += emp.underReviewTasks;
+      deptData.unassignedTasks += emp.projectedTasks;
+    });
+
+    // Convert to array and calculate derived metrics
+    return Array.from(deptMap.values()).map(dept => ({
+      ...dept,
+      completionRate: dept.totalTasks > 0 
+        ? ((dept.completedTasks / dept.totalTasks) * 100).toFixed(2)
+        : '0.00',
+      tasksPerEmployee: dept.employeeCount > 0 
+        ? (dept.totalTasks / dept.employeeCount).toFixed(1)
+        : '0.0',
+      averageCompletedPerEmployee: dept.employeeCount > 0
+        ? (dept.completedTasks / dept.employeeCount).toFixed(1)
+        : '0.0'
+    })).sort((a, b) => b.totalTasks - a.totalTasks); // Sort by total tasks descending
+  }
+
+  /**
+   * Analyze employee utilization across organization
+   */
+  analyzeEmployeeUtilization(employees) {
+    if (employees.length === 0) {
+      return {
+        averageTasksPerEmployee: '0.0',
+        utilizationThreshold: '0.0',
+        underUtilized: [],
+        normal: [],
+        normalUtilization: [],
+        overloaded: [],
+        statistics: {
+          underUtilizedCount: 0,
+          normalCount: 0,
+          overloadedCount: 0,
+          underUtilizedPercentage: '0.00',
+          normalPercentage: '0.00',
+          overloadedPercentage: '0.00'
+        }
+      };
+    }
+
+    const totalTasks = employees.reduce((sum, e) => sum + e.totalTasks, 0);
+    const avgTasks = totalTasks / employees.length;
+    const threshold = avgTasks * 0.3; // 30% deviation from average
+    
+    const underUtilized = employees.filter(e => e.totalTasks < Math.max(1, avgTasks - threshold));
+    const overloaded = employees.filter(e => e.totalTasks > avgTasks + threshold);
+    const normal = employees.filter(e => 
+      e.totalTasks >= Math.max(1, avgTasks - threshold) && 
+      e.totalTasks <= avgTasks + threshold
+    );
+
+    const formatEmployee = (e) => ({
+      employeeId: e.employeeId,
+      employeeName: e.employeeName,
+      department: e.department,
+      totalTasks: e.totalTasks,
+      completedTasks: e.completedTasks,
+      utilizationPercentage: avgTasks > 0 ? ((e.totalTasks / avgTasks) * 100).toFixed(1) : '0.0'
+    });
+
+    const underUtilizedFormatted = underUtilized.map(formatEmployee);
+    const normalFormatted = normal.map(formatEmployee);
+    const overloadedFormatted = overloaded.map(formatEmployee);
+
+    return {
+      averageTasksPerEmployee: avgTasks.toFixed(1),
+      utilizationThreshold: threshold.toFixed(1),
+      underUtilized: underUtilizedFormatted,
+      normal: normalFormatted,
+      // Preserve legacy field name for compatibility
+      normalUtilization: normalFormatted,
+      overloaded: overloadedFormatted,
+      statistics: {
+        underUtilizedCount: underUtilized.length,
+        normalCount: normal.length,
+        overloadedCount: overloaded.length,
+        underUtilizedPercentage: ((underUtilized.length / employees.length) * 100).toFixed(2),
+        normalPercentage: ((normal.length / employees.length) * 100).toFixed(2),
+        overloadedPercentage: ((overloaded.length / employees.length) * 100).toFixed(2)
+      }
+    };
+  }
+
+  /**
+   * Group projects by department (based on project owner's department)
+   */
+  groupProjectsByDepartment(projects) {
+    const deptMap = new Map();
+    
+    projects.forEach(project => {
+      const dept = project.ownerDepartment || 'Unknown';
+      if (!deptMap.has(dept)) {
+        deptMap.set(dept, {
+          departmentName: dept,
+          projectCount: 0,
+          totalTasks: 0,
+          completedTasks: 0,
+          overdueTasksCount: 0,
+          projects: []
+        });
+      }
+      
+      const deptData = deptMap.get(dept);
+      deptData.projectCount++;
+      deptData.totalTasks += project.totalTasks || 0;
+      deptData.completedTasks += project.completedTasks || 0;
+      deptData.overdueTasksCount += project.overdueTasks || 0;
+      deptData.projects.push({
+        projectId: project.projectId,
+        projectTitle: project.projectTitle,
+        projectOwner: project.projectOwner,
+        totalTasks: project.totalTasks,
+        completedTasks: project.completedTasks
+      });
+    });
+
+    return Array.from(deptMap.values()).map(dept => ({
+      ...dept,
+      completionRate: dept.totalTasks > 0 
+        ? ((dept.completedTasks / dept.totalTasks) * 100).toFixed(2)
+        : '0.00'
+    })).sort((a, b) => b.projectCount - a.projectCount);
+  }
+
+  /**
+   * Calculate productivity trends over time
+   * Only calculated if date range is greater than 30 days
+   */
+  async calculateProductivityTrends(fromDate, toDate) {
+    try {
+      const from = new Date(fromDate);
+      const to = new Date(toDate);
+      const daysDiff = (to - from) / (1000 * 60 * 60 * 24);
+      
+      // Only calculate trends if we have at least 30 days of data
+      if (daysDiff < 30) {
+        return null;
+      }
+
+      console.log(`📈 Calculating trends for ${daysDiff} days...`);
+
+      // Fetch all tasks within the date range
+      const { data: tasks, error } = await this.supabase
+        .from('task')
+        .select('id, created_at, completed_datetime, status, deadline')
+        .gte('created_at', fromDate)
+        .lte('created_at', toDate);
+
+      if (error) throw error;
+
+      if (!tasks || tasks.length === 0) {
+        return null;
+      }
+
+      // Group tasks by week
+      const weeklyData = this.groupTasksByWeek(tasks, from, to);
+      
+      // Calculate peak activity days
+      const peakDays = this.calculatePeakActivityDays(tasks);
+
+      const analysisPeriodDays = Math.floor(daysDiff);
+      const totalTasksCreated = tasks.length;
+      const totalTasksCompleted = tasks.filter(task => {
+        if (!task.completed_datetime) {
+          return false;
+        }
+        const completedDate = new Date(task.completed_datetime);
+        return completedDate >= from && completedDate <= to;
+      }).length;
+
+      const overallCompletionRate =
+        totalTasksCreated > 0
+          ? ((totalTasksCompleted / totalTasksCreated) * 100).toFixed(2)
+          : '0.00';
+
+      return {
+        availableTrendData: true,
+        dateRangeDays: analysisPeriodDays,
+        analysisPeriodDays,
+        weeklyTaskCreation: weeklyData.created,
+        weeklyTaskCompletion: weeklyData.completed,
+        weeklyCompletionRate: weeklyData.completionRate,
+        peakActivityDays: peakDays,
+        totalTasksInPeriod: totalTasksCreated,
+        totalTasksCreated,
+        totalTasksCompleted,
+        overallCompletionRate
+      };
+    } catch (error) {
+      console.error('Error calculating trends:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Group tasks by week for trend analysis
+   */
+  groupTasksByWeek(tasks, startDate, endDate) {
+    const weeks = [];
+    const currentDate = new Date(startDate);
+    
+    // Generate week ranges
+    while (currentDate <= endDate) {
+      const weekStart = new Date(currentDate);
+      const weekEnd = new Date(currentDate);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      
+      if (weekEnd > endDate) {
+        weekEnd.setTime(endDate.getTime());
+      }
+      
+      weeks.push({
+        weekStart: weekStart.toISOString().split('T')[0],
+        weekEnd: weekEnd.toISOString().split('T')[0],
+        created: 0,
+        completed: 0
+      });
+      
+      currentDate.setDate(currentDate.getDate() + 7);
+    }
+
+    // Count tasks per week
+    tasks.forEach(task => {
+      const createdDate = new Date(task.created_at);
+      const completedDate = task.completed_datetime ? new Date(task.completed_datetime) : null;
+      
+      weeks.forEach(week => {
+        const weekStartDate = new Date(week.weekStart);
+        const weekEndDate = new Date(week.weekEnd);
+        
+        // Count created tasks
+        if (createdDate >= weekStartDate && createdDate <= weekEndDate) {
+          week.created++;
+        }
+        
+        // Count completed tasks
+        if (completedDate && completedDate >= weekStartDate && completedDate <= weekEndDate) {
+          week.completed++;
+        }
+      });
+    });
+
+    // Calculate completion rates per week
+    const completionRate = weeks.map(week => ({
+      week: `${week.weekStart} to ${week.weekEnd}`,
+      rate: week.created > 0 ? ((week.completed / week.created) * 100).toFixed(2) : '0.00'
+    }));
+
+    return {
+      created: weeks.map(w => ({ week: `${w.weekStart}`, count: w.created })),
+      completed: weeks.map(w => ({ week: `${w.weekStart}`, count: w.completed })),
+      completionRate: completionRate
+    };
+  }
+
+  /**
+   * Calculate peak activity days (day of week with most task creation)
+   */
+  calculatePeakActivityDays(tasks) {
+    const dayOfWeekCount = {
+      'Sunday': 0,
+      'Monday': 0,
+      'Tuesday': 0,
+      'Wednesday': 0,
+      'Thursday': 0,
+      'Friday': 0,
+      'Saturday': 0
+    };
+
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+    tasks.forEach(task => {
+      const date = new Date(task.created_at);
+      const dayName = dayNames[date.getDay()];
+      dayOfWeekCount[dayName]++;
+    });
+
+    // Sort by count and return
+    const sortedDays = Object.entries(dayOfWeekCount)
+      .sort((a, b) => b[1] - a[1])
+      .map(([day, count]) => ({ day, count }));
+
+    return {
+      mostActiveDay: sortedDays[0],
+      allDays: sortedDays
+    };
   }
 }
 

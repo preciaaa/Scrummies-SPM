@@ -7,6 +7,7 @@
       User Role ID: {{ currentUser?.role_id || 'Not available' }}<br>
       Resolved Role: {{ resolvedRole || 'Not available' }}<br>
       Department ID: {{ currentUser?.department_id || 'Not available' }}<br>
+      Is HR: {{ isHR ? 'Yes ✅' : 'No ❌' }}<br>
       Available Projects: {{ availableProjects.length }}<br>
       Can Select Others: {{ canSelectOtherUsers ? 'Yes ✅' : 'No ❌' }}<br>
     </div>
@@ -47,6 +48,7 @@
                 <option v-if="isDirector" value="department">Department Report</option>
                 <option v-if="isManager" value="team">Team Report</option>
                 <option v-if="isManager || isDirector || isEmployee" value="project">Project Report</option>
+                <option v-if="isHR" value="organization">Organization Summary (HR)</option>
               </select>
             </div>
 
@@ -281,6 +283,11 @@ export default {
       return this.resolvedRole === 'employee'
     },
 
+    isHR() {
+      // HR and Admin department has department_id = 3
+      return this.currentUser?.department_id === 3
+    },
+
     canSelectOtherUsers() {
       return this.isDirector || this.isManager
     },
@@ -306,8 +313,10 @@ export default {
         return hasRequiredFields && this.formData.selectedProjectId
       }
 
-      // Department and Team reports don't need task source filters
-      if (this.formData.reportType === 'department' || this.formData.reportType === 'team') {
+      // Department, Team, and Organization reports don't need task source filters
+      if (this.formData.reportType === 'department' || 
+          this.formData.reportType === 'team' ||
+          this.formData.reportType === 'organization') {
         return hasRequiredFields
       }
 
@@ -674,6 +683,8 @@ export default {
         await this.generateDepartmentReport(params)
       } else if (params.reportType === 'team') {
         await this.generateTeamReport(params)
+      } else if (params.reportType === 'organization') {
+        await this.generateOrganizationReport(params)
       } else {
         await this.generateProjectReport(params)
       }
@@ -814,6 +825,51 @@ export default {
         this.showNotification('Team report generated successfully!', 'success')
       } catch (error) {
         console.error('Team report generation error:', error)
+        throw error
+      }
+    },
+
+    async generateOrganizationReport(params) {
+      try {
+        const requestBody = {
+          fromDate: params.fromDate,
+          toDate: params.toDate,
+          outputFormat: params.outputFormat,
+          requestingUserId: this.currentUser?.id
+        }
+
+        console.log('Generating organization summary report with data:', requestBody)
+
+        const response = await fetch('http://localhost:5000/api/reports/organization', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(requestBody)
+        })
+
+        if (!response.ok) {
+          const errorText = await response.text()
+          throw new Error(`Server error: ${response.status} - ${errorText}`)
+        }
+
+        const result = await response.json()
+
+        if (!result.success) {
+          throw new Error(result.message || 'Failed to generate organization summary report')
+        }
+
+        console.log('Organization summary report data received:', result.data)
+
+        if (params.outputFormat === 'xlsx') {
+          this.downloadOrganizationReportExcel(result.data, params)
+        } else {
+          this.downloadOrganizationReportPDF(result.data, params)
+        }
+
+        this.showNotification('Organization summary report generated successfully!', 'success')
+      } catch (error) {
+        console.error('Organization report generation error:', error)
         throw error
       }
     },
@@ -1508,6 +1564,357 @@ export default {
           { wch: 25 }  // Project
         ]
         XLSX.utils.book_append_sheet(wb, tasksWs, 'Team Tasks')
+      }
+
+      const fileName = this.getReportFileName(params, 'xlsx')
+      XLSX.writeFile(wb, fileName)
+    },
+
+    // Organization Report Download Methods
+    downloadOrganizationReportPDF(data, params) {
+      try {
+        import('jspdf').then(({ jsPDF }) => {
+          import('jspdf-autotable').then((autoTable) => {
+            this.generateOrganizationReportPDF(data, params, jsPDF, autoTable.default)
+          })
+        })
+      } catch (error) {
+        console.error('Error loading PDF libraries for organization report:', error)
+        this.showNotification('PDF generation library not available', 'error')
+      }
+    },
+
+    generateOrganizationReportPDF(data, params, jsPDF, autoTable) {
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4'
+      })
+
+      const { executiveSummary, departmentBreakdown, employeeUtilization, projectPortfolio, trends } = data
+
+      // Header
+      doc.setFontSize(20)
+      doc.setFont(undefined, 'bold')
+      doc.text('Organization-Wide Summary Report', 14, 15)
+      
+      doc.setFontSize(11)
+      doc.setFont(undefined, 'normal')
+      doc.text('HR and Admin Department', 14, 22)
+      doc.text(`Report Period: ${params.fromDate} to ${params.toDate}`, 14, 28)
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 34)
+
+      let yPosition = 45
+
+      // Executive Summary
+      doc.setFontSize(14)
+      doc.setFont(undefined, 'bold')
+      doc.text('EXECUTIVE SUMMARY', 14, yPosition)
+      yPosition += 7
+
+      doc.setFontSize(9)
+      doc.setFont(undefined, 'normal')
+      doc.text(`Total Employees: ${executiveSummary.totalEmployees}`, 14, yPosition)
+      doc.text(`Total Projects: ${executiveSummary.totalProjects}`, 80, yPosition)
+      doc.text(`Total Tasks: ${executiveSummary.totalTasks}`, 145, yPosition)
+      doc.text(`Completion Rate: ${executiveSummary.completionRate}%`, 210, yPosition)
+      yPosition += 5
+      doc.text(`Completed: ${executiveSummary.completedTasks}`, 14, yPosition)
+      doc.text(`In Progress: ${executiveSummary.inProgressTasks}`, 80, yPosition)
+      doc.text(`Overdue: ${executiveSummary.overdueTasks}`, 145, yPosition)
+      doc.text(`Avg Tasks/Employee: ${executiveSummary.averageTasksPerEmployee}`, 210, yPosition)
+      yPosition += 10
+
+      // Department Breakdown
+      if (departmentBreakdown.length > 0) {
+        doc.setFontSize(14)
+        doc.setFont(undefined, 'bold')
+        doc.text('DEPARTMENT PERFORMANCE', 14, yPosition)
+        yPosition += 5
+
+        const deptTableData = departmentBreakdown.map(dept => [
+          dept.name,
+          dept.employeeCount.toString(),
+          dept.totalTasks.toString(),
+          dept.completedTasks.toString(),
+          `${dept.completionRate}%`,
+          dept.tasksPerEmployee
+        ])
+
+        autoTable(doc, {
+          startY: yPosition,
+          head: [['Department', 'Employees', 'Total Tasks', 'Completed', 'Completion %', 'Tasks/Employee']],
+          body: deptTableData,
+          theme: 'striped',
+          headStyles: {
+            fillColor: [41, 128, 185],
+            textColor: 255,
+            fontStyle: 'bold',
+            fontSize: 9
+          },
+          styles: {
+            fontSize: 8,
+            cellPadding: 2
+          },
+          columnStyles: {
+            0: { cellWidth: 50 },
+            1: { cellWidth: 30 },
+            2: { cellWidth: 30 },
+            3: { cellWidth: 30 },
+            4: { cellWidth: 30 },
+            5: { cellWidth: 30 }
+          }
+        })
+
+        yPosition = doc.lastAutoTable.finalY + 10
+      }
+
+      // Employee Utilization
+      doc.setFontSize(14)
+      doc.setFont(undefined, 'bold')
+      doc.text('EMPLOYEE UTILIZATION', 14, yPosition)
+      yPosition += 7
+
+      doc.setFontSize(9)
+      doc.setFont(undefined, 'normal')
+      const stats = employeeUtilization.statistics
+      doc.text(`Average Tasks per Employee: ${employeeUtilization.averageTasksPerEmployee}`, 14, yPosition)
+      yPosition += 5
+      doc.text(`Under-Utilized: ${stats.underUtilizedCount} (${stats.underUtilizedPercentage}%)`, 14, yPosition)
+      doc.text(`Normal Workload: ${stats.normalCount} (${stats.normalPercentage}%)`, 80, yPosition)
+      doc.text(`Overloaded: ${stats.overloadedCount} (${stats.overloadedPercentage}%)`, 180, yPosition)
+      yPosition += 10
+
+      // Project Portfolio
+      doc.setFontSize(14)
+      doc.setFont(undefined, 'bold')
+      doc.text('PROJECT PORTFOLIO', 14, yPosition)
+      yPosition += 7
+
+      doc.setFontSize(9)
+      doc.setFont(undefined, 'normal')
+      doc.text(`Total Projects: ${projectPortfolio.summary.totalProjects}`, 14, yPosition)
+      doc.text(`Total Tasks: ${projectPortfolio.summary.totalTasks}`, 80, yPosition)
+      doc.text(`Completed: ${projectPortfolio.summary.totalCompleted}`, 145, yPosition)
+      doc.text(`Completion Rate: ${projectPortfolio.summary.completionRate}%`, 210, yPosition)
+      yPosition += 10
+
+      // Trends (if available)
+      if (trends) {
+        doc.setFontSize(14)
+        doc.setFont(undefined, 'bold')
+        doc.text('PRODUCTIVITY TRENDS', 14, yPosition)
+        yPosition += 7
+
+        doc.setFontSize(9)
+        doc.setFont(undefined, 'normal')
+        doc.text(`Analysis Period: ${trends.dateRangeDays} days`, 14, yPosition)
+        yPosition += 5
+        doc.text(`Total Tasks Created: ${trends.totalTasksInPeriod}`, 14, yPosition)
+        yPosition += 5
+        doc.text(`Most Active Day: ${trends.peakActivityDays.mostActiveDay.day} (${trends.peakActivityDays.mostActiveDay.count} tasks)`, 14, yPosition)
+      }
+
+      const fileName = this.getReportFileName(params, 'pdf')
+      doc.save(fileName)
+    },
+
+    downloadOrganizationReportExcel(data, params) {
+      try {
+        import('xlsx').then((XLSX) => {
+          this.generateOrganizationReportExcel(data, params, XLSX)
+        })
+      } catch (error) {
+        console.error('Error loading Excel library for organization report:', error)
+        this.showNotification('Excel generation library not available', 'error')
+      }
+    },
+
+    generateOrganizationReportExcel(data, params, XLSX) {
+      const { executiveSummary, departmentBreakdown, employeeUtilization, projectPortfolio, trends } = data
+      const wb = XLSX.utils.book_new()
+
+      // Executive Summary Sheet
+      const summaryData = [
+        ['Organization-Wide Summary Report'],
+        ['HR and Admin Department'],
+        [''],
+        ['Report Period', `${params.fromDate} to ${params.toDate}`],
+        ['Generated', new Date().toLocaleString()],
+        [''],
+        ['EXECUTIVE SUMMARY'],
+        ['Total Employees', executiveSummary.totalEmployees],
+        ['Total Projects', executiveSummary.totalProjects],
+        ['Total Tasks', executiveSummary.totalTasks],
+        ['Completed Tasks', executiveSummary.completedTasks],
+        ['In Progress Tasks', executiveSummary.inProgressTasks],
+        ['Under Review Tasks', executiveSummary.underReviewTasks],
+        ['Unassigned Tasks', executiveSummary.unassignedTasks],
+        ['Overdue Tasks', executiveSummary.overdueTasks],
+        ['Completion Rate (%)', executiveSummary.completionRate],
+        ['Average Tasks per Employee', executiveSummary.averageTasksPerEmployee],
+        [''],
+        ['EMPLOYEE UTILIZATION'],
+        ['Average Tasks per Employee', employeeUtilization.averageTasksPerEmployee],
+        ['Under-Utilized Employees', `${employeeUtilization.statistics.underUtilizedCount} (${employeeUtilization.statistics.underUtilizedPercentage}%)`],
+        ['Normal Workload Employees', `${employeeUtilization.statistics.normalCount} (${employeeUtilization.statistics.normalPercentage}%)`],
+        ['Overloaded Employees', `${employeeUtilization.statistics.overloadedCount} (${employeeUtilization.statistics.overloadedPercentage}%)`],
+        [''],
+        ['PROJECT PORTFOLIO'],
+        ['Total Projects', projectPortfolio.summary.totalProjects],
+        ['Total Tasks (Projects)', projectPortfolio.summary.totalTasks],
+        ['Completed Tasks', projectPortfolio.summary.totalCompleted],
+        ['Completion Rate (%)', projectPortfolio.summary.completionRate]
+      ]
+
+      if (trends) {
+        summaryData.push(
+          [''],
+          ['PRODUCTIVITY TRENDS'],
+          ['Analysis Period (days)', trends.dateRangeDays],
+          ['Total Tasks in Period', trends.totalTasksInPeriod],
+          ['Most Active Day', `${trends.peakActivityDays.mostActiveDay.day} (${trends.peakActivityDays.mostActiveDay.count} tasks)`]
+        )
+      }
+
+      const summaryWs = XLSX.utils.aoa_to_sheet(summaryData)
+      summaryWs['!cols'] = [{ wch: 35 }, { wch: 25 }]
+      XLSX.utils.book_append_sheet(wb, summaryWs, 'Executive Summary')
+
+      // Department Breakdown Sheet
+      if (departmentBreakdown.length > 0) {
+        const deptData = [
+          ['DEPARTMENT PERFORMANCE BREAKDOWN'],
+          [''],
+          ['Department', 'Employees', 'Total Tasks', 'Completed', 'In Progress', 'Under Review', 'Unassigned', 'Completion %', 'Tasks/Employee', 'Avg Completed/Employee']
+        ]
+
+        departmentBreakdown.forEach(dept => {
+          deptData.push([
+            dept.name,
+            dept.employeeCount,
+            dept.totalTasks,
+            dept.completedTasks,
+            dept.inProgressTasks,
+            dept.underReviewTasks,
+            dept.unassignedTasks,
+            dept.completionRate,
+            dept.tasksPerEmployee,
+            dept.averageCompletedPerEmployee
+          ])
+        })
+
+        const deptWs = XLSX.utils.aoa_to_sheet(deptData)
+        deptWs['!cols'] = [
+          { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, 
+          { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, 
+          { wch: 16 }, { wch: 20 }
+        ]
+        XLSX.utils.book_append_sheet(wb, deptWs, 'Departments')
+      }
+
+      // Employee Utilization Sheets
+      if (employeeUtilization.underUtilized.length > 0) {
+        const underUtilData = [
+          ['UNDER-UTILIZED EMPLOYEES'],
+          [''],
+          ['Employee', 'Department', 'Total Tasks', 'Completed Tasks', 'Utilization %']
+        ]
+
+        employeeUtilization.underUtilized.forEach(emp => {
+          underUtilData.push([
+            emp.employeeName,
+            emp.department,
+            emp.totalTasks,
+            emp.completedTasks,
+            emp.utilizationPercentage
+          ])
+        })
+
+        const underUtilWs = XLSX.utils.aoa_to_sheet(underUtilData)
+        underUtilWs['!cols'] = [{ wch: 25 }, { wch: 25 }, { wch: 12 }, { wch: 15 }, { wch: 15 }]
+        XLSX.utils.book_append_sheet(wb, underUtilWs, 'Under-Utilized')
+      }
+
+      if (employeeUtilization.overloaded.length > 0) {
+        const overloadedData = [
+          ['OVERLOADED EMPLOYEES'],
+          [''],
+          ['Employee', 'Department', 'Total Tasks', 'Completed Tasks', 'Utilization %']
+        ]
+
+        employeeUtilization.overloaded.forEach(emp => {
+          overloadedData.push([
+            emp.employeeName,
+            emp.department,
+            emp.totalTasks,
+            emp.completedTasks,
+            emp.utilizationPercentage
+          ])
+        })
+
+        const overloadedWs = XLSX.utils.aoa_to_sheet(overloadedData)
+        overloadedWs['!cols'] = [{ wch: 25 }, { wch: 25 }, { wch: 12 }, { wch: 15 }, { wch: 15 }]
+        XLSX.utils.book_append_sheet(wb, overloadedWs, 'Overloaded')
+      }
+
+      // Projects by Department Sheet
+      if (projectPortfolio.projectsByDepartment.length > 0) {
+        const projDeptData = [
+          ['PROJECTS BY DEPARTMENT'],
+          [''],
+          ['Department', 'Project Count', 'Total Tasks', 'Completed Tasks', 'Overdue Tasks', 'Completion %']
+        ]
+
+        projectPortfolio.projectsByDepartment.forEach(dept => {
+          projDeptData.push([
+            dept.departmentName,
+            dept.projectCount,
+            dept.totalTasks,
+            dept.completedTasks,
+            dept.overdueTasksCount,
+            dept.completionRate
+          ])
+        })
+
+        const projDeptWs = XLSX.utils.aoa_to_sheet(projDeptData)
+        projDeptWs['!cols'] = [{ wch: 30 }, { wch: 15 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 14 }]
+        XLSX.utils.book_append_sheet(wb, projDeptWs, 'Projects by Dept')
+      }
+
+      // Trends Sheet (if available)
+      if (trends && trends.weeklyTaskCreation) {
+        const trendsData = [
+          ['PRODUCTIVITY TRENDS'],
+          [''],
+          ['Week', 'Tasks Created', 'Tasks Completed', 'Completion Rate %']
+        ]
+
+        trends.weeklyTaskCreation.forEach((weekCreated, index) => {
+          const weekCompleted = trends.weeklyTaskCompletion[index]
+          const weekRate = trends.weeklyCompletionRate[index]
+          
+          trendsData.push([
+            weekCreated.week,
+            weekCreated.count,
+            weekCompleted ? weekCompleted.count : 0,
+            weekRate ? weekRate.rate : '0.00'
+          ])
+        })
+
+        trendsData.push(
+          [''],
+          ['PEAK ACTIVITY DAYS'],
+          ['Day', 'Task Count']
+        )
+
+        trends.peakActivityDays.allDays.forEach(day => {
+          trendsData.push([day.day, day.count])
+        })
+
+        const trendsWs = XLSX.utils.aoa_to_sheet(trendsData)
+        trendsWs['!cols'] = [{ wch: 20 }, { wch: 15 }, { wch: 16 }, { wch: 18 }]
+        XLSX.utils.book_append_sheet(wb, trendsWs, 'Trends')
       }
 
       const fileName = this.getReportFileName(params, 'xlsx')
