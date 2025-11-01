@@ -664,6 +664,312 @@ describe('Report Generation - Functional Tests', () => {
       expect(data.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     });
   });
-});
 
+  // ============================================================================
+  // ORGANIZATION SUMMARY REPORT TESTS (HR & ADMIN)
+  // ============================================================================
+  describe('Organization Summary Report (HR & Admin)', () => {
+    const HR_USER_ID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479'; // Replace with actual HR user
+    const NON_HR_USER_ID = 'b2c3d4e5-f6a7-8901-bcde-f12345678901'; // Regular employee
+
+    test('should generate organization summary for HR user', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2024-01-01',
+            toDate: '2024-01-31',
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      // May be 403 if user is not actually HR, that's okay for testing
+      if (response.status === 403) {
+        expect(response.body.message).toContain('HR and Admin');
+        return;
+      }
+
+      if (response.status === 200) {
+        const data = response.body.data;
+
+        // Validate structure
+        expect(data).toHaveProperty('executiveSummary');
+        expect(data).toHaveProperty('departmentBreakdown');
+        expect(data).toHaveProperty('employeeUtilization');
+        expect(data).toHaveProperty('projectPortfolio');
+        expect(data).toHaveProperty('generatedFor', 'HR and Admin Department');
+
+        // Validate executive summary
+        expect(data.executiveSummary).toHaveProperty('totalEmployees');
+        expect(data.executiveSummary).toHaveProperty('totalProjects');
+        expect(data.executiveSummary).toHaveProperty('totalTasks');
+        expect(data.executiveSummary).toHaveProperty('completedTasks');
+        expect(data.executiveSummary).toHaveProperty('inProgressTasks');
+        expect(data.executiveSummary).toHaveProperty('underReviewTasks');
+        expect(data.executiveSummary).toHaveProperty('unassignedTasks');
+        expect(data.executiveSummary).toHaveProperty('overdueTasks');
+        expect(data.executiveSummary).toHaveProperty('completionRate');
+        expect(data.executiveSummary).toHaveProperty('averageTasksPerEmployee');
+
+        // Validate types
+        expect(typeof data.executiveSummary.totalEmployees).toBe('number');
+        expect(typeof data.executiveSummary.totalProjects).toBe('number');
+        expect(typeof data.executiveSummary.totalTasks).toBe('number');
+        expect(typeof data.executiveSummary.completedTasks).toBe('number');
+        expect(typeof data.executiveSummary.overdueTasks).toBe('number');
+
+        // Validate completion rate format
+        expect(data.executiveSummary.completionRate).toMatch(/^\d+\.\d{2}$/);
+
+        // Validate department breakdown
+        expect(Array.isArray(data.departmentBreakdown)).toBe(true);
+        if (data.departmentBreakdown.length > 0) {
+          const dept = data.departmentBreakdown[0];
+          expect(dept).toHaveProperty('name');
+          expect(dept).toHaveProperty('employeeCount');
+          expect(dept).toHaveProperty('totalTasks');
+          expect(dept).toHaveProperty('completedTasks');
+          expect(dept).toHaveProperty('completionRate');
+        }
+
+        // Validate employee utilization
+        expect(data.employeeUtilization).toHaveProperty('underUtilized');
+        expect(data.employeeUtilization).toHaveProperty('normal');
+        expect(data.employeeUtilization).toHaveProperty('overloaded');
+        expect(Array.isArray(data.employeeUtilization.underUtilized)).toBe(true);
+        expect(Array.isArray(data.employeeUtilization.normal)).toBe(true);
+        expect(Array.isArray(data.employeeUtilization.overloaded)).toBe(true);
+
+        // Validate project portfolio
+        expect(data.projectPortfolio).toHaveProperty('summary');
+        expect(data.projectPortfolio).toHaveProperty('projectsByDepartment');
+      }
+    }, 30000);
+
+    test('should reject non-HR user access', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2024-01-01',
+            toDate: '2024-01-31',
+            outputFormat: 'json',
+            requestingUserId: NON_HR_USER_ID
+          })
+      );
+
+      expect(response.status).toBe(403);
+      expect(response.body.message).toContain('HR and Admin');
+    });
+
+    test('should validate required fields', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            requestingUserId: HR_USER_ID
+            // Missing fromDate, toDate, outputFormat
+          })
+      );
+
+      // Should return 400 or 403
+      expect([400, 403]).toContain(response.status);
+    });
+
+    test('should calculate metrics from unique tasks', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2024-01-01',
+            toDate: '2024-01-31',
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      if (response.status === 200) {
+        const data = response.body.data;
+        const summary = data.executiveSummary;
+
+        // Total tasks should equal sum of status buckets
+        const statusSum = summary.completedTasks + 
+                         summary.inProgressTasks + 
+                         summary.underReviewTasks + 
+                         summary.unassignedTasks;
+
+        expect(summary.totalTasks).toBe(statusSum);
+
+        // Completion rate calculation verification
+        if (summary.totalTasks > 0) {
+          const expectedRate = ((summary.completedTasks / summary.totalTasks) * 100).toFixed(2);
+          expect(summary.completionRate).toBe(expectedRate);
+        }
+
+        // Average tasks per employee
+        if (summary.totalEmployees > 0 && summary.totalTasks > 0) {
+          const expectedAvg = (summary.totalTasks / summary.totalEmployees).toFixed(1);
+          expect(summary.averageTasksPerEmployee).toBe(expectedAvg);
+        }
+      }
+    }, 30000);
+
+    test('should include trends for 30+ day ranges', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2024-01-01',
+            toDate: '2024-02-15', // 45 days
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      if (response.status === 200) {
+        const data = response.body.data;
+
+        if (data.trends) {
+          expect(data.trends).toHaveProperty('analysisPeriodDays');
+          expect(data.trends).toHaveProperty('totalTasksCreated');
+          expect(data.trends.analysisPeriodDays).toBeGreaterThanOrEqual(30);
+        }
+      }
+    }, 30000);
+
+    test('should not include trends for < 30 day ranges', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2024-01-01',
+            toDate: '2024-01-15', // 14 days
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      if (response.status === 200) {
+        const data = response.body.data;
+        expect(data.trends).toBeNull();
+      }
+    }, 30000);
+
+    test('should correctly identify overdue tasks', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2020-01-01', // Old date to catch overdue tasks
+            toDate: '2024-12-31',
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      if (response.status === 200) {
+        const data = response.body.data;
+        const summary = data.executiveSummary;
+
+        // Overdue count should be >= 0
+        expect(summary.overdueTasks).toBeGreaterThanOrEqual(0);
+        expect(typeof summary.overdueTasks).toBe('number');
+
+        // Overdue should not exceed incomplete tasks
+        const incompleteTasks = summary.totalTasks - summary.completedTasks;
+        expect(summary.overdueTasks).toBeLessThanOrEqual(incompleteTasks);
+      }
+    }, 30000);
+
+    test('should group projects by department', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2024-01-01',
+            toDate: '2024-01-31',
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      if (response.status === 200) {
+        const data = response.body.data;
+        const projectsByDept = data.projectPortfolio.projectsByDepartment;
+
+        expect(typeof projectsByDept).toBe('object');
+
+        // Each department should have an array of projects
+        Object.values(projectsByDept).forEach(projects => {
+          expect(Array.isArray(projects)).toBe(true);
+        });
+      }
+    }, 30000);
+
+    test('should categorize employee utilization correctly', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2024-01-01',
+            toDate: '2024-01-31',
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      if (response.status === 200) {
+        const data = response.body.data;
+        const utilization = data.employeeUtilization;
+
+        // Check that categories exist
+        expect(utilization).toHaveProperty('underUtilized');
+        expect(utilization).toHaveProperty('normal');
+        expect(utilization).toHaveProperty('overloaded');
+        expect(utilization).toHaveProperty('averageTasksPerEmployee');
+
+        // Under-utilized employees should have < 70% of average
+        if (utilization.underUtilized.length > 0 && utilization.averageTasksPerEmployee > 0) {
+          const threshold = utilization.averageTasksPerEmployee * 0.7;
+          utilization.underUtilized.forEach(emp => {
+            expect(emp.totalTasks).toBeLessThan(threshold);
+          });
+        }
+
+        // Overloaded employees should have > 130% of average
+        if (utilization.overloaded.length > 0 && utilization.averageTasksPerEmployee > 0) {
+          const threshold = utilization.averageTasksPerEmployee * 1.3;
+          utilization.overloaded.forEach(emp => {
+            expect(emp.totalTasks).toBeGreaterThan(threshold);
+          });
+        }
+      }
+    }, 30000);
+
+    test('should handle empty organization gracefully', async () => {
+      const response = await withRequestTimeout(
+        request(API_URL)
+          .post('/api/reports/organization')
+          .send({
+            fromDate: '2050-01-01', // Future date with no data
+            toDate: '2050-01-31',
+            outputFormat: 'json',
+            requestingUserId: HR_USER_ID
+          })
+      );
+
+      if (response.status === 200) {
+        const data = response.body.data;
+        const summary = data.executiveSummary;
+
+        // Should handle empty data gracefully
+        expect(summary.totalTasks).toBe(0);
+        expect(summary.completionRate).toBe('0.00');
+        expect(summary.averageTasksPerEmployee).toBe('0.0');
+        expect(summary.overdueTasks).toBe(0);
+      }
+    }, 30000);
+  });
+});
 

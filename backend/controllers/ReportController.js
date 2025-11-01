@@ -1,5 +1,10 @@
 import ReportService from '../services/ReportService.js';
 
+const configuredOrgReportDepartment =
+  (process.env.REPORT_ORG_ALLOWED_DEPARTMENT || '').trim();
+const ALLOWED_ORG_REPORT_DEPARTMENT =
+  configuredOrgReportDepartment || 'HR and Admin';
+
 class ReportController {
   constructor() {
     this.reportService = new ReportService();
@@ -405,6 +410,97 @@ class ReportController {
       res.status(statusCode).json({
         success: false,
         message: error.message || 'Failed to generate team report'
+      });
+    }
+  };
+
+  /**
+   * Generate organization-wide summary report for HR and Admin
+   * POST /api/reports/organization
+   * Access: HR and Admin department only (department_id = 3)
+   */
+  generateOrganizationSummary = async (req, res) => {
+    try {
+      const { 
+        fromDate, 
+        toDate, 
+        outputFormat = 'pdf',
+        requestingUserId 
+      } = req.body;
+
+      // Validate required fields
+      if (!fromDate || !toDate) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing required fields: fromDate, toDate'
+        });
+      }
+
+      if (!requestingUserId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Missing requestingUserId - unable to verify HR access'
+        });
+      }
+
+      // Verify HR and Admin department access
+      const { data: user, error: userError } = await this.reportService.supabase
+        .from('profiles')
+        .select(`
+          department_id,
+          fullname,
+          email,
+          department:department_id (
+            dept_id,
+            name
+          )
+        `)
+        .eq('id', requestingUserId)
+        .single();
+
+      if (userError || !user) {
+        return res.status(403).json({
+          success: false,
+          message: `Unable to verify user permissions for ${ALLOWED_ORG_REPORT_DEPARTMENT} access`
+        });
+      }
+
+      const userDepartmentName = user?.department?.name?.trim();
+
+      // Check if user belongs to the configured department by name
+      if (!userDepartmentName || userDepartmentName.toLowerCase() !== ALLOWED_ORG_REPORT_DEPARTMENT.toLowerCase()) {
+        return res.status(403).json({
+          success: false,
+          message: `Access denied. This report is only available to ${ALLOWED_ORG_REPORT_DEPARTMENT} department.`
+        });
+      }
+
+      console.log(`📊 Organization report requested by: ${user.fullname} (${user.email})`);
+
+      const filters = {
+        fromDate,
+        toDate,
+        outputFormat,
+        requestingUserId,
+        requestingUserName: user.fullname,
+        requestingUserEmail: user.email
+      };
+
+      const reportData = await this.reportService.generateOrganizationSummaryReport(filters);
+
+      res.status(200).json({
+        success: true,
+        data: reportData,
+        message: 'Organization summary report generated successfully'
+      });
+    } catch (error) {
+      console.error('Error generating organization summary report:', error);
+      
+      // Handle specific error status codes
+      const statusCode = error.statusCode || 500;
+      res.status(statusCode).json({
+        success: false,
+        message: error.message || 'Failed to generate organization summary report'
       });
     }
   };

@@ -235,14 +235,35 @@ describe('TaskService', () => {
       })).rejects.toThrow('Invalid recurrence interval');
     });
 
-    test('throws error if deadline is in the past', async () => {
-      jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
-      await expect(service.createTask({
+    test('allows deadlines in the past for overdue tracking', async () => {
+      const newTask = { id: 200, title: 'Task with past deadline', createdBy: 'u1' };
+
+      const supabaseMock = {
+        from: jest.fn().mockImplementation((tableName) => {
+          if (tableName === 'task') {
+            return {
+              insert: jest.fn().mockReturnValue({
+                select: jest.fn().mockReturnValue({
+                  single: jest.fn().mockResolvedValue({ data: newTask, error: null }),
+                }),
+              }),
+            };
+          }
+
+          return { insert: jest.fn().mockResolvedValue({ data: [], error: null }) };
+        }),
+      };
+
+      const serviceWithMock = new TaskService({ supabase: supabaseMock });
+      jest.spyOn(serviceWithMock, 'validateProjectAccess').mockResolvedValue(true);
+      jest.spyOn(serviceWithMock, 'addCollaboratorsToTask').mockResolvedValue([]);
+
+      await expect(serviceWithMock.createTask({
         title: 'Task with past deadline',
         createdBy: 'u1',
         project_id: 1,
         deadline: '2000-01-01',
-      })).rejects.toThrow('Deadline must be a valid future date');
+      })).resolves.toEqual(newTask);
     });
 
     test('inserts main task and collaborators successfully', async () => {

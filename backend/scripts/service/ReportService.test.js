@@ -1210,4 +1210,380 @@ describe('ReportService', () => {
       expect(parseFloat(mixedSummary.completionRate)).toBe(25);
     });
   });
+
+  // ============================================================================
+  // ORGANIZATION SUMMARY REPORT TESTS (HR & ADMIN)
+  // ============================================================================
+  describe('Organization Summary Report', () => {
+    describe('fetchAllUniqueTasks', () => {
+      test('should fetch all tasks without date filters', async () => {
+        const mockTasks = [
+          { id: 1, status: 'Completed', created_at: '2024-01-01' },
+          { id: 2, status: 'In Progress', created_at: '2024-01-15' },
+          { id: 3, status: 'Projected', created_at: '2024-02-01' }
+        ];
+
+        supabase.from.mockReturnValue(createSupabaseMock({ data: mockTasks }));
+
+        const result = await service.fetchAllUniqueTasks(null, null);
+
+        expect(result).toHaveLength(3);
+        expect(supabase.from).toHaveBeenCalledWith('task');
+      });
+
+      test('should filter tasks by date range', async () => {
+        const mockTasks = [
+          { id: 1, status: 'Completed', created_at: '2024-01-15' }
+        ];
+
+        const mockChain = createSupabaseMock({ data: mockTasks });
+        supabase.from.mockReturnValue(mockChain);
+
+        const result = await service.fetchAllUniqueTasks('2024-01-01', '2024-01-31');
+
+        expect(result).toHaveLength(1);
+        expect(mockChain.gte).toHaveBeenCalledWith('created_at', '2024-01-01');
+        expect(mockChain.lte).toHaveBeenCalledWith('created_at', '2024-01-31');
+      });
+
+      test('should filter with only fromDate', async () => {
+        const mockTasks = [
+          { id: 1, status: 'Completed', created_at: '2024-02-01' }
+        ];
+
+        const mockChain = createSupabaseMock({ data: mockTasks });
+        supabase.from.mockReturnValue(mockChain);
+
+        const result = await service.fetchAllUniqueTasks('2024-01-01', null);
+
+        expect(result).toHaveLength(1);
+        expect(mockChain.gte).toHaveBeenCalledWith('created_at', '2024-01-01');
+      });
+
+      test('should filter with only toDate', async () => {
+        const mockTasks = [
+          { id: 1, status: 'Completed', created_at: '2024-01-15' }
+        ];
+
+        const mockChain = createSupabaseMock({ data: mockTasks });
+        supabase.from.mockReturnValue(mockChain);
+
+        const result = await service.fetchAllUniqueTasks(null, '2024-01-31');
+
+        expect(result).toHaveLength(1);
+        expect(mockChain.lte).toHaveBeenCalledWith('created_at', '2024-01-31');
+      });
+
+      test('should handle database errors gracefully', async () => {
+        supabase.from.mockReturnValue(createSupabaseMock({ error: new Error('DB error') }));
+
+        const result = await service.fetchAllUniqueTasks('2024-01-01', '2024-01-31');
+
+        expect(result).toEqual([]);
+      });
+
+      test('should return empty array when no tasks exist', async () => {
+        supabase.from.mockReturnValue(createSupabaseMock({ data: [] }));
+
+        const result = await service.fetchAllUniqueTasks(null, null);
+
+        expect(result).toEqual([]);
+      });
+    });
+
+    describe('calculateOrganizationMetrics', () => {
+      test('should calculate metrics correctly with unique tasks', () => {
+        const employeeReport = {
+          summary: {
+            totalEmployees: 5
+          }
+        };
+
+        const projectsReport = {
+          summary: {
+            totalProjects: 3
+          }
+        };
+
+        const uniqueTasks = [
+          { id: 1, status: 'Completed', deadline: '2024-01-15' },
+          { id: 2, status: 'In Progress', deadline: '2024-02-01' },
+          { id: 3, status: 'Under Review', deadline: '2024-02-15' },
+          { id: 4, status: 'Projected', deadline: '2024-03-01' },
+          { id: 5, status: 'Completed', deadline: '2024-01-20' }
+        ];
+
+        const result = service.calculateOrganizationMetrics(employeeReport, projectsReport, uniqueTasks);
+
+        expect(result.totalEmployees).toBe(5);
+        expect(result.totalProjects).toBe(3);
+        expect(result.totalTasks).toBe(5);
+        expect(result.completedTasks).toBe(2);
+        expect(result.inProgressTasks).toBe(1);
+        expect(result.underReviewTasks).toBe(1);
+        expect(result.unassignedTasks).toBe(1);
+        expect(result.completionRate).toBe('40.00'); // 2/5 * 100
+        expect(result.averageTasksPerEmployee).toBe('1.0'); // 5/5
+      });
+
+      test('should handle empty task list', () => {
+        const employeeReport = {
+          summary: {
+            totalEmployees: 5
+          }
+        };
+
+        const projectsReport = {
+          summary: {
+            totalProjects: 2
+          }
+        };
+
+        const uniqueTasks = [];
+
+        const result = service.calculateOrganizationMetrics(employeeReport, projectsReport, uniqueTasks);
+
+        expect(result.totalTasks).toBe(0);
+        expect(result.completedTasks).toBe(0);
+        expect(result.completionRate).toBe('0.00');
+        expect(result.averageTasksPerEmployee).toBe('0.0');
+      });
+
+      test('should calculate overdue tasks correctly', () => {
+        const employeeReport = {
+          summary: {
+            totalEmployees: 3
+          }
+        };
+
+        const projectsReport = {
+          summary: {
+            totalProjects: 1
+          }
+        };
+
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        const uniqueTasks = [
+          { id: 1, status: 'In Progress', deadline: yesterday.toISOString() }, // overdue
+          { id: 2, status: 'In Progress', deadline: tomorrow.toISOString() }, // not overdue
+          { id: 3, status: 'Completed', deadline: yesterday.toISOString() }, // completed, not overdue
+          { id: 4, status: 'Projected', deadline: yesterday.toISOString() } // overdue
+        ];
+
+        const result = service.calculateOrganizationMetrics(employeeReport, projectsReport, uniqueTasks);
+
+        expect(result.overdueTasks).toBe(2);
+      });
+
+      test('should handle division by zero for employees', () => {
+        const employeeReport = {
+          summary: {
+            totalEmployees: 0
+          }
+        };
+
+        const projectsReport = {
+          summary: {
+            totalProjects: 1
+          }
+        };
+
+        const uniqueTasks = [
+          { id: 1, status: 'Completed', deadline: '2024-01-15' }
+        ];
+
+        const result = service.calculateOrganizationMetrics(employeeReport, projectsReport, uniqueTasks);
+
+        expect(result.averageTasksPerEmployee).toBe('0.0');
+      });
+    });
+
+    describe('calculateTotalOverdueTasks', () => {
+      test('should count overdue incomplete tasks', () => {
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        const uniqueTasks = [
+          { id: 1, status: 'In Progress', deadline: yesterday.toISOString() }, // overdue
+          { id: 2, status: 'Projected', deadline: yesterday.toISOString() }, // overdue
+          { id: 3, status: 'Under Review', deadline: yesterday.toISOString() }, // overdue
+          { id: 4, status: 'In Progress', deadline: tomorrow.toISOString() }, // not overdue
+          { id: 5, status: 'Completed', deadline: yesterday.toISOString() } // completed, not overdue
+        ];
+
+        const result = service.calculateTotalOverdueTasks(uniqueTasks);
+
+        expect(result).toBe(3);
+      });
+
+      test('should handle tasks without deadlines', () => {
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        const uniqueTasks = [
+          { id: 1, status: 'In Progress' }, // no deadline
+          { id: 2, status: 'In Progress', deadline: yesterday.toISOString() } // overdue
+        ];
+
+        const result = service.calculateTotalOverdueTasks(uniqueTasks);
+
+        expect(result).toBe(1);
+      });
+
+      test('should return 0 for empty task list', () => {
+        const result = service.calculateTotalOverdueTasks([]);
+
+        expect(result).toBe(0);
+      });
+
+      test('should not count completed tasks as overdue', () => {
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        const uniqueTasks = [
+          { id: 1, status: 'Completed', deadline: yesterday.toISOString() },
+          { id: 2, status: 'Completed', deadline: yesterday.toISOString() }
+        ];
+
+        const result = service.calculateTotalOverdueTasks(uniqueTasks);
+
+        expect(result).toBe(0);
+      });
+    });
+
+    describe('generateOrganizationSummaryReport', () => {
+      test('should generate complete organization summary', async () => {
+        const filters = {
+          fromDate: '2024-01-01',
+          toDate: '2024-01-31'
+        };
+
+        const mockUniqueTasks = [
+          { id: 1, status: 'Completed', created_at: '2024-01-15' },
+          { id: 2, status: 'In Progress', created_at: '2024-01-20' }
+        ];
+
+        const mockEmployeeReport = {
+          summary: {
+            totalEmployees: 5,
+            grandTotal: 10 // This is higher than unique tasks (has duplicates)
+          },
+          employees: [
+            { id: 'e1', department: 'IT', totalTasks: 5, completedTasks: 2, inProgressTasks: 2, underReviewTasks: 0, projectedTasks: 1 },
+            { id: 'e2', department: 'IT', totalTasks: 3, completedTasks: 1, inProgressTasks: 1, underReviewTasks: 0, projectedTasks: 1 },
+            { id: 'e3', department: 'HR', totalTasks: 2, completedTasks: 1, inProgressTasks: 0, underReviewTasks: 1, projectedTasks: 0 }
+          ]
+        };
+
+        const mockProjectsReport = {
+          summary: {
+            totalProjects: 3
+          },
+          projects: [
+            { id: 'p1', projectTitle: 'Project A', department: 'IT' },
+            { id: 'p2', projectTitle: 'Project B', department: 'HR' }
+          ]
+        };
+
+        // Mock the methods
+        jest.spyOn(service, 'fetchAllUniqueTasks').mockResolvedValue(mockUniqueTasks);
+        jest.spyOn(service, 'generateEmployeeReport').mockResolvedValue(mockEmployeeReport);
+        jest.spyOn(service, 'generateProjectsOverviewReport').mockResolvedValue(mockProjectsReport);
+        jest.spyOn(service, 'calculateProductivityTrends').mockResolvedValue(null); // < 30 days
+
+        const result = await service.generateOrganizationSummaryReport(filters);
+
+        expect(result.executiveSummary).toBeDefined();
+        expect(result.executiveSummary.totalTasks).toBe(2); // Uses unique tasks, not employee report sum
+        expect(result.executiveSummary.totalEmployees).toBe(5);
+        expect(result.executiveSummary.totalProjects).toBe(3);
+        
+        expect(result.departmentBreakdown).toBeDefined();
+        expect(result.employeeUtilization).toBeDefined();
+        expect(result.projectPortfolio).toBeDefined();
+        expect(result.filters).toEqual(filters);
+        expect(result.generatedFor).toBe('HR and Admin Department');
+        expect(result.generatedAt).toBeDefined();
+
+        expect(service.fetchAllUniqueTasks).toHaveBeenCalledWith('2024-01-01', '2024-01-31');
+        expect(service.generateEmployeeReport).toHaveBeenCalledWith({
+          departmentId: null,
+          startDate: '2024-01-01',
+          endDate: '2024-01-31'
+        });
+      });
+
+      test('should include trends for 30+ day ranges', async () => {
+        const filters = {
+          fromDate: '2024-01-01',
+          toDate: '2024-02-15' // 45 days
+        };
+
+        const mockTrends = {
+          analysisPeriodDays: 45,
+          totalTasksCreated: 25,
+          mostActiveDay: 'Monday'
+        };
+
+        jest.spyOn(service, 'fetchAllUniqueTasks').mockResolvedValue([]);
+        jest.spyOn(service, 'generateEmployeeReport').mockResolvedValue({
+          summary: { totalEmployees: 5 },
+          employees: []
+        });
+        jest.spyOn(service, 'generateProjectsOverviewReport').mockResolvedValue({
+          summary: { totalProjects: 2 },
+          projects: []
+        });
+        jest.spyOn(service, 'calculateProductivityTrends').mockResolvedValue(mockTrends);
+
+        const result = await service.generateOrganizationSummaryReport(filters);
+
+        expect(result.trends).toEqual(mockTrends);
+        expect(service.calculateProductivityTrends).toHaveBeenCalledWith('2024-01-01', '2024-02-15');
+      });
+
+      test('should handle errors gracefully', async () => {
+        const filters = {
+          fromDate: '2024-01-01',
+          toDate: '2024-01-31'
+        };
+
+        jest.spyOn(service, 'fetchAllUniqueTasks').mockRejectedValue(new Error('Database error'));
+
+        await expect(service.generateOrganizationSummaryReport(filters))
+          .rejects.toThrow('Failed to generate organization summary report');
+      });
+
+      test('should work with empty organization', async () => {
+        const filters = {
+          fromDate: '2024-01-01',
+          toDate: '2024-01-31'
+        };
+
+        jest.spyOn(service, 'fetchAllUniqueTasks').mockResolvedValue([]);
+        jest.spyOn(service, 'generateEmployeeReport').mockResolvedValue({
+          summary: { totalEmployees: 0 },
+          employees: []
+        });
+        jest.spyOn(service, 'generateProjectsOverviewReport').mockResolvedValue({
+          summary: { totalProjects: 0 },
+          projects: []
+        });
+        jest.spyOn(service, 'calculateProductivityTrends').mockResolvedValue(null);
+
+        const result = await service.generateOrganizationSummaryReport(filters);
+
+        expect(result.executiveSummary.totalTasks).toBe(0);
+        expect(result.executiveSummary.totalEmployees).toBe(0);
+        expect(result.executiveSummary.totalProjects).toBe(0);
+        expect(result.executiveSummary.completionRate).toBe('0.00');
+      });
+    });
+  });
 });

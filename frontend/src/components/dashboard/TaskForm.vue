@@ -23,12 +23,13 @@
       <div class="mb-3">
         <label class="form-label">Project</label>
         <select v-model="form.projectId" class="form-select">
-          <option value="" disabled>Select project</option>
+          <option value="">No Project</option>
           <option v-for="project in projects" :key="project.id" :value="project.id">
             {{ project.title }}
           </option>
         </select>
       </div>
+      
       <!-- Priority -->
       <div class="mb-3">
         <label class="form-label">Priority (1 = Lowest, 10 = Highest)</label>
@@ -42,12 +43,17 @@
       <!-- Status -->
       <div class="mb-3">
         <label class="form-label">Status</label>
-        <select v-model="form.status" class="form-select">
-          <option value="unassigned" :disabled="form.assignedTo !== ''">Unassigned</option>
+        <select 
+          v-model="form.status" 
+          class="form-select"
+          :disabled="props.user.role_id === 3"
+          :class="{ 'bg-light': props.user.role_id === 3 }"
+        >
+          <option value="unassigned">Unassigned</option>
           <option value="ongoing">Ongoing</option>
         </select>
-        <div v-if="form.assignedTo && form.status === 'unassigned'" class="text-danger small mt-1">
-          Status cannot be 'Unassigned' when a task is assigned.
+        <div v-if="props.user.role_id === 3" class="text-muted small mt-1">
+          <i class="bi bi-info-circle"></i> Employees can only create tasks with 'Ongoing' status
         </div>
       </div>
       
@@ -56,40 +62,42 @@
         <label class="form-label">
           Assign To
           <span v-if="isAssignmentDisabled" class="text-muted small">(Not available for your role)</span>
-          <span v-else-if="props.user.role_id === 2 && filteredCollaborators.length === 0" class="text-muted small">(No employees available)</span>
+          <span v-else-if="assignableUsers.length === 0" class="text-muted small">(No subordinates available)</span>
         </label>
         <select 
           v-model="form.assignedTo" 
           class="form-select" 
           data-test="assign-dropdown"
-          :disabled="isAssignmentDisabled || (props.user.role_id === 2 && filteredCollaborators.length === 0)"
+          :disabled="isAssignmentDisabled || assignableUsers.length === 0"
           :class="{ 'bg-light': isAssignmentDisabled }"
         >
           <option value="">Unassigned</option>
 
-          <!-- Add 'Myself' option -->
-          <option :value="props.user.id">{{ props.user.fullname }} (You)</option>
+       
 
-          <option v-for="c in filteredCollaborators" :key="c.id" :value="c.id">
+          <option v-for="c in assignableUsers" :key="c.id" :value="c.id">
             {{ c.fullname }}
             <span v-if="props.user.role_id === 1">({{ getRoleName(c.role_id) }})</span>
           </option>
         </select>
         <div v-if="isAssignmentDisabled" class="text-muted small mt-1">
-          <i class="bi bi-info-circle"></i> You will be the owner of the task
+          <i class="bi bi-info-circle"></i> Employees can only assign tasks to themselves
         </div>
         <div v-else-if="props.user.role_id === 2" class="text-muted small mt-1">
-          <i class="bi bi-info-circle"></i> Managers can only assign tasks to employees ({{ filteredCollaborators.length }} available)
+          <i class="bi bi-info-circle"></i> Managers can assign to themselves or employees in their department
+        </div>
+        <div v-else-if="props.user.role_id === 1 && !form.projectId" class="text-muted small mt-1">
+          <i class="bi bi-info-circle"></i> Directors can assign to themselves, managers, or employees in their department
+        </div>
+        <div v-else-if="props.user.role_id === 1 && form.projectId" class="text-muted small mt-1">
+          <i class="bi bi-info-circle"></i> Directors can assign to themselves, managers, or employees in the project
         </div>
       </div>
       
       <!-- Invite Collaborators -->
       <div class="mb-3">
         <label class="form-label">Invite Collaborators</label>
-        <div v-if="!form.projectId" class="text-muted small">
-          <i class="bi bi-info-circle"></i> Select a project to invite collaborators
-        </div>
-        <div v-else-if="allCollaboratorsWithUser.length > 0">
+        <div v-if="allCollaboratorsWithUser.length > 0">
           <div 
             v-for="c in allCollaboratorsWithUser" 
             :key="c.id" 
@@ -102,7 +110,7 @@
               :value="c.id"
               v-model="form.invitedCollaborators"
               :checked="c.id === props.user.id"
-              :disabled="c.id === props.user.id && form.assignedTo === props.user.id"
+              :disabled="c.id === props.user.id && form.assignedTo === props.user.id || c.id === form.assignedTo"
             />
             <label class="form-check-label" :for="'collab-' + c.id">
               {{ c.fullname }} ({{ getRoleName(c.role_id) }})
@@ -110,10 +118,17 @@
             </label>
           </div>
         </div>
-        <div v-else-if="form.projectId" class="text-muted small">
-          No collaborators available for this project
+        <div v-else class="text-muted small">
+          <i class="bi bi-info-circle"></i> No collaborators available
+        </div>
+        <div v-if="!form.projectId && [1, 2, 3].includes(props.user.role_id)" class="text-muted small mt-1">
+          <i class="bi bi-info-circle"></i> Showing all department members
+        </div>
+        <div v-else-if="form.projectId" class="text-muted small mt-1">
+          <i class="bi bi-info-circle"></i> Showing project members
         </div>
       </div>
+      
       <!-- Recurring Task -->
       <div class="mb-3">
         <div class="form-check">
@@ -139,7 +154,6 @@
             min="0.001"
             placeholder="Enter number of days (e.g. 0.1 = every 2.4 hours)"
           />
-      
         </div>
       </div>
 
@@ -162,12 +176,13 @@
 <script setup lang="ts">
 import { reactive, ref, onMounted, watch, computed } from "vue"
 import axios from 'axios'
-// Update props interface with required fields
+
 interface TaskFormProps {
   collaborators: Array<{ id: string, fullname: string, role_id?: number }>
   user: { 
     id: string
     role_id: number 
+    fullname: string
   }
   projects: Array<{ 
     id: string
@@ -175,78 +190,165 @@ interface TaskFormProps {
   }>
   projectId: number | null
 }
-const userId = localStorage.getItem('userId') // or get from store/auth context
 
+const userId = localStorage.getItem('userId')
 const props = defineProps<TaskFormProps>()
 
-// Computed property to check if assignment should be disabled
 const isAssignmentDisabled = computed(() => {
   return props.user.role_id === 3
 })
 
-// Computed property to filter collaborators based on user role
-const filteredCollaborators = computed(() => {
-  // If user is a Manager (role_id === 2), only show Employees (role_id === 3)
-  if (props.user.role_id === 2) {
-    return props.collaborators.filter(c => c.role_id === 3)
-  }
-  // For other roles (Directors, etc.), show all collaborators
-  return props.collaborators
-})
+const assignableUsers = computed(() => {
+  const userRole = props.user.role_id;
+  const selfUser = {
+    id: String(props.user.id), // normalize as string
+    fullname: props.user.fullname,
+    role_id: props.user.role_id
+  };
 
-// Initialize form with projectId from props
+  const normalize = (arr) =>
+    arr.map(u => ({
+      ...u,
+      id: String(u.id), // normalize ID type to string
+    }));
+
+  const uniqueById = (arr) => {
+    const seen = new Set();
+    return arr.filter(u => {
+      if (seen.has(u.id)) return false;
+      seen.add(u.id);
+      return true;
+    });
+  };
+
+  const ensureSelfIncluded = (users, selfUser) => {
+    const exists = users.some(u => String(u.id) === String(selfUser.id));
+    return exists ? users : [selfUser, ...users];
+  };
+
+  // Case 1: No project selected — based on department
+  if (!form.projectId && [1, 2].includes(userRole)) {
+    const deptUsers = normalize(departmentMembers.value);
+
+    if (userRole === 1) {
+      const users = deptUsers.filter(m => [1, 2, 3].includes(m.role_id));
+      return uniqueById(ensureSelfIncluded(users, selfUser));
+    }
+
+    if (userRole === 2) {
+      const users = deptUsers.filter(m => [2, 3].includes(m.role_id));
+      return uniqueById(ensureSelfIncluded(users, selfUser));
+    }
+  }
+
+  // Case 2: Project selected — restrict to same dept + project
+  if (form.projectId) {
+    const projectUsers = normalize(projectCollaborators.value);
+    const projectUserIds = new Set(projectUsers.map(u => u.id));
+    const deptUsers = normalize(departmentMembers.value);
+
+    const departmentAndProjectUsers = deptUsers.filter(m =>
+      projectUserIds.has(m.id)
+    );
+
+    if (userRole === 1) {
+      const users = departmentAndProjectUsers.filter(m => [1, 2, 3].includes(m.role_id));
+      return uniqueById(ensureSelfIncluded(users, selfUser));
+    }
+
+    if (userRole === 2) {
+      const users = departmentAndProjectUsers.filter(m => [2, 3].includes(m.role_id));
+      return uniqueById(ensureSelfIncluded(users, selfUser));
+    }
+
+    if (userRole === 3) {
+      return [selfUser];
+    }
+  }
+
+  // Fallback
+  return [selfUser];
+});
+
+// Initialize form with empty projectId by default (No Project)
 const form = reactive({
   title: "",
   description: "",
   priority: "5",
-  status: "ongoing", 
+  status: props.user.role_id === 3 ? "ongoing" : "ongoing",  // Force ongoing for employees
   dueDate: "",
-  assignedTo: "",
-  projectId: props.projectId?.toString() || "",
+  assignedTo: props.user.role_id === 3 ? props.user.id : "",  // Auto-assign to employee themselves
+  projectId: "", 
   invitedCollaborators: [] as string[],
   isRecurringTask: false,
   setInterval: 7   
 })
 
-// Update projectId when props change
+// Two-way sync between status and assignedTo
+watch(
+  () => form.assignedTo,
+  (newAssignedTo, oldAssignedTo) => {
+    if (newAssignedTo && form.status === 'unassigned') {
+      form.status = 'ongoing'
+    }
+    if (!newAssignedTo && form.status !== 'unassigned') {
+      form.status = 'unassigned'
+    }
+
+    // ✅ Automatically invite assigned person as collaborator
+    if (newAssignedTo && !form.invitedCollaborators.includes(newAssignedTo)) {
+      form.invitedCollaborators.push(newAssignedTo)
+    }
+
+    // Optionally, remove old assigned person if they were previously invited
+    if (oldAssignedTo && oldAssignedTo !== newAssignedTo) {
+      const idx = form.invitedCollaborators.indexOf(oldAssignedTo)
+      if (idx !== -1) {
+        form.invitedCollaborators.splice(idx, 1)
+      }
+    }
+  }
+)
+
+watch(
+  () => form.status,
+  (newStatus) => {
+    if (newStatus === 'unassigned' && form.assignedTo) {
+      form.assignedTo = ""
+    }
+    if (newStatus === 'ongoing' && !form.assignedTo && !isAssignmentDisabled.value) {
+      form.assignedTo = props.user.id
+    }
+  }
+)
+
 watch(() => props.projectId, (newId) => {
-  if (newId) {
+  if (newId && !form.title) {
     form.projectId = newId.toString()
   }
 })
 
-// Watch role_id changes and reset assignedTo if user becomes restricted
 watch(() => props.user.role_id, (newRoleId) => {
   if (newRoleId === 3) {
-    form.assignedTo = ""
+    // Force employee to assign to themselves and set status to ongoing
+    form.assignedTo = props.user.id
+    form.status = "ongoing"
   }
 })
-// Automatically correct status if someone assigns a user while status is unassigned
-watch(
-  () => form.assignedTo,
-  (newAssignedTo) => {
-    if (newAssignedTo && form.status === 'unassigned') {
-      form.status = 'ongoing' // fix invalid state
-    }
-  }
-)
-// Debug props on mount
+
 onMounted(() => {
   console.log('TaskForm mounted with props:', {
     projectId: props.projectId,
     collaboratorsCount: props.collaborators?.length,
-    filteredCollaboratorsCount: filteredCollaborators.value.length,
     user: props.user,
     projectsCount: props.projects?.length,
     isAssignmentDisabled: isAssignmentDisabled.value
   })
   
-  console.log('All collaborators:', props.collaborators)
-  console.log('Filtered collaborators for role_id', props.user.role_id, ':', filteredCollaborators.value)
-  
-  // Clear assignedTo if user has role_id 3
-  if (isAssignmentDisabled.value) {
-    form.assignedTo = ""
+  // If user is an employee, force assign to themselves and set status to ongoing
+  if (props.user.role_id === 3) {
+    form.assignedTo = props.user.id
+    form.status = "ongoing"
   }
 })
 
@@ -257,7 +359,6 @@ const errors = reactive({
   dueDate: ""
 })
 
-// Helper function to get role name for display
 function getRoleName(roleId: number | undefined): string {
   const roles: { [key: number]: string } = {
     1: 'Director',
@@ -267,59 +368,7 @@ function getRoleName(roleId: number | undefined): string {
   }
   return roleId ? roles[roleId] || 'Unknown' : 'Unknown'
 }
-const availableStatuses = computed(() => {
-  if (!selectedTask.value) return []
-  
-  const current = selectedTask.value.status
-  
-  if (current === 'unassigned') {
-    return ['unassigned', 'ongoing', 'under review']
-  } else if (['ongoing', 'under review'].includes(current)) {
-    return ['ongoing', 'under review', 'completed', 'unassigned']
-  } else if (current === 'completed') {
-    return ['completed', 'ongoing', 'under review']
-  }
-  
-  return []
-})
 
-function handleSave(task: Task) {
-  const validation = validateStatusTransition(selectedTask.value, task.status)
-  
-  if (!validation.valid) {
-    // Show error message in modal
-    errorMessage.value = validation.error
-    return
-  }
-  
-  emit("save", task)
-  showModal.value = false
-}
-
-function validateStatusTransition(task: Task, newStatus: string): { valid: boolean; error?: string } {
-  const currentStatus = task.status
-  
-  // Rule: If not unassigned, can only be ongoing or under review
-  if (currentStatus === 'unassigned') {
-    // From unassigned, can go to ongoing or under review only
-    if (!['ongoing', 'under review'].includes(newStatus)) {
-      return {
-        valid: false,
-        error: 'Tasks must be moved to Ongoing or Under Review before completion'
-      }
-    }
-  } else if (['ongoing', 'under review'].includes(currentStatus)) {
-    // From ongoing/under review, can go to completed or back to unassigned
-    if (!['completed', 'unassigned', 'ongoing', 'under review'].includes(newStatus)) {
-      return {
-        valid: false,
-        error: 'Invalid status transition'
-      }
-    }
-  }
-  
-  return { valid: true }
-}
 function validate(): boolean {
   errors.title = form.title.trim() ? "" : "Task title is required."
 
@@ -334,81 +383,101 @@ function validate(): boolean {
     errors.dueDate = ""
   }
 
-  // Prevent invalid combination: assigned but unassigned status
-  if (form.assignedTo && form.status === "unassigned") {
-    errors.title = "Cannot mark as 'Unassigned' when a user is assigned."
-    return false
-  }
-
   return !errors.title && !errors.dueDate
 }
-const projectCollaborators = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
-const allCollaboratorsWithUser = computed(() => {
-  const existing = projectCollaborators.value || []
 
-  // Directors (1) and Managers (2) can see themselves
+const projectCollaborators = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
+const departmentMembers = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
+
+const allCollaboratorsWithUser = computed(() => {
+  // If no project selected, show ALL department members (no filtering by rank)
+  const existing = form.projectId ? projectCollaborators.value : departmentMembers.value
+
+  // Directors (1) and Managers (2) can see themselves and everyone
   if (props.user.role_id === 1 || props.user.role_id === 2) {
     const user = { id: props.user.id, fullname: props.user.fullname, role_id: props.user.role_id }
     const exists = existing.some(c => c.id === user.id)
     return exists ? existing : [user, ...existing]
   }
 
-  // Employees (3) and Interns (4) cannot see or invite themselves
+  // Employees (3) can see everyone except themselves when no project
+  // When project is selected, they can see project members except themselves
   return existing.filter(c => c.id !== props.user.id)
 })
+
 function mapRoleStringToId(role: string | undefined): number | undefined {
-      if (!role) return undefined
-      const normalized = role.toLowerCase()
-      if (normalized.includes("director")) return 1
-      if (normalized.includes("manager")) return 2
-      if (normalized.includes("employee")) return 3
-      if (normalized.includes("intern")) return 4
-      return undefined
+  if (!role) return undefined
+  const normalized = role.toLowerCase()
+  if (normalized.includes("director")) return 1
+  if (normalized.includes("manager")) return 2
+  if (normalized.includes("employee")) return 3
+  if (normalized.includes("intern")) return 4
+  return undefined
 }
+
 async function loadProjectCollaborators(projectId: string) {
   try {
     if (!projectId) {
       projectCollaborators.value = []
-      form.invitedCollaborators = [] // Clear selected collaborators
+      form.invitedCollaborators = []
       return
     }
+    
+    // Fetch project collaborators (now includes owner from backend)
     const res = await fetch(`/api/projects/${projectId}/collaborators`)
     const { collaborators } = await res.json()
-   
+    
     projectCollaborators.value = collaborators.map(c => ({
       id: c.id,
-      fullname: c.fullname || c.name || c.email || "Unknown User",  // ✅ fallback to email/name
+      fullname: c.fullname || c.name || c.email || "Unknown User",
       role_id: c.role_id || c.roleId || mapRoleStringToId(c.role)
     }))
-    form.invitedCollaborators = [] // Clear selected collaborators when project changes
+    
+    form.invitedCollaborators = []
+    
+    console.log('✅ Loaded project collaborators (including owner):', projectCollaborators.value)
   } catch (err) {
     console.error("Failed to load project collaborators:", err)
+    projectCollaborators.value = []
+  }
+}
+
+async function loadDepartmentMembers() {
+  try {
+    const res = await fetch(`/api/tasks/user/${props.user.id}/department`)
+    
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}))
+      console.error("Failed to fetch department members:", errorData)
+      return
+    }
+    
+    const data = await res.json()
+    const users = data.users || []
+    
+    departmentMembers.value = users.map(u => ({
+      id: u.id,
+      fullname: u.fullname || u.name || u.email || "Unknown User",
+      role_id: u.role_id || mapRoleStringToId(u.role)
+    }))
+    
+    console.log('✅ Loaded department members:', departmentMembers.value)
+  } catch (err) {
+    console.error("Failed to load department members:", err)
+    departmentMembers.value = []
   }
 }
 
 // Refresh collaborators when project changes
 watch(() => form.projectId, (newId) => {
-  loadProjectCollaborators(newId)
-})
-async function updateTaskStatus(taskId: number, newStatus: string) {
-  try {
-    const response = await fetch(`/api/tasks/${taskId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: newStatus })
-    })
-    
-    if (!response.ok) {
-      const error = await response.json()
-      throw new Error(error.message || 'Invalid status transition')
-    }
-    
-    return await response.json()
-  } catch (error) {
-    console.error('Status update failed:', error)
-    throw error
+  if (newId) {
+    loadProjectCollaborators(newId)
+  } else {
+    // Clear project collaborators and show department members
+    projectCollaborators.value = []
+    form.invitedCollaborators = []
   }
-}
+})
 
 const projects = ref<Array<{ id: string, title: string }>>([])
 
@@ -422,36 +491,14 @@ async function loadProjects() {
   }
 }
 
-
 onMounted(() => {
   loadProjects()
-  console.log('✅ Loaded projects:', projects.value)
-  // Load initial project collaborators if projectId is set
+  loadDepartmentMembers()
   if (form.projectId) {
     loadProjectCollaborators(form.projectId)
   }
 })
-function onToggle(task: Task) {
-  // Determine next status based on current status
-  let nextStatus: string
-  
-  if (task.status === 'unassigned') {
-    nextStatus = 'ongoing' // Default transition from unassigned
-  } else if (task.status === 'ongoing' || task.status === 'under review') {
-    nextStatus = 'completed'
-  } else if (task.status === 'completed') {
-    nextStatus = 'ongoing' // Reopen task
-  }
-  
-  const validation = validateStatusTransition(task, nextStatus)
-  
-  if (!validation.valid) {
-    alert(validation.error) // Or use a better notification system
-    return
-  }
-  
-  emit("toggle", { ...task, status: nextStatus })
-}
+
 function submit() {
   if (!validate()) return
 
@@ -476,10 +523,10 @@ function submit() {
   form.title = ""
   form.description = ""
   form.priority = "5"
-  form.status = "ongoing"
+  form.status = props.user.role_id === 3 ? "ongoing" : "ongoing"
   form.dueDate = ""
-  form.assignedTo = ""
-  form.projectId = props.projectId?.toString() || ""
+  form.assignedTo = props.user.role_id === 3 ? props.user.id : ""
+  form.projectId = ""
   form.invitedCollaborators = []
   projectCollaborators.value = []
   form.isRecurringTask = false
