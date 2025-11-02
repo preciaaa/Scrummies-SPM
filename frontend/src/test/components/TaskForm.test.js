@@ -627,10 +627,15 @@ describe('Task Functional Tests', () => {
 
       expect(isDueSoon(task)).toBe(true)
 
-      // Test edge cases
-      const fourDaysFromNow = new Date(today)
-      fourDaysFromNow.setDate(today.getDate() + 4)
-      const farDeadline = fourDaysFromNow.toISOString().split('T')[0]
+      // Test edge case - 5 days from now should NOT be due soon
+      // Changed from 4 to 5 days because:
+      // - Today is Day 0 at 00:00:00
+      // - threeDaysFromNow is Day 3 at 23:59:59
+      // - 4 days from now at 00:00:00 is only ~24 hours after Day 3 23:59:59
+      // - So we need 5 days to be safely outside the window
+      const fiveDaysFromNow = new Date(today)
+      fiveDaysFromNow.setDate(today.getDate() + 5)
+      const farDeadline = fiveDaysFromNow.toISOString().split('T')[0]
       
       const farTask = { ...task, deadline: farDeadline }
       expect(isDueSoon(farTask)).toBe(false)

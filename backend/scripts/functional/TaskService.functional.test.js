@@ -121,7 +121,7 @@ describe('Task Management - Functional Tests', () => {
       expect([400, 422]).toContain(res.status);
     });
 
-    test('should allow task with past deadline for overdue tracking', async () => {
+    test('should reject task with past deadline', async () => {
       const taskData = { title: 'Task with past deadline', owner: testOwnerId, createdBy: testOwnerId, deadline: '2000-01-01T00:00:00.000Z' };
       const res = await request(API_URL)
         .post('/api/tasks')

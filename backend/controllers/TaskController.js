@@ -22,9 +22,47 @@ class TaskController {
     this.handleError = this.handleError.bind(this);
     this.getTasksByProjectMembership = this.getTasksByProjectMembership.bind(this);
     this.getDepartmentUsers = this.getDepartmentUsers.bind(this);
+    this.getCompanyTasks = this.getCompanyTasks.bind(this);
+    this.getCompanyEmployees = this.getCompanyEmployees.bind(this);
 
   }
+  async getCompanyTasks(req, res) {
+    try {
+      const { userId } = req.params;
 
+      // Verify user is in HR department
+      const isHR = await this.taskService.isHRUser(userId);
+
+      if (!isHR) {
+        return res.status(403).json({
+          error: 'Access denied. Only HR department can view company-wide tasks.'
+        });
+      }
+
+      const tasks = await this.taskService.getAllCompanyTasks();
+      res.json({ tasks });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+  async getCompanyEmployees(req, res) {
+    try {
+      const { userId } = req.params;
+      const isHR = await this.taskService.isHRUser(userId);
+
+      if (!isHR) {
+        return res.status(403).json({
+          error: 'Access denied. Only HR department can view all company employees.'
+        });
+      }
+
+      const employees = await this.taskService.getAllCompanyEmployees();
+      res.json({ employees });
+    } catch (error) {
+      console.error('Error fetching company employees:', error);
+      res.status(500).json({ error: 'Failed to fetch company employees' });
+    }
+  }
   async getTasksIncludingCollaborator(req, res) {
     try {
       const tasks = await this.taskService.getTasksIncludingCollaborator(req.query.userId);

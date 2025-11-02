@@ -1,6 +1,6 @@
 <template>
   <div class="employees-container">
-    <div class="header-section">
+    <div class="header-section">     
       <h1>Employees Overview</h1>
       
       <!-- Export button - only visible to managers -->
@@ -326,7 +326,30 @@ const notification = ref({
   message: '',
   type: 'success'
 })
+const hrTestResult = ref(null);
 
+async function testHREndpoint() {
+  try {
+    const user = fullUserProfile.value;
+    if (!user) {
+      hrTestResult.value = { success: false, message: 'No user loaded' };
+      return;
+    }
+    
+    const response = await axios.get(`http://localhost:5000/api/tasks/company/${user.id}`);
+    hrTestResult.value = { 
+      success: true, 
+      message: `✅ Success! Loaded ${response.data.tasks?.length || 0} company tasks` 
+    };
+
+  } catch (error) {
+    hrTestResult.value = { 
+      success: false, 
+      message: `❌ Error: ${error.response?.data?.error || error.message}` 
+    };
+    console.error('HR Endpoint Test Failed:', error);
+  }
+}
 // Store all fetched tasks keyed by employee ID
 const employeeTasksMap = ref({})
 
@@ -341,7 +364,6 @@ async function fetchCurrentUserProfile() {
     profileLoading.value = true
     const res = await axios.get(`http://localhost:5000/api/profiles/${userIdFromStorage}`)
     fullUserProfile.value = res.data.profile
-    console.log('Loaded full user profile:', fullUserProfile.value)
   } catch (error) {
     console.error('Error fetching user profile:', error)
   } finally {
@@ -357,18 +379,14 @@ async function getProjectsForCurrentUser() {
     const userId = fullUserProfile.value?.id
     if (!userId) return []
     
-    console.log(`🔍 Fetching projects for user ${userId}`)
-    
     const response = await axios.get('http://localhost:5000/api/projects')
     const allProjects = response.data.projects || []
     
-    console.log(`📦 Total projects in system: ${allProjects.length}`)
     
     const ownedProjectIds = allProjects
       .filter(p => p.owner === userId)
       .map(p => p.id)
     
-    console.log(`👑 User owns ${ownedProjectIds.length} projects:`, ownedProjectIds)
     
     const collaboratorProjectIds = []
     
@@ -388,10 +406,8 @@ async function getProjectsForCurrentUser() {
       }
     }
     
-    console.log(`🤝 User collaborates on ${collaboratorProjectIds.length} projects:`, collaboratorProjectIds)
     
     const allProjectIds = [...ownedProjectIds, ...collaboratorProjectIds]
-    console.log(`✅ Total projects user is in: ${allProjectIds.length}`, allProjectIds)
     
     return allProjectIds
   } catch (error) {
@@ -405,7 +421,6 @@ async function getProjectTeammates(projectIds, currentUserId) {
   try {
     const teammateIds = new Set()
     
-    console.log(`🔍 Fetching teammates from ${projectIds.length} projects for user ${currentUserId}`)
     
     for (const projectId of projectIds) {
       try {
@@ -417,13 +432,10 @@ async function getProjectTeammates(projectIds, currentUserId) {
           console.warn(`⚠️ Project ${projectId} not found`)
           continue
         }
-        
-        console.log(`📦 Project ${projectId} - Owner: ${project.owner}`)
-        
+                
         // Add project owner
         if (project.owner && project.owner !== currentUserId) {
           teammateIds.add(project.owner)
-          console.log(`  ✅ Added owner: ${project.owner}`)
         }
         
         // Get collaborators from the API
@@ -431,12 +443,10 @@ async function getProjectTeammates(projectIds, currentUserId) {
           const collabRes = await axios.get(`http://localhost:5000/api/projects/${projectId}/collaborators`)
           const collaborators = collabRes.data.collaborators || []
           
-          console.log(`  👥 Found ${collaborators.length} collaborators`)
           
           collaborators.forEach(collab => {
             if (collab.id && collab.id !== currentUserId) {
               teammateIds.add(collab.id)
-              console.log(`    ✅ Added collaborator: ${collab.id} (${collab.fullname})`)
             }
           })
         } catch (collabError) {
@@ -447,11 +457,9 @@ async function getProjectTeammates(projectIds, currentUserId) {
       }
     }
     
-    console.log(`\n👥 Total unique teammates found: ${teammateIds.size}`)
-    console.log(`📋 Teammate IDs:`, Array.from(teammateIds))
+ 
     
     if (teammateIds.size === 0) {
-      console.log('ℹ️ No teammates to fetch profiles for')
       return []
     }
     
@@ -461,9 +469,9 @@ async function getProjectTeammates(projectIds, currentUserId) {
     
     const teammateProfiles = allProfiles.filter(p => teammateIds.has(p.id))
     
-    console.log(`✅ Fetched ${teammateProfiles.length} teammate profiles:`)
+
     teammateProfiles.forEach(p => {
-      console.log(`  - ${p.fullname} (${p.id})`)
+    
     })
     
     return teammateProfiles
@@ -485,81 +493,92 @@ async function fetchEmployees() {
       4: 'Intern'
     };
 
-    console.log(`\n========================================`)
-    console.log(`👤 Current user: ${user.fullname}`)
-    console.log(`   ID: ${user.id}`)
-    console.log(`   Role ID: ${user.role_id} (${roleMap[user.role_id]})`)
-    console.log(`   Department: ${user.department_id}`)
-    console.log(`========================================\n`)
+   
 
-    const res = await axios.get('http://localhost:5000/api/profiles');
-    let allProfiles = res.data.profiles || [];
+    // Check if user is HR (department_id === 3)
+    const isHR = user.department_id === 3;
+
+    let allProfiles = [];
+
+    if (isHR) {
+      // HR: Fetch all company employees
+     
+      const res = await axios.get(`http://localhost:5000/api/tasks/company/${user.id}/employees`);
+      allProfiles = res.data.employees || [];
+      
     
-    console.log(`📋 Total profiles fetched: ${allProfiles.length}`)
-
-    if (user.role_id === 1) {
-      allProfiles = allProfiles.filter(
-        p => p.id !== user.id && p.department_id === user.department_id && p.role_id !== 1
-      );
-      console.log(`🔹 Director view: Showing ${allProfiles.length} profiles (department members, excluding self and other directors)`)
-    } else if (user.role_id === 2) {
-      allProfiles = allProfiles.filter(
-        p => p.id !== user.id && p.role_id >= 3 && p.department_id === user.department_id
-      );
-      console.log(`🔹 Manager view: Showing ${allProfiles.length} profiles (employees/interns, excluding self)`)
     } else {
-      console.log(`🔹 Employee/Intern view: Fetching project teammates...\n`)
-      
-      const projectIds = await getProjectsForCurrentUser();
-      console.log(`\n📊 User is in ${projectIds.length} projects`)
-      
-      if (projectIds.length > 0) {
-        const teammates = await getProjectTeammates(projectIds, user.id);
-        
-        console.log(`\n📊 Summary:`)
-        console.log(`   - Projects: ${projectIds.length}`)
-        console.log(`   - Teammates found: ${teammates.length}`)
-        
-        const teammateIds = new Set(teammates.map(t => t.id));
-        
-        if (teammateIds.has(user.id)) {
-          console.warn(`⚠️ WARNING: Current user ${user.id} was in teammates set, removing...`)
-          teammateIds.delete(user.id)
-        }
-        
-        allProfiles = allProfiles.filter(p => teammateIds.has(p.id));
-        console.log(`\n✅ Final: Showing ${allProfiles.length} teammates (excluding self)`)
+      // Non-HR: Use existing logic
+      const res = await axios.get('http://localhost:5000/api/profiles');
+      allProfiles = res.data.profiles || [];
+  
+
+      if (user.role_id === 1) {
+        allProfiles = allProfiles.filter(
+          p => p.id !== user.id && p.department_id === user.department_id && p.role_id !== 1
+        );
+      } else if (user.role_id === 2) {
+        allProfiles = allProfiles.filter(
+          p => p.id !== user.id && p.role_id >= 3 && p.department_id === user.department_id
+        );
       } else {
-        allProfiles = [];
-        console.log(`\nℹ️ User has no projects, showing nobody`)
+        
+        const projectIds = await getProjectsForCurrentUser();
+        
+        if (projectIds.length > 0) {
+          const teammates = await getProjectTeammates(projectIds, user.id);
+          
+       
+          const teammateIds = new Set(teammates.map(t => t.id));
+          
+          if (teammateIds.has(user.id)) {
+            console.warn(`⚠️ WARNING: Current user ${user.id} was in teammates set, removing...`)
+            teammateIds.delete(user.id)
+          }
+          
+          allProfiles = allProfiles.filter(p => teammateIds.has(p.id));
+        } else {
+          allProfiles = [];
+        }
       }
     }
 
     employees.value = allProfiles
       .filter(p => p.id !== user.id)
-      .map(p => ({
-        id: p.id,
-        fullname: p.fullname,
-        role_id: p.role_id,
-        role: roleMap[p.role_id] || 'N/A',
-        department_id: p.department_id,
-        department: departments.value.find(d => d.dept_id === p.department_id)?.name || 'N/A'
-      }));
+      .map(p => {
+        // Convert both to numbers for comparison to handle type mismatches
+        const employeeDeptId = parseInt(p.department_id);
+        
+        const deptMatch = departments.value.find(d => {
+          const deptIdNum = parseInt(d.dept_id);
+          return deptIdNum === employeeDeptId;
+        });
+        
+        if (!deptMatch) {
+          console.warn(`⚠️ No department match for ${p.fullname} (dept_id: ${employeeDeptId}). Available: [${departments.value.map(d => d.dept_id).join(', ')}]`);
+        }
+        
+        return {
+          id: p.id,
+          fullname: p.fullname,
+          role_id: p.role_id,
+          role: roleMap[p.role_id] || 'N/A',
+          department_id: p.department_id,
+          department: deptMatch?.name || 'N/A'
+        };
+      });
     
-    console.log(`\n========================================`)
-    console.log(`✅ FINAL EMPLOYEE LIST: ${employees.value.length} employees`)
-    console.log(`========================================`)
-    employees.value.forEach((e, i) => {
-      console.log(`   ${i + 1}. ${e.fullname} (${e.id}) - ${e.role}`)
-    })
-    console.log(`========================================\n`)
+   
+
   } catch (error) {
     console.error('❌ Error fetching employees:', error);
+    if (error.response?.status === 403) {
+      showNotification('Access denied. Only HR can view all company employees.', 'error');
+    }
   } finally {
     loading.value = false;
   }
 }
-
 // Fetch all tasks (for managers/directors) or employee-specific (for employees)
 async function fetchAllTasks() {
   try {
@@ -580,7 +599,6 @@ async function fetchAllTasks() {
     const res = await axios.get(endpoint);
     allTasks.value = res.data.tasks || res.data.task || [];
 
-    console.log(`Fetched ${allTasks.value.length} tasks.`);
   } catch (error) {
     console.error('Error fetching tasks:', error);
     showNotification('Failed to load tasks', 'error');
@@ -601,7 +619,6 @@ async function fetchEmployeeTasks(employeeId) {
     try {
       const projectRes = await axios.get(`http://localhost:5000/api/tasks/user/${employeeId}/projects`);
       projectTasks = projectRes.data.tasks || [];
-      console.log(`📋 Fetched ${projectTasks.length} project tasks for employee ${employeeId}`);
     } catch (projError) {
       console.warn(`Could not fetch project tasks for ${employeeId}:`, projError.message);
       // Continue without project tasks if endpoint fails
@@ -612,7 +629,7 @@ async function fetchEmployeeTasks(employeeId) {
       (t, i, arr) => arr.findIndex(tt => tt.id === t.id) === i
     );
 
-    console.log(`✅ Total tasks for employee ${employeeId}: ${allTasks.length}`);
+
     employeeTasksMap.value[employeeId] = allTasks;
     return allTasks;
   } catch (error) {
@@ -694,15 +711,88 @@ function getTaskBadgeClass(status) {
   return 'status-default'
 }
 
-// Fetch departments
+// Fetch departments (improved: normalize keys + retry once)
 async function fetchDepartments() {
   try {
+
     const res = await axios.get('http://localhost:5000/api/profiles/departments');
-    departments.value = res.data.departments || [];
+    
+    // Try multiple possible response structures
+    let raw = [];
+    if (Array.isArray(res.data)) {
+      // Response is directly an array
+      raw = res.data;
+    } else if (res.data.departments) {
+      // Response is { departments: [...] }
+      raw = res.data.departments;
+    } else if (res.data.department) {
+      // Response is { department: [...] }
+      raw = res.data.department;
+    } else if (res.data.data) {
+      // Response is { data: [...] }
+      raw = Array.isArray(res.data.data) ? res.data.data : [res.data.data];
+    } else {
+      // Last resort: try to extract any array from the response
+      const possibleArray = Object.values(res.data).find(val => Array.isArray(val));
+      if (possibleArray) {
+        raw = possibleArray;
+      }
+    }
+
+
+    // Normalize departments to always have dept_id as number and name
+    departments.value = raw.map(d => {
+      // Try ALL possible ID field names
+      const rawId = d.dept_id ?? d.id ?? d.deptId ?? d.department_id ?? d.departmentId ?? d.dept_Id;
+      
+      // Try ALL possible name field names
+      const rawName = d.name ?? d.department_name ?? d.departmentName ?? d.dept_name ?? d.deptName ?? d.displayName;
+      
+      return {
+        // coerce to number when possible to avoid string/number mismatch
+        dept_id: rawId !== undefined ? parseInt(rawId, 10) : undefined,
+        name: rawName || `Department ${rawId ?? 'Unknown'}`,
+        // keep original for debugging
+        __raw: d
+      }
+    }).filter(d => d.dept_id !== undefined && !isNaN(d.dept_id));
+
+    // If response format unexpected, still set departments to raw (for debug)
+    if (departments.value.length === 0 && raw.length > 0) {
+      console.warn('fetchDepartments: normalized to zero entries — storing raw for debugging');
+      departments.value = raw.map((d, i) => ({
+        dept_id: d.dept_id ? parseInt(d.dept_id, 10) : (d.id ? parseInt(d.id,10) : undefined),
+        name: d.name || `Dept ${i}`,
+        __raw: d
+      }));
+    }
+
+    // retry once if nothing useful returned (maybe transient)
+    if (departments.value.length === 0) {
+      console.warn('fetchDepartments returned empty — retrying once...');
+      await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms before retry
+      try {
+        const retryRes = await axios.get('http://localhost:5000/api/profiles/departments');
+        const retryRaw = retryRes.data.departments || [];
+        departments.value = retryRaw.map(d => ({
+          dept_id: d.dept_id ? parseInt(d.dept_id, 10) : (d.id ? parseInt(d.id,10) : undefined),
+          name: d.name || d.department_name || `Dept ${d.dept_id ?? d.id ?? 'Unknown'}`,
+          __raw: d
+        })).filter(d => d.dept_id !== undefined && !isNaN(d.dept_id));
+      } catch (retryErr) {
+        console.error('fetchDepartments retry failed:', retryErr?.message || retryErr);
+      }
+    }
+
+    
+    // Ensure we return after data is set
+    return departments.value;
   } catch (error) {
-    console.error('Error fetching departments:', error);
+    console.error('❌ Error fetching departments:', error);
+    return [];
   }
 }
+
 
 // Generate report data
 async function generateReportData() {
@@ -1010,7 +1100,6 @@ onMounted(async () => {
   }
 
   await fetchAllTasks()
-  console.log('Initialization complete. Employees:', employees.value.length, 'Tasks:', allTasks.value.length)
 })
 </script>
 

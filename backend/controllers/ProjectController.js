@@ -54,7 +54,6 @@ class ProjectController {
       this.handleError(res, error);
     }
   }
-
   async checkName(req, res) {
     try {
       const exists = await this.projectService.checkNameExists(req.query.title);
