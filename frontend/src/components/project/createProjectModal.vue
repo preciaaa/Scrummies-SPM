@@ -41,13 +41,15 @@
               v-model="form.teamMembers"
               multiple
               class="form-select form-select-multiple"
-              :disabled="isSubmitting"
+              :disabled="isSubmitting || isLoadingMembers"
             >
-              <option v-for="member in departmentMembers" :key="member.id" :value="member.id">
-                {{ member.fullname }}
+              <option v-for="member in allMembers" :key="member.id" :value="member.id">
+                {{ member.fullname }}{{ member.department ? ` (${member.department})` : '' }}
               </option>
             </select>
-            <small class="form-hint">Hold Ctrl/Cmd to select multiple members</small>
+            <small class="form-hint">
+              {{ isLoadingMembers ? 'Loading team members...' : 'Hold Ctrl/Cmd to select multiple members' }}
+            </small>
           </div>
           <button 
             type="submit" 
@@ -90,8 +92,9 @@ export default {
         description: '',
         teamMembers: [],
       },
-      departmentMembers: [],
+      allMembers: [],
       isSubmitting: false,
+      isLoadingMembers: false,
       alertMessage: '',
       alertType: '',
     };
@@ -99,33 +102,71 @@ export default {
   watch: {
     visible(newVal) {
       if (newVal) {
-        this.loadDepartmentMembers();
+        this.loadAllMembers();
         this.alertMessage = '';
         this.alertType = '';
       }
     },
   },
   methods: {
-    async loadDepartmentMembers() {
-      const userId = this.currentUser?.id;
+    async loadAllMembers() {
+      this.isLoadingMembers = true;
       
-      if (!userId) {
-        console.warn('⚠️ No user ID found');
-        return;
-      }
-
       try {
-        const profileResponse = await fetch(`/api/profiles/${userId}`);
-        if (profileResponse.ok) {
-          const profileData = await profileResponse.json();
-          const departmentId = profileData.profile.department_id;
-          
-          const deptResponse = await fetch(`/api/profiles/department/${departmentId}`);
-          const deptData = await deptResponse.json();
-          this.departmentMembers = deptData.profiles || [];
+        // Fetch all profiles from all departments
+        const response = await fetch('/api/profiles');
+        
+        if (!response.ok) {
+          throw new Error('Failed to fetch team members');
         }
+        
+        const data = await response.json();
+        
+        // Get department names for display
+        const departmentsResponse = await fetch('/api/profiles/departments');
+        const departmentsData = await departmentsResponse.json();
+        console.log('📊 Departments data:', departmentsData);
+        
+        const departmentMap = {};
+        
+        // The API returns dept_id and name, not id and department_name
+        if (Array.isArray(departmentsData)) {
+          departmentsData.forEach(dept => {
+            departmentMap[dept.dept_id] = dept.name;
+          });
+        }
+        
+        console.log('🗂️ Department map:', departmentMap);
+        
+        // Map profiles with department names and exclude current user
+        const userId = this.getUserId();
+        console.log('👤 Current user ID:', userId);
+        console.log('📋 Raw profiles data:', data.profiles?.slice(0, 2)); // Log first 2 profiles
+        
+        this.allMembers = (data.profiles || [])
+          .filter(profile => profile.id !== userId)
+          .map(profile => ({
+            id: profile.id,
+            fullname: profile.fullname || 'Unknown User',
+            department: departmentMap[profile.department_id] || null
+          }))
+          .sort((a, b) => {
+            // Sort by department first, then by name
+            if (a.department && b.department) {
+              const deptCompare = a.department.localeCompare(b.department);
+              if (deptCompare !== 0) return deptCompare;
+            }
+            return a.fullname.localeCompare(b.fullname);
+          });
+          
+        console.log('✅ Loaded team members from all departments:', this.allMembers.length);
+        console.log('👥 Sample members:', this.allMembers.slice(0, 3)); // Log first 3 members
+        
       } catch (error) {
-        console.error('❌ Error loading department members:', error);
+        console.error('❌ Error loading team members:', error);
+        this.showAlert('Failed to load team members', 'error');
+      } finally {
+        this.isLoadingMembers = false;
       }
     },
 
@@ -258,8 +299,6 @@ export default {
   },
 };
 </script>
-
-
 <style scoped>
 /* Alert styles */
 .alert {

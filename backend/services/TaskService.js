@@ -255,7 +255,7 @@ class TaskService {
 
   async validateProjectAccess(projectId, userId) {
     if (!projectId) return;
-    
+
     const { data: project, error: projectError } = await this.supabase
       .from('project')
       .select('id, owner')
@@ -767,7 +767,74 @@ class TaskService {
     }
     return { message: 'Collaborator removed successfully' };
   }
+  // Check if user is in HR department
+  async isHRUser(userId) {
+    const { data, error } = await this.supabase
+      .from('profiles')
+      .select('department_id')
+      .eq('id', userId)
+      .single();
 
+    if (error) {
+      throw this.createError('User not found', 404);
+    }
+
+    return data.department_id === 3; // HR department
+  }
+
+  // Get all tasks across the company (for HR)
+  async getAllCompanyTasks() {
+    const { data, error } = await this.supabase
+      .from('task')
+      .select(`
+      *,
+      project:project_id ( title ),
+      assignTo:owner ( id, fullname ),
+      collaborators:task_collaborator (
+        collaborator:collaborator_id ( id, fullname )
+      )
+    `)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw this.createError(error.message, error.status || 500);
+    }
+
+    // Flatten collaborator data
+    return (data || []).map(task => ({
+      ...task,
+      collaborators: task.collaborators?.map(c => c.collaborator) || []
+    }));
+  }
+
+  // Get all employees across the company (for HR)
+  async getAllCompanyEmployees() {
+    const { data, error } = await this.supabase
+      .from('profiles')
+      .select(`
+      id,
+      fullname,
+      email,
+      role_id,
+      department_id,
+      department (
+        dept_id,
+        name
+      )
+    `);
+
+    if (error) {
+      console.error('Error fetching company employees:', error);
+      throw error;
+    }
+
+    // Flatten department data for easier frontend use
+    return data.map(emp => ({
+      ...emp,
+      department_name: emp.department?.name || 'N/A',
+      dept_id: emp.department?.dept_id || emp.department_id,
+    }));
+  }
   // Remove collaborator from all subtasks of a parent task
   async removeCollaboratorFromSubtasks(parentTaskId, collaboratorId) {
     if (!parentTaskId) {
