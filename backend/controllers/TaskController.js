@@ -247,31 +247,43 @@ class TaskController {
       const taskId = req.params.id;
       const updates = req.body;
 
+      // Get updatedBy from query params (sent by frontend to avoid DB schema issues)
+      const updatedBy = req.query.updatedBy || updates.updatedBy;
+
       // Get the task before update
       const oldTask = await this.taskService.getByIdEnriched(taskId);
 
       // Update the task
       const task = await this.taskService.updateTask(taskId, updates);
 
-      // ✅ Check if status changed
-      if (updates.status && updates.status !== oldTask.status) {
+      // Check if this is actually a subtask (has parent_task_id)
+      const isSubtask = oldTask.parent_task_id !== null && oldTask.parent_task_id !== undefined;
+
+      // Determine the user who made the update
+      let userId = updatedBy;
+      if (!userId) {
+        console.warn(`⚠️ Missing updatedBy in task update for task ${taskId}. Falling back to owner ${oldTask.owner}`);
+        userId = oldTask.owner;
+      }
+
+      // ✅ Check if status changed (only log for main tasks, not subtasks)
+      if (updates.status && updates.status !== oldTask.status && !isSubtask) {
         try {
           await this.activityService.logActivity({
             type: 'status_change',
             description: `Changed status from "${oldTask.status}" to "${updates.status}" for task "${task.title}"`,
             taskId: task.id,
-            userId: updates.updatedBy || oldTask.owner
+            userId: userId
           });
         } catch (activityError) {
           console.error('Failed to log status change activity:', activityError);
         }
       }
 
-      // Log general task update if other fields changed
-      const otherChanges = Object.keys(updates).filter(key => key !== 'status');
-      if (otherChanges.length > 0) {
+      // Log general task update if other fields changed (only for main tasks, not subtasks)
+      const otherChanges = Object.keys(updates).filter(key => key !== 'status' && key !== 'updatedBy');
+      if (otherChanges.length > 0 && !isSubtask) {
         try {
-          let description = `Updated task "${task.title}"`;
           const changes = [];
 
           if (updates.title && updates.title !== oldTask.title) {
@@ -288,15 +300,15 @@ class TaskController {
           }
 
           if (changes.length > 0) {
-            description = `Updated ${changes.join(', ')} for task "${task.title}"`;
+            const description = `Updated ${changes.join(', ')} for task "${task.title}"`;
+            
+            await this.activityService.logActivity({
+              type: 'task_update',
+              description: description,
+              taskId: task.id,
+              userId: userId
+            });
           }
-
-          await this.activityService.logActivity({
-            type: 'task_update',
-            description: description,
-            taskId: task.id,
-            userId: updates.updatedBy || oldTask.owner
-          });
         } catch (activityError) {
           console.error('Failed to log task update activity:', activityError);
         }
@@ -350,20 +362,78 @@ class TaskController {
 
   async updateSubtask(req, res) {
     try {
-      const subtask = await this.taskService.updateSubtask(req.params.id, req.body);
+      const subtaskId = req.params.id;
+      const updates = req.body;
+
+      // Get updatedBy from query params (sent by frontend to avoid DB schema issues)
+      const updatedBy = req.query.updatedBy || updates.updatedBy;
+
+      // Get the subtask before update
+      const oldSubtask = await this.taskService.getByIdEnriched(subtaskId);
+
+      // Update the subtask
+      const subtask = await this.taskService.updateSubtask(subtaskId, updates);
       
-      // Log activity for subtask update
-      if (req.body.updatedBy) {
+      // Determine the user who made the update
+      // Priority: 1) updatedBy from query/request, 2) fallback to owner with warning
+      let userId = updatedBy;
+      
+      if (!userId) {
+        console.warn(`⚠️ Missing updatedBy in subtask update for subtask ${subtaskId}. Falling back to owner ${oldSubtask.owner}`);
+        userId = oldSubtask.owner;
+      }
+      
+      // ✅ Check if status changed
+      if (updates.status && updates.status !== oldSubtask.status) {
         try {
           await this.activityService.logActivity({
             type: 'subtask_action',
-            description: `Updated subtask "${subtask.title}"`,
-            taskId: req.params.id,
-            userId: req.body.updatedBy
+            description: `Changed subtask "${subtask.title}" status from "${oldSubtask.status}" to "${updates.status}"`,
+            taskId: subtaskId,
+            userId: userId
           });
         } catch (activityError) {
+          console.error('Failed to log subtask status change activity:', activityError);
+        }
+      }
+
+      // Log general subtask update if other fields changed
+      const otherChanges = Object.keys(updates).filter(key => 
+        key !== 'status' && key !== 'updatedBy' && key !== 'assignerId'
+      );
+      
+      if (otherChanges.length > 0) {
+        try {
+          const changes = [];
+
+          if (updates.title && updates.title !== oldSubtask.title) {
+            changes.push(`title to "${updates.title}"`);
+          }
+          if (updates.description && updates.description !== oldSubtask.description) {
+            changes.push('description');
+          }
+          if (updates.priority && updates.priority !== oldSubtask.priority) {
+            changes.push(`priority to ${updates.priority}`);
+          }
+          if (updates.deadline && updates.deadline !== oldSubtask.deadline) {
+            changes.push('deadline');
+          }
+          if (updates.owner && updates.owner !== oldSubtask.owner) {
+            changes.push('owner');
+          }
+
+          if (changes.length > 0) {
+            const description = `Updated ${changes.join(', ')} for subtask "${subtask.title}"`;
+            
+            await this.activityService.logActivity({
+              type: 'subtask_action',
+              description: description,
+              taskId: subtaskId,
+              userId: userId
+            });
+          }
+        } catch (activityError) {
           console.error('Failed to log subtask update activity:', activityError);
-          // Don't fail the whole request if activity logging fails
         }
       }
       

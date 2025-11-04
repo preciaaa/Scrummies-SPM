@@ -521,10 +521,13 @@ async function save() {
 
     // Use correct endpoint based on task type
     const endpoint = isSubtask.value 
-      ? `http://localhost:5000/api/tasks/subtask/${updatedTask.id}`
-      : `http://localhost:5000/api/tasks/${updatedTask.id}`;
+      ? `/api/tasks/subtask/${updatedTask.id}`
+      : `/api/tasks/${updatedTask.id}`;
 
-    const res = await fetch(endpoint, {
+    // Add updatedBy as a query parameter instead of in the body to avoid database schema issues
+    const urlWithUser = `${endpoint}?updatedBy=${encodeURIComponent(props.currentUserId)}`;
+
+    const res = await fetch(urlWithUser, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(apiPayload),
@@ -561,7 +564,7 @@ async function save() {
 
       for (const receivedBy of notifyIds) {
         try {
-          await fetch('http://localhost:5000/api/notifications', {
+          await fetch('/api/notifications', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
