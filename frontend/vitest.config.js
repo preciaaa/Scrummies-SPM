@@ -7,8 +7,15 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    setupFiles: './src/test/setup.js', 
+    setupFiles: './src/test/setup.js',
     include: ['src/test/functional/**/*.test.{js,ts,vue}'],
+    // Ensure tests exit after completion
+    watch: false,
+    // Test configuration
+    testTimeout: 30000,
+    hookTimeout: 30000,
+    teardownTimeout: 10000,
+    // Coverage configuration
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'json'],

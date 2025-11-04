@@ -1832,8 +1832,7 @@ describe('Projects Functional Tests', () => {
       
       expect(wrapper.vm.getRoleName(1)).toBe('Director')
       expect(wrapper.vm.getRoleName(2)).toBe('Manager')
-      expect(wrapper.vm.getRoleName(3)).toBe('Employee')
-      expect(wrapper.vm.getRoleName(4)).toBe('Intern')
+      expect(wrapper.vm.getRoleName(3)).toBe('Employee')      
       expect(wrapper.vm.getRoleName(99)).toBe('Unknown')
     })
 

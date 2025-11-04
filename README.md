@@ -55,17 +55,18 @@ docker compose up
 
 ### Run functional tests
 ```sh
-# Depending on which folder you want to run your functional tests, cd into frontend/backend accordingly
+# Frontend tests
 cd frontend
+npm run test                  # Run tests (auto-exits after completion)
+npm run test:watch            # Run tests in watch mode
+npm run test:coverage         # Run tests with coverage report
+start coverage\index.html     # View coverage report in browser
 
-# Running the test itself
-npm run test
-
-# Running normal coverage test
-npm run test:coverage
-
-# Running the coverage report in html
-start frontend\coverage\index.html
+# Backend tests
+cd backend
+npm run test                  # Run all tests (auto-exits after completion)
+npm run test:coverage         # Run tests with coverage report
+start coverage\lcov-report\index.html     # View coverage report in browser
 ```
 
 ### Run backend integration tests
