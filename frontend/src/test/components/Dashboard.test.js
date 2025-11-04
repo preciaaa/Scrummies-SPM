@@ -48,7 +48,7 @@ describe('Dashboard.vue', () => {
       global: {
         stubs: {
           HeaderBar: true,
-          ActivityLog: true,
+          Activity: true,
           TeamTasks: true,
           TaskStats: true,
           TaskForm: true,

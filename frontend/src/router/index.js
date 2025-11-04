@@ -18,6 +18,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/activity',
+      name: 'activity',
+      component: () => import('../components/Activity.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/employees',
       name: 'employees',
       component: () => import('../components/Employees.vue'),

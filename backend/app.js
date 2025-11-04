@@ -9,6 +9,7 @@ import projectRoutes from './routes/projects.js';
 import reportRoutes from './routes/reports.js';
 import commentRoutes from './routes/comments.js';
 import notificationRoutes from './routes/notifications.js';
+import activityRoutes from './routes/activity.js';
 
 const app = express();
 
@@ -26,5 +27,6 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/activities', activityRoutes);
 
 export default app;

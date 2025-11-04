@@ -3,8 +3,8 @@
     <HeaderBar :user="user" :activeTab="activeTab" @switchTab="activeTab = $event" />
 
     <main class="container-fluid flex-grow-1 py-4">
-      <ActivityLog v-if="activeTab === 'activity'" :entries="allAuditEntries" />
-      <div v-else>
+      <!-- <ActivityLog v-if="activeTab === 'activity'" :entries="allAuditEntries" />
+      <div v-else> -->
         <TaskStats :cards="statsCards" />
 
         <!-- Enhanced Search and Filter Bar -->
@@ -116,7 +116,7 @@
             />
           </div>
         </div>
-      </div>
+      <!-- </div> -->
     </main>
 
     <!-- Modals -->
@@ -144,7 +144,7 @@ import { ref, onMounted, computed, watch } from "vue"
 import axios from "axios"
 
 import HeaderBar from "@/components/dashboard/HeaderBar.vue"
-import ActivityLog from "@/components/dashboard/ActivityLog.vue"
+// import ActivityLog from "@/components/dashboard/ActivityLog.vue"
 import TaskStats from "@/components/dashboard/TaskStats.vue"
 import TaskForm from "@/components/dashboard/TaskForm.vue"
 import TaskList from "@/components/dashboard/TaskList.vue"

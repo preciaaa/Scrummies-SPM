@@ -124,13 +124,14 @@ async function handleLogout() {
 </script>
 
 <template>
-    <div id="app">
+    <div id="app">x
         <!-- Header -->
         <header v-if="isAuthenticated && !loading" class="app-header">
             <div class="container">
                 <h1 class="brand">Smart Task Management System</h1>
                 <nav class="nav-links">
                     <router-link to="/home">Home</router-link>
+                    <router-link to="/activity">Activity</router-link>
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
                     <router-link to="/reports"> Reports </router-link>
