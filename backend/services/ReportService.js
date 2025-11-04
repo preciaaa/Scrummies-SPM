@@ -2369,8 +2369,8 @@ class ReportService {
   }
 
   /**
-   * Generate organization-wide summary report for HR and Admin
-   * Access: HR and Admin department only (department_id = 3)
+   * Generate organization-wide summary report for HR and Admin / MD
+   * Access: HR and Admin department / MD only (department_id = 3, 0)
    */
   async generateOrganizationSummaryReport(filters) {
     try {
@@ -2438,7 +2438,7 @@ class ReportService {
         trends,
         filters: { fromDate, toDate },
         generatedAt: new Date().toISOString(),
-        generatedFor: 'HR and Admin Department'
+        generatedFor: 'HR and Admin Department or MD'
       };
     } catch (error) {
       console.error('❌ Error generating organization summary:', error);

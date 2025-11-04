@@ -152,7 +152,7 @@ export function useCalendarService() {
           const response = await apiService.getProjectCollaborators(targetProjectId)
           const collaboratorPayload = response?.data || response
           const backendCollaborators = collaboratorPayload?.collaborators || []
-          const ROLE_NAME_MAP = { 1: 'Director', 2: 'Manager', 3: 'Employee', 4: 'Intern' }
+          const ROLE_NAME_MAP = { 1: 'Director', 2: 'Manager', 3: 'Employee'}
 
           backendCollaborators.forEach(collab => {
             if (!collab?.id) {

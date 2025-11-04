@@ -27,6 +27,17 @@ function createSupabaseMock({ data = [], error = null } = {}) {
   return chain;
 }
 
+// Mock NotificationService used inside TaskService
+jest.unstable_mockModule('../../services/NotificationService.js', () => {
+  return {
+    default: jest.fn().mockImplementation(() => ({
+      createTaskAssignmentNotification: jest.fn(),
+      createTaskReassignmentNotification: jest.fn(),
+      createSubtaskReassignmentNotification: jest.fn(),
+    })),
+  };
+});
+
 // -----------------------------------------------
 // Recurring Task Tests
 describe('Recurring Task Operations', () => {
@@ -310,6 +321,42 @@ describe('TaskService', () => {
         project_id: 1,
       })).rejects.toThrow('You are not a collaborator of this project');
     });
+
+    test('sends notification when creating a task for another user', async () => {
+      const mockNotificationService = {
+        createTaskAssignmentNotification: jest.fn(),
+      };
+
+      const supabaseMock = {
+        from: jest.fn().mockReturnValue({
+          insert: jest.fn().mockReturnValue({
+            select: jest.fn().mockReturnValue({
+              single: jest.fn().mockResolvedValue({
+                data: { id: 1, title: 'Task' },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      };
+
+      const service = new TaskService({ supabase: supabaseMock });
+      service.notificationService = mockNotificationService;
+
+      jest.spyOn(service, 'validateProjectAccess').mockResolvedValue(true);
+
+      await service.createTask({
+        title: 'Notify Task',
+        createdBy: 'u1',
+        owner: 'u2',
+        project_id: 1,
+      });
+
+      // ✅ Fixed expectation — matches actual call signature (taskId, createdBy, owner)
+      expect(mockNotificationService.createTaskAssignmentNotification).toHaveBeenCalledWith(
+        1, 'u1', 'u2'
+      );
+    });
   });
 
   // -----------------------------------------------
@@ -336,6 +383,60 @@ describe('TaskService', () => {
       expect(result.last_updated).toBeDefined();
       expect(result.id).toBe(1);
     });
+
+    test('sends notification when assigning task to another user', async () => {
+      const mockNotificationService = {
+      createTaskAssignmentNotification: jest.fn(),
+      };
+
+      const supabaseMock = {
+        from: jest.fn((table) => {
+          if (table === 'profiles') {
+            return {
+              select: jest.fn(() => ({
+                eq: jest.fn(() => ({
+                  single: jest.fn().mockResolvedValue({
+                    data: { id: 'u1', fullname: 'User One', role_id: 10, department_id: 'D1' },
+                    error: null,
+                  }),
+                })),
+              })),
+            };
+          }
+      if (table === 'role') {
+        return {
+        select: jest.fn(() => ({
+          eq: jest.fn(() => ({
+            single: jest.fn().mockResolvedValue({
+              data: { name: 'Manager' },
+              error: null,
+            }),
+          })),
+        })),
+        };
+      }
+      if (table === 'task') {
+        return {
+          update: jest.fn(() => ({
+            eq: jest.fn(() => ({
+              select: jest.fn(() => ({
+                single: jest.fn().mockResolvedValue({ data: { id: 10, owner: 'u2' }, error: null }),
+              })),
+            })),
+          })),
+        };
+      }
+      return {};
+      }),
+      };
+
+      const service = new TaskService({ supabase: supabaseMock, notificationService: mockNotificationService });
+
+      // ✅ Correct object parameter signature
+      await service.assignTask({ taskId: 10, newOwnerId: 'u2', assignerId: 'u1' });
+
+      expect(mockNotificationService.createTaskAssignmentNotification).toHaveBeenCalledWith(10, 'u1', 'u2');
+      });
 
     test('throws error if update fails', async () => {
       const supabaseMock = {
@@ -456,5 +557,59 @@ describe('TaskService', () => {
       supabaseClient.from.mockReturnValue(createSupabaseMock({ error: { message: 'Subtask query failed', status: 404 } }));
       await expect(service.updateSubtask(3, {})).rejects.toThrow('Subtask query failed');
     });
+  });
+
+  test('sends notification when subtask owner changes', async () => {
+    const mockNotificationService = {
+    createTaskAssignmentNotification: jest.fn(),
+    };
+
+    const supabaseMock = {
+      from: jest.fn((table) => {
+      if (table === 'task') {
+      return {
+        select: jest.fn(() => ({
+          eq: jest.fn(() => ({
+            single: jest
+            .fn()
+            // First call: fetch current subtask
+            .mockResolvedValueOnce({ data: { owner: 'oldUser', parent_task_id: 1 }, error: null })
+            // Second call: update subtask
+            .mockResolvedValueOnce({ data: { id: 1, owner: 'newUser' }, error: null }),
+            })),
+          })),
+          update: jest.fn(() => ({
+            eq: jest.fn(() => ({
+              select: jest.fn(() => ({
+              single: jest.fn().mockResolvedValue({ data: { id: 1, owner: 'newUser' }, error: null }),
+              })),
+            })),
+          })),
+          };
+        }
+        if (table === 'profiles') {
+          return {
+            select: jest.fn(() => ({
+              eq: jest.fn(() => ({ single: jest.fn().mockResolvedValue({ data: { id: 'oldUser', role_id: 1, department_id: 2 }, error: null }) })),
+            })),
+          };
+        }
+        if (table === 'role') {
+        return {
+          select: jest.fn(() => ({
+            eq: jest.fn(() => ({ single: jest.fn().mockResolvedValue({ data: { name: 'Admin' }, error: null }) })),
+          })),
+        };
+        }
+        return {};
+        }),
+      };
+
+    const service = new TaskService({ supabase: supabaseMock, notificationService: mockNotificationService });
+
+    // ✅ Must include assignerId
+    await service.updateSubtask(1, { owner: 'newUser', assignerId: 'oldUser' });
+
+    expect(mockNotificationService.createTaskAssignmentNotification).toHaveBeenCalledWith(1, 'oldUser', 'newUser');
   });
 });

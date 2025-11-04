@@ -296,8 +296,7 @@ export default {
       const roles = {
         1: 'Director',
         2: 'Manager',
-        3: 'Employee',
-        4: 'Intern'
+        3: 'Employee'
       };
       return roles[roleId] || 'Unknown';
     },

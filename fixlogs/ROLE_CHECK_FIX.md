@@ -174,7 +174,7 @@ Look for these messages in browser console:
 3. **Check role_id value:**
    - Look at debug section
    - Role ID should be `1` for directors
-   - Role ID `2` = Manager, `3` = Employee, `4` = Intern
+   - Role ID `2` = Manager, `3` = Employee
 
 4. **Check Vue reactivity:**
    - Open Vue DevTools
@@ -197,7 +197,6 @@ UPDATE profiles SET role_id = 1 WHERE id = 'your-user-id';
 - `1` = Director (can see export button)
 - `2` = Manager
 - `3` = Employee  
-- `4` = Intern
 
 ## Cleanup
 

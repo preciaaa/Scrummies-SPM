@@ -17,8 +17,7 @@ const roleMapping = {
     1: 'director',
     2: 'manager',
     3: 'employee',
-    4: 'intern',
-    5: 'hr'
+    4: 'hr'
 }
 
 const resolvedRole = computed(() => {
@@ -132,33 +131,34 @@ async function handleLogout() {
                 <h1 class="brand">Smart Task Management System</h1>
                 <nav class="nav-links">
                     <router-link to="/home">Home</router-link>
-                    <router-link to="/activity"> Activity </router-link>
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
                     <router-link to="/reports"> Reports </router-link>
                     <div v-if="calendarMenu.type === 'dropdown'" class="nav-dropdown"
-                        @mouseenter="calendarMenuOpen = true" @mouseleave="handleDropdownLeave">
-                        <button type="button" class="dropdown-toggle" :class="{ active: isCalendarRouteActive }"
-                            @click="calendarMenuOpen = !calendarMenuOpen">
-                            <span>Calendar</span>
-                            <svg class="dropdown-icon" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"
+                        @mouseenter="calendarMenuOpen = true"
+                        @mouseleave="calendarMenuOpen = false">
+                        <button type="button" class="dropdown-toggle" :class="{ active: isCalendarRouteActive }">
+                            Calendar
+                            <svg class="dropdown-icon" width="10" height="10" viewBox="0 0 12 12"
                                 :class="{ open: calendarMenuOpen }">
                                 <path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" />
                             </svg>
                         </button>
-                        <div v-if="calendarMenuOpen" class="dropdown-menu" @mouseenter="calendarMenuOpen = true">
-                            <router-link v-for="item in calendarMenu.items" :key="item.name" class="dropdown-item"
-                                :class="{ active: route.name === item.name }" :to="{ name: item.name }"
-                                @click="calendarMenuOpen = false">
-                                {{ item.label }}
-                            </router-link>
-                        </div>
+                        <transition name="fade">
+                            <div v-if="calendarMenuOpen" class="dropdown-menu">
+                                <router-link v-for="item in calendarMenu.items" :key="item.name"
+                                    class="dropdown-item"
+                                    :to="{ name: item.name }">
+                                    {{ item.label }}
+                                </router-link>
+                            </div>
+                        </transition>
                     </div>
                     <router-link v-else :to="{ name: calendarMenu.name }"
                         :class="{ 'router-link-exact-active': isCalendarRouteActive }">
                         Calendar
                     </router-link>
-                    <router-link to="/role-test" class="test-link">🧪 Role Test</router-link>
+                    <!-- <router-link to="/role-test" class="test-link">🧪 Role Test</router-link> -->
                     <span v-if="userProfile" class="user-greeting">Welcome, {{ userProfile.fullname }}!</span>
                     <Notification :user-id="userProfile.id" />
                     <a href="#" @click.prevent="handleLogout">Logout</a>
@@ -248,8 +248,7 @@ a {
 
 .dropdown-toggle:hover,
 .dropdown-toggle.active {
-    color: #e0e7ff;
-    font-weight: 600;
+    color: #a5b4fc;
 }
 
 .dropdown-toggle::after {
@@ -298,9 +297,8 @@ a {
 }
 
 .dropdown-item.active {
-    background-color: #f1f3f4;
+    background-color: #dbeafe;
     color: #1a2340;
-    font-weight: 600;
 }
 
 .dropdown-menu .dropdown-item,
@@ -317,8 +315,7 @@ a {
 
 .nav-links a:hover,
 .nav-links a.router-link-exact-active {
-    color: #e0e7ff;
-    font-weight: 600;
+    color: #a5b4fc;
 }
 
 .user-greeting {

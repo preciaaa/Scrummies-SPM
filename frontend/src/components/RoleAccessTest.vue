@@ -214,11 +214,6 @@ const availableRoles = Object.values(ROLES)
 // Role hierarchy and permissions
 const roleHierarchy = [
   {
-    name: ROLES.INTERN,
-    level: 0,
-    permissions: ['view_own_tasks', 'create_tasks']
-  },
-  {
     name: ROLES.EMPLOYEE,
     level: 1,
     permissions: ['view_own_tasks', 'create_tasks', 'view_projects']
@@ -304,7 +299,6 @@ function switchTestRole(role) {
 // Get role styling - matches the organizational color scheme
 function getRoleBadgeClass(role) {
   const classes = {
-    [ROLES.INTERN]: 'bg-secondary',            // Gray
     [ROLES.EMPLOYEE]: 'bg-warning text-dark',  // Yellow
     [ROLES.MANAGER]: 'bg-danger',              // Red  
     [ROLES.DIRECTOR]: 'bg-success',            // Green
@@ -315,7 +309,6 @@ function getRoleBadgeClass(role) {
 
 function getRoleIcon(role) {
   const icons = {
-    [ROLES.INTERN]: '👨‍🎓',
     [ROLES.EMPLOYEE]: '👨‍💼',
     [ROLES.MANAGER]: '👨‍💻',
     [ROLES.DIRECTOR]: '👨‍🏢',

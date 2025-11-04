@@ -1,10 +1,9 @@
 <template>
   <div class="card h-100">
     <div class="card-header">
-      <h6 class="mb-0">Add New Task</h6>
+      <h6 class="mb-0">Create New Task</h6>
     </div>
     <div class="card-body">
-      <p class="text-muted mb-3">Create a new task for yourself</p>
 
       <!-- Title -->
       <div class="mb-3">
@@ -183,12 +182,15 @@ interface TaskFormProps {
     id: string
     role_id: number 
     fullname: string
+    department_id: number
   }
   projects: Array<{ 
     id: string
     name: string 
   }>
   projectId: number | null
+  // The full list of staff is now passed from the parent
+  allProfiles: Array<{ id: string, fullname: string, role_id: number, department_id: number }>
 }
 
 const userId = localStorage.getItem('userId')
@@ -206,13 +208,13 @@ const assignableUsers = computed(() => {
     role_id: props.user.role_id
   };
 
-  const normalize = (arr) =>
+  const normalize = (arr: any[]) =>
     arr.map(u => ({
       ...u,
       id: String(u.id), // normalize ID type to string
     }));
 
-  const uniqueById = (arr) => {
+  const uniqueById = (arr: any[]) => {
     const seen = new Set();
     return arr.filter(u => {
       if (seen.has(u.id)) return false;
@@ -221,22 +223,23 @@ const assignableUsers = computed(() => {
     });
   };
 
-  const ensureSelfIncluded = (users, selfUser) => {
+  const ensureSelfIncluded = (users: any[], selfUser: any) => {
     const exists = users.some(u => String(u.id) === String(selfUser.id));
     return exists ? users : [selfUser, ...users];
   };
 
-  // Case 1: No project selected — based on department
+  // Case 1: No project selected — based on department/all staff
   if (!form.projectId && [1, 2].includes(userRole)) {
-    const deptUsers = normalize(departmentMembers.value);
-
-    if (userRole === 1) {
-      const users = deptUsers.filter(m => [1, 2, 3].includes(m.role_id));
+    // Use currentSourceMembers (which filters allProfiles by department or takes all)
+    const sourceUsers = normalize(currentSourceMembers.value); 
+    
+    if (userRole === 1) { // Director 
+      const users = sourceUsers.filter(m => [1, 2, 3].includes(m.role_id));
       return uniqueById(ensureSelfIncluded(users, selfUser));
     }
 
-    if (userRole === 2) {
-      const users = deptUsers.filter(m => [2, 3].includes(m.role_id));
+    if (userRole === 2) { // Manager 
+      const users = sourceUsers.filter(m => [2, 3].includes(m.role_id));
       return uniqueById(ensureSelfIncluded(users, selfUser));
     }
   }
@@ -245,9 +248,12 @@ const assignableUsers = computed(() => {
   if (form.projectId) {
     const projectUsers = normalize(projectCollaborators.value);
     const projectUserIds = new Set(projectUsers.map(u => u.id));
-    const deptUsers = normalize(departmentMembers.value);
+    
+    // 🔑 FIX: Get Department/All Staff from currentSourceMembers (which uses allProfiles)
+    const sourceUsers = normalize(currentSourceMembers.value);
 
-    const departmentAndProjectUsers = deptUsers.filter(m =>
+    // Filter the source list to only include members also found in the project collaborator list
+    const departmentAndProjectUsers = sourceUsers.filter(m =>
       projectUserIds.has(m.id)
     );
 
@@ -270,87 +276,51 @@ const assignableUsers = computed(() => {
   return [selfUser];
 });
 
-// Initialize form with empty projectId by default (No Project)
+// Initialize form
 const form = reactive({
   title: "",
   description: "",
   priority: "5",
-  status: props.user.role_id === 3 ? "ongoing" : "ongoing",  // Force ongoing for employees
+  status: props.user.role_id === 3 ? "ongoing" : "ongoing",
   dueDate: "",
-  assignedTo: props.user.role_id === 3 ? props.user.id : "",  // Auto-assign to employee themselves
+  assignedTo: props.user.role_id === 3 ? props.user.id : "",
   projectId: "", 
   invitedCollaborators: [] as string[],
   isRecurringTask: false,
   setInterval: 7   
 })
 
-// Two-way sync between status and assignedTo
-watch(
-  () => form.assignedTo,
-  (newAssignedTo, oldAssignedTo) => {
-    if (newAssignedTo && form.status === 'unassigned') {
-      form.status = 'ongoing'
-    }
-    if (!newAssignedTo && form.status !== 'unassigned') {
-      form.status = 'unassigned'
-    }
-
-    // ✅ Automatically invite assigned person as collaborator
-    if (newAssignedTo && !form.invitedCollaborators.includes(newAssignedTo)) {
-      form.invitedCollaborators.push(newAssignedTo)
-    }
-
-    // Optionally, remove old assigned person if they were previously invited
-    if (oldAssignedTo && oldAssignedTo !== newAssignedTo) {
-      const idx = form.invitedCollaborators.indexOf(oldAssignedTo)
-      if (idx !== -1) {
-        form.invitedCollaborators.splice(idx, 1)
-      }
-    }
+watch(() => form.assignedTo, (newVal, oldVal) => {
+  // Ensure assigned user is NOT a collaborator
+  if (newVal) {
+    form.invitedCollaborators = form.invitedCollaborators.filter(id => id !== newVal)
   }
-)
 
-watch(
-  () => form.status,
-  (newStatus) => {
-    if (newStatus === 'unassigned' && form.assignedTo) {
-      form.assignedTo = ""
-    }
-    if (newStatus === 'ongoing' && !form.assignedTo && !isAssignmentDisabled.value) {
-      form.assignedTo = props.user.id
-    }
+  // Remove the old assignee from collaborators too (in case they were added manually)
+  if (oldVal && newVal !== oldVal) {
+    form.invitedCollaborators = form.invitedCollaborators.filter(id => id !== oldVal)
   }
-)
 
-watch(() => props.projectId, (newId) => {
-  if (newId && !form.title) {
-    form.projectId = newId.toString()
+  // If a task was unassigned and now has an assignee, make it ongoing
+  if (newVal && form.status === 'unassigned') {
+    form.status = 'ongoing'
   }
 })
 
-watch(() => props.user.role_id, (newRoleId) => {
-  if (newRoleId === 3) {
-    // Force employee to assign to themselves and set status to ongoing
+
+watch(() => form.status, (newStatus) => {
+  if (newStatus === 'ongoing' && !form.assignedTo && props.user.role_id !== 3) {
     form.assignedTo = props.user.id
-    form.status = "ongoing"
   }
 })
 
-onMounted(() => {
-  console.log('TaskForm mounted with props:', {
-    projectId: props.projectId,
-    collaboratorsCount: props.collaborators?.length,
-    user: props.user,
-    projectsCount: props.projects?.length,
-    isAssignmentDisabled: isAssignmentDisabled.value
-  })
-  
-  // If user is an employee, force assign to themselves and set status to ongoing
-  if (props.user.role_id === 3) {
+watch(() => props.user.role_id, (newRole) => {
+  if (newRole === 3) {
     form.assignedTo = props.user.id
-    form.status = "ongoing"
+    form.status = 'ongoing'
   }
 })
+
 
 const emit = defineEmits(['add-task'])
 
@@ -363,14 +333,14 @@ function getRoleName(roleId: number | undefined): string {
   const roles: { [key: number]: string } = {
     1: 'Director',
     2: 'Manager',
-    3: 'Employee',
-    4: 'Intern'
+    3: 'Employee'
   }
   return roleId ? roles[roleId] || 'Unknown' : 'Unknown'
 }
 
 function validate(): boolean {
   errors.title = form.title.trim() ? "" : "Task title is required."
+  // ... rest of validate logic (unchanged)
 
   if (form.dueDate) {
     const chosen = new Date(form.dueDate)
@@ -386,36 +356,45 @@ function validate(): boolean {
   return !errors.title && !errors.dueDate
 }
 
+// 🔑 Cleaned up Refs
 const projectCollaborators = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
-const departmentMembers = ref<Array<{ id: string, fullname: string, role_id: number }>>([])
+
+// 🔑 Correctly uses the passed-in props
+const currentSourceMembers = computed(() => {
+  if (props.user.department_id === 0) {
+    return props.allProfiles; // MD sees everyone (passed in)
+  }
+  // Others see department members (filtered from the passed-in list)
+  return props.allProfiles.filter(p => p.department_id === props.user.department_id)
+})
 
 const allCollaboratorsWithUser = computed(() => {
-  // If no project selected, show ALL department members (no filtering by rank)
-  const existing = form.projectId ? projectCollaborators.value : departmentMembers.value
+  const existing = form.projectId ? projectCollaborators.value : currentSourceMembers.value 
 
-  // Directors (1) and Managers (2) can see themselves and everyone
+  // ... rest of allCollaboratorsWithUser logic (unchanged)
   if (props.user.role_id === 1 || props.user.role_id === 2) {
     const user = { id: props.user.id, fullname: props.user.fullname, role_id: props.user.role_id }
     const exists = existing.some(c => c.id === user.id)
     return exists ? existing : [user, ...existing]
   }
 
-  // Employees (3) can see everyone except themselves when no project
-  // When project is selected, they can see project members except themselves
   return existing.filter(c => c.id !== props.user.id)
 })
 
 function mapRoleStringToId(role: string | undefined): number | undefined {
+  // ... (unchanged)
   if (!role) return undefined
   const normalized = role.toLowerCase()
   if (normalized.includes("director")) return 1
   if (normalized.includes("manager")) return 2
   if (normalized.includes("employee")) return 3
-  if (normalized.includes("intern")) return 4
   return undefined
 }
 
+// 🛑 REMOVED: loadAllEmployees and loadDepartmentMembers functions
+
 async function loadProjectCollaborators(projectId: string) {
+  // ... (unchanged)
   try {
     if (!projectId) {
       projectCollaborators.value = []
@@ -427,7 +406,7 @@ async function loadProjectCollaborators(projectId: string) {
     const res = await fetch(`/api/projects/${projectId}/collaborators`)
     const { collaborators } = await res.json()
     
-    projectCollaborators.value = collaborators.map(c => ({
+    projectCollaborators.value = collaborators.map((c: any) => ({
       id: c.id,
       fullname: c.fullname || c.name || c.email || "Unknown User",
       role_id: c.role_id || c.roleId || mapRoleStringToId(c.role)
@@ -442,38 +421,11 @@ async function loadProjectCollaborators(projectId: string) {
   }
 }
 
-async function loadDepartmentMembers() {
-  try {
-    const res = await fetch(`/api/tasks/user/${props.user.id}/department`)
-    
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => ({}))
-      console.error("Failed to fetch department members:", errorData)
-      return
-    }
-    
-    const data = await res.json()
-    const users = data.users || []
-    
-    departmentMembers.value = users.map(u => ({
-      id: u.id,
-      fullname: u.fullname || u.name || u.email || "Unknown User",
-      role_id: u.role_id || mapRoleStringToId(u.role)
-    }))
-    
-    console.log('✅ Loaded department members:', departmentMembers.value)
-  } catch (err) {
-    console.error("Failed to load department members:", err)
-    departmentMembers.value = []
-  }
-}
-
 // Refresh collaborators when project changes
 watch(() => form.projectId, (newId) => {
   if (newId) {
     loadProjectCollaborators(newId)
   } else {
-    // Clear project collaborators and show department members
     projectCollaborators.value = []
     form.invitedCollaborators = []
   }
@@ -482,24 +434,39 @@ watch(() => form.projectId, (newId) => {
 const projects = ref<Array<{ id: string, title: string }>>([])
 
 async function loadProjects() {
+  // ... (unchanged)
   try {
     const res = await fetch(`/api/projects/collaborator/${props.user.id}`)
     const { projects: fetched } = await res.json()
-    projects.value = fetched
+    projects.value = fetched.map((p: any) => ({ id: p.id, title: p.name || p.title }))
   } catch (err) {
     console.error("Failed to load projects:", err)
   }
 }
 
-onMounted(() => {
-  loadProjects()
-  loadDepartmentMembers()
-  if (form.projectId) {
-    loadProjectCollaborators(form.projectId)
+onMounted(async () => {
+  // ... initial console log (unchanged)
+  
+  // 1. Initial form state for employees
+  if (props.user.role_id === 3) {
+    form.assignedTo = props.user.id
+    form.status = "ongoing"
   }
+  
+  // 2. Load projects
+  await loadProjects()
+  
+  // 3. Load project collaborators if a project is pre-selected
+  if (form.projectId) {
+    await loadProjectCollaborators(form.projectId)
+  }
+  
+  // 🛑 REMOVED: Duplicated form state logic
+  console.log('TaskForm finished mounting data loads.')
 })
 
 function submit() {
+  // ... submit logic (unchanged)
   if (!validate()) return
 
   console.log('🚀 Submitting task with collaborators:', form.invitedCollaborators)

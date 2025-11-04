@@ -90,13 +90,14 @@ const mockCollaborators = [
 // HELPER FUNCTIONS
 // ========================================
 
-const setupTaskForm = (user, projects = [], collaborators = [], projectId = null) => {
+const setupTaskForm = (user, projects = [], collaborators = [], projectId = null, allProfiles = []) => { // <-- Add allProfiles here
   return mount(TaskForm, {
     props: {
       user,
       projects,
       collaborators,
-      projectId
+      projectId,
+      allProfiles // <-- Pass allProfiles prop to the component
     }
   })
 }
@@ -134,7 +135,7 @@ const setupTaskList = (tasks, roleId, userId) => {
 
 const setupTaskDetailsModal = (task, currentUser) => {
   sessionStorageMock.setItem('userId', currentUser.id)
-  
+
   return mount(TaskDetailsModal, {
     props: {
       taskId: task.id,
@@ -176,60 +177,118 @@ describe('Task Functional Tests', () => {
   // ========================================
 
   describe('Task Form - Role-Based Permissions', () => {
-    it('should allow director to assign tasks to anyone', async () => {
-      const wrapper = setupTaskForm(mockUsers.director, mockProjects, mockCollaborators)
 
-      // Set department members to populate assignableUsers
-      wrapper.vm.departmentMembers = [
-        { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3 },
-        { id: 'emp-002', fullname: 'Employee Diana', role_id: 3 },
-        { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2 },
-        { id: 'dir-001', fullname: 'Director Alice', role_id: 1 }
-      ]
-      await nextTick()
-
-      expect(wrapper.vm.isAssignmentDisabled).toBe(false)
+    // 1. UPDATE MOCK DATA
+    // This data MUST include 'department_id' for the component's logic to work.
+    const allTestProfiles = [
+      // Director's Department (10)
+      { id: 'dir-001', fullname: 'Director Alice', role_id: 1, department_id: 10 },
+      { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2, department_id: 10 },
+      { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3, department_id: 10 },
       
-      const assignableUsers = wrapper.vm.assignableUsers
-      expect(assignableUsers).toBeDefined()
-      expect(Array.isArray(assignableUsers)).toBe(true)
-      expect(assignableUsers.length).toBeGreaterThan(0)
-      
-      // Director should be able to assign to all roles
-      expect(assignableUsers.some(u => u.role_id === 1)).toBe(true) // Director
-      expect(assignableUsers.some(u => u.role_id === 2)).toBe(true) // Manager
-      expect(assignableUsers.some(u => u.role_id === 3)).toBe(true) // Employee
-    })
+      // Another Department (20)
+      { id: 'mgr-002', fullname: 'Manager Zorp', role_id: 2, department_id: 20 },
+      { id: 'emp-002', fullname: 'Employee Diana', role_id: 3, department_id: 20 }
+    ];
 
-    it('should allow manager to assign tasks only to employees', async () => {
-      const wrapper = setupTaskForm(mockUsers.manager, mockProjects, mockCollaborators)
+    // This user is from mockUsers, which has department_id: 10
+    const mockRegularDirector = mockUsers.director; 
 
-      // Set department members to populate assignableUsers
-      wrapper.vm.departmentMembers = [
-        { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3 },
-        { id: 'emp-002', fullname: 'Employee Diana', role_id: 3 },
-        { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2 },
-        { id: 'dir-001', fullname: 'Director Alice', role_id: 1 }
-      ]
-      await nextTick()
+    // Create a new mock user for the Managing Director
+    const mockManagingDirector = {
+      id: 'md-001',
+      fullname: 'Managing Director Eve',
+      role_id: 1,
+      department_id: 0 // The '0' dept_id is key
+    };
 
-      expect(wrapper.vm.isAssignmentDisabled).toBe(false)
+    // 2. FIX THE FAILING TEST
+    // Rename the test to reflect the *correct* logic for a regular director
+    it('should allow regular director (dept 10) to assign tasks only to their own department', async () => {
       
-      const assignableUsers = wrapper.vm.assignableUsers
-      expect(assignableUsers).toBeDefined()
-      expect(Array.isArray(assignableUsers)).toBe(true)
+      // Pass the regular director and all profiles
+      const wrapper = setupTaskForm(
+        mockRegularDirector, // user with department_id: 10
+        mockProjects,
+        mockCollaborators,
+        null, // projectId
+        allTestProfiles // <-- Pass profiles as a prop
+      );
+
+      // REMOVE the manual injection:
+      // wrapper.vm.departmentMembers = allTestProfiles; // This does nothing
+      await nextTick(); 
+
+      expect(wrapper.vm.isAssignmentDisabled).toBe(false);
+      const assignableUsers = wrapper.vm.assignableUsers;
+
+      // They SHOULD be able to assign to users in their own department (10)
+      expect(assignableUsers.some(u => u.id === 'dir-001')).toBe(true); // Self
+      expect(assignableUsers.some(u => u.id === 'mgr-001')).toBe(true); // Manager (Dept 10)
+      expect(assignableUsers.some(u => u.id === 'emp-001')).toBe(true); // Employee (Dept 10)
+
+      // They SHOULD NOT be able to assign to users in other departments (20)
+      expect(assignableUsers.some(u => u.id === 'mgr-002')).toBe(false); // Manager (Dept 20)
+      expect(assignableUsers.some(u => u.id === 'emp-002')).toBe(false); // Employee (Dept 20)
+    });
+
+    // 3. ADD THE NEW TEST for the Managing Director
+    it('should allow managing director (dept 0) to assign tasks to anyone', async () => {
       
+      // Pass the managing director and all profiles
+      const wrapper = setupTaskForm(
+        mockManagingDirector, // user with department_id: 0
+        mockProjects,
+        mockCollaborators,
+        null, // projectId
+        allTestProfiles // <-- Pass profiles as a prop
+      );
+
+      await nextTick(); 
+
+      expect(wrapper.vm.isAssignmentDisabled).toBe(false);
+      const assignableUsers = wrapper.vm.assignableUsers;
+
+      // They SHOULD be able to assign to users in dept 10
+      expect(assignableUsers.some(u => u.id === 'dir-001')).toBe(true);
+      expect(assignableUsers.some(u => u.id === 'mgr-001')).toBe(true);
+
+      // They SHOULD ALSO be able to assign to users in dept 20
+      expect(assignableUsers.some(u => u.id === 'mgr-002')).toBe(true);
+      expect(assignableUsers.some(u => u.id === 'emp-002')).toBe(true);
+    });
+
+    // 4. FIX THE MANAGER TEST (it has the same setup problem)
+    it('should allow manager to assign tasks only to employees in their dept', async () => {
+      // Pass the manager (dept 10) and all profiles
+      const wrapper = setupTaskForm(
+        mockUsers.manager, // user with department_id: 10
+        mockProjects,
+        mockCollaborators,
+        null, // projectId
+        allTestProfiles // <-- Pass profiles as a prop
+      );
+
+      // REMOVE the manual injection
+      // wrapper.vm.departmentMembers = allTestProfiles;
+      await nextTick(); 
+
+      expect(wrapper.vm.isAssignmentDisabled).toBe(false);
+      const assignableUsers = wrapper.vm.assignableUsers;
+
       // Manager should only be able to assign to employees and themselves (role_id 2 or 3)
-      const validAssignments = assignableUsers.every(u => u.role_id === 2 || u.role_id === 3)
-      expect(validAssignments).toBe(true)
+      // from their own department (10)
+      const validAssignments = assignableUsers.every(u => u.department_id === 10 && (u.role_id === 2 || u.role_id === 3));
+      expect(validAssignments).toBe(true);
       
-      // Should not include directors
-      const hasDirector = assignableUsers.some(u => u.role_id === 1)
-      expect(hasDirector).toBe(false)
-    })
+      // Should not include directors or users from other departments
+      expect(assignableUsers.some(u => u.role_id === 1)).toBe(false);
+      expect(assignableUsers.some(u => u.department_id === 20)).toBe(false);
+    });
 
+    // This test is fine as-is
     it('should disable assignment dropdown for employees', async () => {
-      const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
+      const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators, null, allTestProfiles)
 
       expect(wrapper.vm.isAssignmentDisabled).toBe(true)
       
@@ -239,16 +298,29 @@ describe('Task Functional Tests', () => {
       // Employee should be auto-assigned to themselves
       expect(wrapper.vm.form.assignedTo).toBe(mockUsers.employee.id)
       expect(wrapper.vm.form.status).toBe('ongoing')
-    })
+    });
 
+    // This test is fine as-is, but it's good practice to update it
+    // to pass the allProfiles prop for consistency.
     it('should auto-correct status when assigning task', async () => {
-      const wrapper = setupTaskForm(mockUsers.manager, mockProjects, mockCollaborators)
+      const wrapper = setupTaskForm(
+        mockUsers.manager, 
+        mockProjects, 
+        mockCollaborators, 
+        null, 
+        allTestProfiles // Pass prop for consistency
+      );
 
-      // Set department members
-      wrapper.vm.departmentMembers = [
-        { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3 },
-        { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2 }
-      ]
+      // This test manually injects departmentMembers, but it's okay
+      // because it's testing a different component feature (watchers).
+      // However, the component *reads from props*, so this test is likely broken.
+      // We'll fix it by passing the data as a prop instead.
+      
+      // REMOVE:
+      // wrapper.vm.departmentMembers = [
+      //   { id: 'emp-001', fullname: 'Employee Charlie', role_id: 3 },
+      //   { id: 'mgr-001', fullname: 'Manager Bob', role_id: 2 }
+      // ]
 
       // Start with unassigned status
       wrapper.vm.form.status = 'unassigned'
@@ -264,7 +336,7 @@ describe('Task Functional Tests', () => {
       await nextTick() // Double nextTick for watcher execution
 
       expect(wrapper.vm.form.status).toBe('ongoing')
-    })
+    });
   })
 
   // ========================================
@@ -291,17 +363,17 @@ describe('Task Functional Tests', () => {
       // The isDueSoon method should identify this task as due soon
       const isDueSoon = wrapper.vm.isDueSoon(tasks[0])
       expect(isDueSoon).toBe(true)
-      
+
       // Test edge case - 4 days from now should NOT be due soon
       const fourDaysFromNow = new Date(today)
       fourDaysFromNow.setDate(today.getDate() + 4)
       const farDeadline = fourDaysFromNow.toISOString().split('T')[0]
-      
+
       const farTask = createTask('task-002', 'Far Task', 'emp-001', {
         deadline: farDeadline,
         status: 'ongoing'
       })
-      
+
       const isDueSoonFar = wrapper.vm.isDueSoon(farTask)
       expect(isDueSoonFar).toBe(false)
     })
@@ -322,17 +394,17 @@ describe('Task Functional Tests', () => {
 
     it('should handle empty collaborator list', async () => {
       const wrapper = setupTaskForm(mockUsers.employee, mockProjects, [])
-      
+
       // Set empty department members
       wrapper.vm.departmentMembers = []
       await nextTick()
-      
+
       // For employees, allCollaboratorsWithUser will be empty
       const allCollaborators = wrapper.vm.allCollaboratorsWithUser
       expect(allCollaborators).toBeDefined()
       expect(Array.isArray(allCollaborators)).toBe(true)
       expect(allCollaborators).toHaveLength(0)
-      
+
       // Should show "No collaborators available" message
       expect(wrapper.text()).toContain('No collaborators available')
     })
@@ -349,7 +421,7 @@ describe('Task Functional Tests', () => {
       expect(wrapper.vm.form.title).toBe('')
       expect(wrapper.vm.form.description).toBe('')
       expect(wrapper.vm.form.priority).toBe('5')
-      
+
       // Employee should still be auto-assigned to themselves after reset
       expect(wrapper.vm.form.assignedTo).toBe(mockUsers.employee.id)
       expect(wrapper.vm.form.status).toBe('ongoing')
@@ -392,7 +464,7 @@ describe('Task Functional Tests', () => {
 
     it('should handle recurring task with zero interval', async () => {
       const wrapper = setupTaskForm(mockUsers.employee, mockProjects, mockCollaborators)
-      
+
       wrapper.vm.form.title = 'Recurring Task'
       wrapper.vm.form.isRecurringTask = true
       wrapper.vm.form.setInterval = 0

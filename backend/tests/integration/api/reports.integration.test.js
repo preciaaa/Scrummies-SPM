@@ -474,7 +474,7 @@ describe('Reports API integration', () => {
     expect(data).toHaveProperty('departmentBreakdown');
     expect(data).toHaveProperty('employeeUtilization');
     expect(data).toHaveProperty('projectPortfolio');
-    expect(data.generatedFor).toBe('HR and Admin Department');
+    expect(data.generatedFor).toBe('HR and Admin Department or MD');
 
     // Validate executive summary has correct structure
     const summary = data.executiveSummary;

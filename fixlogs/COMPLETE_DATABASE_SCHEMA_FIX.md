@@ -40,7 +40,7 @@
 ### ✅ Role Table
 **Columns:**
 - `role_id` (integer, primary key)
-- `name` (text) - values: 'Director', 'Manager', 'Employee', 'Intern'
+- `name` (text) - values: 'Director', 'Manager', 'Employee'
 
 ### ✅ Department Table
 **Columns:**

@@ -1,11 +1,9 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAuthStore } from '../services/authStore.js'
+import { ref, onMounted, watch } from 'vue'
+import { defineEmits } from 'vue'
+const emit = defineEmits(['close'])
 
-const router = useRouter()
-
-// form fields
+// Form fields
 const fullname = ref('')
 const email = ref('')
 const password = ref('')
@@ -13,68 +11,40 @@ const confirmPassword = ref('')
 const role_id = ref('')
 const department_id = ref('')
 
-// validation messages
+// Validation messages
 const emailError = ref('')
 const passwordError = ref('')
 const confirmPasswordError = ref('')
 const fullnameError = ref('')
 
-// backend error
+// Backend error
 const serverError = ref('')
 
-const message = ref('')
+// Success / failure popup
+const popupMessage = ref('')
+const showPopup = ref(false)
+const popupSuccess = ref(false)
+
 const roles = ref([])
 const departments = ref([])
-const showPopup = ref(false)
-const loading = ref(false)
 
-// Load roles and departments from Supabase tables
+// Load roles and departments
 async function loadOptions() {
   try {
-    // Import supabase here to use direct queries
     const { default: supabase } = await import('../services/supabase.js')
-    
-    // Fetch roles from database
-    const { data: rolesData, error: rolesError } = await supabase
-      .from('role')
-      .select('*')
-      .order('role_id')
-    
-    if (rolesError) {
-      console.error("Error loading roles:", rolesError)
-      // Fallback to empty array
-      roles.value = []
-    } else {
-      console.log("Loaded roles:", rolesData)
-      roles.value = rolesData || []
-    }
+    const { data: rolesData } = await supabase.from('role').select('*').order('role_id')
+    roles.value = rolesData || []
 
-    // Fetch departments from database  
-    const { data: deptData, error: deptError } = await supabase
-      .from('department')
-      .select('*')
-      .order('dept_id')
-    
-    if (deptError) {
-      console.error("Error loading departments:", deptError)
-      // Fallback to empty array
-      departments.value = []
-    } else {
-      console.log("Loaded departments:", deptData)
-      departments.value = deptData || []
-    }
-
+    const { data: deptData } = await supabase.from('department').select('*').order('dept_id')
+    departments.value = deptData || []
   } catch (error) {
     console.error("Error loading options:", error)
-    // Set empty arrays as fallback
     roles.value = []
     departments.value = []
   }
 }
 
-// --------------------
-// Dynamic Validation
-// --------------------
+// Validation
 function validateEmail() {
   if (!email.value.includes('@')) {
     emailError.value = 'Email must contain @'
@@ -98,7 +68,6 @@ function validatePassword() {
   } else {
     passwordError.value = ''
   }
-  validateConfirmPassword()
 }
 
 function validateConfirmPassword() {
@@ -117,34 +86,51 @@ function validateFullname() {
   }
 }
 
-// Use auth store
-const { signup } = useAuthStore()
+watch(password, () => {
+  if (confirmPassword.value) {
+    validateConfirmPassword()
+  }
+})
+
+function closeModal() { emit('close') }
 
 async function handleSignUp() {
-  // reset server error
+  // reset errors
   serverError.value = ''
 
-  // validate before submit
+  // validate
   validateEmail()
   validatePassword()
   validateConfirmPassword()
   validateFullname()
 
-  if (emailError.value || passwordError.value || confirmPasswordError.value || fullnameError.value) {
-    return // stop if errors
-  }
+  if (emailError.value || passwordError.value || confirmPasswordError.value || fullnameError.value) return
 
   try {
-    const authResponse = await signup(
-      email.value,
-      password.value,
-      fullname.value,
-      role_id.value,
-      department_id.value
-    )
+    const response = await fetch('http://localhost:5000/api/profiles/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullname: fullname.value,
+        email: email.value,
+        password: password.value,
+        role_id: role_id.value,
+        department_id: department_id.value
+      })
+    });
 
-    console.log("Signup response:", authResponse)
-    message.value = '✅ Account created!'
+    if (!response.ok) {
+      const errData = await response.json()
+      throw new Error(errData.message || 'Failed to create employee.')
+    }
+
+    // Success
+    popupMessage.value = '✅ Employee account created successfully!'
+    popupSuccess.value = true
+    showPopup.value = true
+    setTimeout(() => {
+      showPopup.value = false
+    }, 2500)
 
     // clear form
     fullname.value = ''
@@ -154,17 +140,15 @@ async function handleSignUp() {
     role_id.value = ''
     department_id.value = ''
 
-    // Show popup with spinner
+  } catch (err) {
+    // Failure
+    console.error(err)
+    popupMessage.value = '❌ ' + (err.message || 'Failed to create employee.')
+    popupSuccess.value = false
     showPopup.value = true
-    loading.value = true
-
     setTimeout(() => {
-      loading.value = false
-      router.push('/home')
-    }, 2000)
-  } catch (error) {
-    console.error("Error during signup:", error)
-    serverError.value = error.message || "Signup failed. Please try again."
+      showPopup.value = false
+    }, 2500)
   }
 }
 
@@ -172,183 +156,95 @@ onMounted(loadOptions)
 </script>
 
 <template>
-  <div class="auth-form">
-    <h3>Create Employee Account</h3>
+  <!-- Signup Modal -->
+  <div v-if="!showPopup" class="modal-overlay" @click.self="closeModal">
+    <div class="modal-content">
+      <header class="modal-header">
+        <h3>Create Employee Account</h3>
+        <button class="close-btn" @click="closeModal">&times;</button>
+      </header>
 
-    <form @submit.prevent="handleSignUp">
-      <!-- Backend Error -->
-      <div v-if="serverError" class="server-error">
-        {{ serverError }}
-      </div>
+      <form @submit.prevent="handleSignUp" class="auth-form">
+        <div v-if="serverError" class="server-error">{{ serverError }}</div>
 
-      <div class="form-grid">
-        <!-- Full Name -->
-        <div>
-          <input v-model="fullname" @input="validateFullname(); serverError = ''" placeholder="Enter full name"
-            required />
-          <div v-if="fullnameError" class="error-msg">{{ fullnameError }}</div>
+        <div class="form-grid">
+          <!-- Full Name -->
+          <div class="form-group">
+            <label>Full Name</label>
+            <input v-model="fullname" @input="validateFullname(); serverError=''" placeholder="Enter full name" required />
+            <span v-if="fullnameError" class="error-msg">{{ fullnameError }}</span>
+          </div>
+
+          <!-- Email -->
+          <div class="form-group">
+            <label>Email</label>
+            <input v-model="email" @input="validateEmail(); serverError=''" type="email" placeholder="Enter email" required />
+            <span v-if="emailError" class="error-msg">{{ emailError }}</span>
+          </div>
+
+          <!-- Role -->
+          <div class="form-group">
+            <label>Role</label>
+            <select v-model.number="role_id" required>
+              <option disabled value="">Select a role</option>
+              <option v-for="r in roles" :key="r.role_id" :value="r.role_id">{{ r.name }}</option>
+            </select>
+          </div>
+
+          <!-- Department -->
+          <div class="form-group">
+            <label>Department</label>
+            <select v-model.number="department_id" required>
+              <option disabled value="">Select a department</option>
+              <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">{{ d.name }}</option>
+            </select>
+          </div>
+
+          <!-- Password -->
+          <div class="form-group">
+            <label>Password</label>
+            <input v-model="password" @input="validatePassword(); serverError=''" type="password" placeholder="Create password" required />
+            <span v-if="passwordError" class="error-msg">{{ passwordError }}</span>
+          </div>
+
+          <!-- Confirm Password -->
+          <div class="form-group">
+            <label>Confirm Password</label>
+            <input v-model="confirmPassword" @input="validateConfirmPassword(); serverError=''" type="password" placeholder="Re-enter password" required />
+            <span v-if="confirmPasswordError" class="error-msg">{{ confirmPasswordError }}</span>
+          </div>
         </div>
 
-        <!-- Email -->
-        <div>
-          <input v-model="email" @input="validateEmail(); serverError = ''" type="email" placeholder="Enter email"
-            required />
-          <div v-if="emailError" class="error-msg">{{ emailError }}</div>
-        </div>
+        <button type="submit" class="btn-submit">Create Account</button>
+      </form>
+    </div>
+  </div>
 
-        <!-- Role -->
-        <div>
-          <select v-model.number="role_id" @change="serverError = ''" required>
-            <option disabled value="">Select a role</option>
-            <option v-for="r in roles" :key="r.role_id" :value="r.role_id">{{ r.name }}</option>
-          </select>
-        </div>
-
-        <!-- Department -->
-        <div>
-          <select v-model.number="department_id" @change="serverError = ''" required>
-            <option disabled value="">Select a department</option>
-            <option v-for="d in departments" :key="d.dept_id" :value="d.dept_id">{{ d.name }}</option>
-          </select>
-        </div>
-
-        <!-- Password -->
-        <div>
-          <input v-model="password" @input="validatePassword(); serverError = ''" type="password"
-            placeholder="Create a password" required />
-          <div v-if="passwordError" class="error-msg">{{ passwordError }}</div>
-        </div>
-
-        <!-- Confirm Password -->
-        <div>
-          <input v-model="confirmPassword" @input="validateConfirmPassword(); serverError = ''" type="password"
-            placeholder="Re-enter password" required />
-          <div v-if="confirmPasswordError" class="error-msg">{{ confirmPasswordError }}</div>
-        </div>
-      </div>
-      <div class="d-flex justify-content-center mt-3">
-        <button type="submit" class="btn btn-dark w-50">Create Account</button>
-      </div>
-    </form>
-
-    <p class="mt-3 text-center">
-      Already have an account?
-      <a href="#" @click.prevent="$emit('switchTab', 'login')">Log in</a>
-    </p>
-
-    <!-- Popup modal -->
-    <div v-if="showPopup" class="popup-overlay">
-      <div class="popup">
-        <p>{{ message }}</p>
-        <div v-if="loading" class="spinner"></div>
-        <small>Signing you in...</small>
-      </div>
+  <!-- Success / Failure Popup -->
+  <div v-if="showPopup" class="popup-overlay">
+    <div class="popup" :class="{ success: popupSuccess, failure: !popupSuccess }">
+      <p>{{ popupMessage }}</p>
+      <button class="btn-ok" @click="showPopup=false">OK</button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  padding: 1rem 1.25rem;
-  height: 100%;
-  box-sizing: border-box;
-  overflow-y: auto;
-}
-
-.auth-form h3 {
-  margin-bottom: 1.25rem;
-  font-size: 1.2rem;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-
-input,
-select {
-  width: 100%;
-  padding: 0.6rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  outline: none;
-  background: #fff;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-  font-size: 0.9rem;
-}
-
-input:focus,
-select:focus {
-  border-color: #000;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-button {
-  margin-top: 1rem;
-  padding: 0.7rem;
-  font-size: 0.95rem;
-}
-
-.error-msg {
-  font-size: 0.75rem;
-  color: red;
-  margin-top: 0.25rem;
-}
-
-.server-error {
-  background: #ffe6e6;
-  color: #d00;
-  padding: 0.6rem;
-  border-radius: 6px;
-  margin-bottom: 1rem;
-  font-size: 0.9rem;
-  font-weight: 500;
-  border: 1px solid #f5c2c2;
-}
-
-/* ✅ Popup overlay + spinner */
-.popup-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-}
-
-.popup {
-  background: #fff;
-  padding: 2rem;
-  border-radius: 8px;
-  text-align: center;
-  width: 280px;
-}
-
-.spinner {
-  margin: 1rem auto;
-  border: 4px solid #f3f3f3;
-  border-top: 4px solid #000;
-  border-radius: 50%;
-  width: 30px;
-  height: 30px;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-
-  100% {
-    transform: rotate(360deg);
-  }
-}
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.modal-content { background: #fff; border-radius: 12px; width: 400px; max-width: 90%; padding: 2rem; box-shadow: 0 8px 20px rgba(0,0,0,0.2); position: relative; }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.close-btn { background: transparent; border: none; font-size: 1.5rem; cursor: pointer; color: #555; }
+.auth-form .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.form-group { display: flex; flex-direction: column; }
+label { font-size: 0.85rem; margin-bottom: 0.25rem; color: #333; }
+input, select { padding: 0.6rem 0.75rem; border-radius: 8px; border: 1px solid #ccc; outline: none; font-size: 0.9rem; transition: 0.2s all ease; }
+input:focus, select:focus { border-color: #007bff; box-shadow: 0 0 0 2px rgba(0,123,255,0.2); }
+.btn-submit { margin-top: 1rem; width: 100%; padding: 0.75rem; background: #007bff; color: #fff; font-size: 1rem; border: none; border-radius: 8px; cursor: pointer; }
+.btn-submit:hover { background: #0056b3; }
+.error-msg { color: #d32f2f; font-size: 0.75rem; margin-top: 0.25rem; }
+.server-error { background: #ffe6e6; color: #d32f2f; padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.85rem; text-align: center; }
+.popup-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1010; }
+.popup { background: #fff; padding: 1.75rem; border-radius: 10px; text-align: center; width: 250px; box-shadow: 0 6px 15px rgba(0,0,0,0.2); }
+.btn-ok { margin-top: 1rem; padding: 0.5rem 1rem; background: #007bff; color: #fff; border-radius: 6px; border: none; cursor: pointer; }
+.btn-ok:hover { background: #0056b3; }
 </style>

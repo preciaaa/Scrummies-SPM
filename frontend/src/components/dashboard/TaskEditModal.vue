@@ -217,8 +217,7 @@ function getRoleName(roleId: number | undefined): string {
   const roles: { [key: number]: string } = {
     1: 'Director',
     2: 'Manager',
-    3: 'Employee',
-    4: 'Intern'
+    3: 'Employee'
   }
   return roleId ? roles[roleId] || 'Unknown' : 'Unknown'
 }

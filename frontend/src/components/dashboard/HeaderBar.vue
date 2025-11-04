@@ -11,13 +11,25 @@
         </div>
       </div>
       <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-primary">Role: {{ user.role_id }}</span>
+        <span class="badge bg-primary">Role: {{ roleMapping[user.role_id] || 'Unknown' }}</span>
       </div>
     </div>
   </header>
 </template>
 
-<script setup lang="ts">
-defineProps<{ user: any, activeTab: string }>()
-defineEmits(['switchTab'])
+<script setup>
+const props = defineProps({
+  user: Object,
+  activeTab: String
+})
+
+const emit = defineEmits(['switchTab'])
+
+// Role mapping
+const roleMapping = {
+  1: 'Director',
+  2: 'Manager',
+  3: 'Employee',
+  4: 'Human Resources'
+}
 </script>

@@ -1508,7 +1508,7 @@ describe('ReportService', () => {
         expect(result.employeeUtilization).toBeDefined();
         expect(result.projectPortfolio).toBeDefined();
         expect(result.filters).toEqual(filters);
-        expect(result.generatedFor).toBe('HR and Admin Department');
+        expect(result.generatedFor).toBe('HR and Admin Department or MD');
         expect(result.generatedAt).toBeDefined();
 
         expect(service.fetchAllUniqueTasks).toHaveBeenCalledWith('2024-01-01', '2024-01-31');

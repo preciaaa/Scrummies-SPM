@@ -178,7 +178,7 @@ The report correctly calculates task statistics by:
         "projectTitle": "Project Name",
         "projectDescription": "Description or N/A",
         "projectOwner": "Owner Full Name",
-        "ownerRole": "Director/Manager/Employee/Intern",
+        "ownerRole": "Director/Manager/Employee",
         "ownerDepartment": "Department Name",
         "totalTasks": 10,
         "completedTasks": 5,

@@ -7,7 +7,7 @@
       User Role ID: {{ currentUser?.role_id || 'Not available' }}<br>
       Resolved Role: {{ resolvedRole || 'Not available' }}<br>
       Department ID: {{ currentUser?.department_id || 'Not available' }}<br>
-      Is HR: {{ isHR ? 'Yes ✅' : 'No ❌' }}<br>
+      Is HR or MD: {{ isHR || isMD ? 'Yes ✅' : 'No ❌' }}<br>
       Available Projects: {{ availableProjects.length }}<br>
       Can Select Others: {{ canSelectOtherUsers ? 'Yes ✅' : 'No ❌' }}<br>
     </div>
@@ -48,7 +48,7 @@
                 <option v-if="isDirector" value="department">Department Report</option>
                 <option v-if="isManager" value="team">Team Report</option>
                 <option v-if="isManager || isDirector || isEmployee" value="project">Project Report</option>
-                <option v-if="isHR" value="organization">Organization Summary (HR)</option>
+                <option v-if="isHR || isMD" value="organization">Organization Summary (HR/MD)</option>
               </select>
             </div>
 
@@ -264,8 +264,7 @@ export default {
       const roleMapping = {
         1: 'director',
         2: 'manager', 
-        3: 'employee',
-        4: 'intern'
+        3: 'employee'
       }
       
       return roleMapping[this.currentUser.role_id] || null
@@ -286,6 +285,10 @@ export default {
     isHR() {
       // HR and Admin department has department_id = 3
       return this.currentUser?.department_id === 3
+    },
+    isMD() {
+      // MD department has department_id = 0
+      return this.currentUser?.department_id === 0
     },
 
     canSelectOtherUsers() {
@@ -466,9 +469,7 @@ export default {
       const roleMapping = {
         1: 'director',
         2: 'manager',
-        3: 'employee',
-        4: 'intern',
-        5: 'hr'
+        3: 'employee'
       }
 
       return roleMapping[user.role_id] || null

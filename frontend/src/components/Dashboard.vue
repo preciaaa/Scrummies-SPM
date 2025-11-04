@@ -89,9 +89,10 @@
               :user="{ 
                 id: userProfile.id, 
                 role_id: userProfile.role_id,
-                fullname: userProfile.fullname || userProfile.name || 'User'
+                fullname: userProfile.fullname || userProfile.name || 'User',
+                department_id: userProfile.department_id || 0 // Use 0 for MD fallback
               }"
-              :projects="projects"
+              :all-profiles="allProfiles" :projects="projects"
               :project-id="currentProjectId"
               @add-task="addTask"
             />
@@ -289,7 +290,7 @@ async function addTask(taskData) {
   console.log('Task data:', taskData);
   
   try {
-    const response = await fetch('/api/tasks', {
+    const response = await fetch('http://localhost:5000/api/tasks', { 
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -303,6 +304,11 @@ async function addTask(taskData) {
     
     if (!response.ok) {
       throw new Error(data.error || 'Failed to create task');
+    }
+
+    if (data.task) {
+        tasks.value.push(data.task); 
+        console.log('New task added to local state:', data.task);
     }
     
     // Handle success

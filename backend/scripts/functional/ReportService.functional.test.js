@@ -698,7 +698,7 @@ describe('Report Generation - Functional Tests', () => {
         expect(data).toHaveProperty('departmentBreakdown');
         expect(data).toHaveProperty('employeeUtilization');
         expect(data).toHaveProperty('projectPortfolio');
-        expect(data).toHaveProperty('generatedFor', 'HR and Admin Department');
+        expect(data).toHaveProperty('generatedFor', 'HR and Admin Department or MD');
 
         // Validate executive summary
         expect(data.executiveSummary).toHaveProperty('totalEmployees');
