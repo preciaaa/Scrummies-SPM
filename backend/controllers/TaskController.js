@@ -73,7 +73,8 @@ class TaskController {
   async getTasksIncludingCollaborator(req, res) {
     try {
       const tasks = await this.taskService.getTasksIncludingCollaborator(req.query.userId);
-      res.json({ task: tasks });
+      const mainTasks = tasks.filter(task => !task.parent_task_id); // ✅ only top-level
+      res.json({ task: mainTasks });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -84,7 +85,8 @@ class TaskController {
       const { id } = req.params; // userId from the URL
 
       const tasks = await this.taskService.getUserTasks(id);
-      res.json({ tasks });
+      const mainTasks = tasks.filter(task => !task.parent_task_id);
+      res.json({ mainTasks });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -97,7 +99,8 @@ class TaskController {
         createdBy: req.query.createdBy,
         projectId: req.query.projectId,
       });
-      res.json({ task: tasks });
+      const mainTasks = tasks.filter(task => !task.parent_task_id);
+      res.json({ task: mainTasks });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -128,6 +131,14 @@ class TaskController {
   async getTask(req, res) {
     try {
       const task = await this.taskService.getByIdEnriched(req.params.id);
+
+
+      if (task.parent_task_id) {
+        return res.status(400).json({
+          error: 'This item is a subtask. Please use the subtask endpoint instead.'
+        });
+      }
+
       res.json({ task });
     } catch (error) {
       this.handleError(res, error, 404);
@@ -136,7 +147,6 @@ class TaskController {
 
   async createTask(req, res) {
     try {
-      // Validate required fields
       if (!req.body.title) {
         return res.status(400).json({ error: 'Task title is required' });
       }
@@ -163,16 +173,38 @@ class TaskController {
         });
       } catch (activityError) {
         console.error('Failed to log activity:', activityError);
-        // Don't fail the whole request if activity logging fails
       }
 
-      // Send notifications to invited collaborators
+      // ✅ 2. Log assignment if task has an owner or assignee
+      if (task.owner && task.owner !== req.body.createdBy) {
+        try {
+          // Get assignee’s name
+          let assigneeName = 'a user';
+          const { data: assigneeData } = await this.taskService.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', task.owner)
+            .single();
+
+          if (assigneeData?.fullname) {
+            assigneeName = assigneeData.fullname;
+          }
+
+          await this.activityService.logActivity({
+            type: 'task_assignment',
+            description: `Assigned task "${task.title}" to ${assigneeName}`,
+            taskId: task.id,
+            userId: req.body.createdBy
+          });
+        } catch (assignmentError) {
+          console.error('Failed to log task assignment activity:', assignmentError);
+        }
+      }
+
+      // ✅ 3. Notify collaborators (unchanged)
       const { collaborators, createdBy } = req.body;
 
       if (collaborators && Array.isArray(collaborators) && collaborators.length > 0) {
-        console.log('📬 Sending notifications to collaborators');
-
-        // Get creator's name
         let creatorName = 'A user';
         try {
           const creator = await this.taskService.supabase
@@ -180,34 +212,23 @@ class TaskController {
             .select('fullname')
             .eq('id', createdBy)
             .single();
-
-          if (creator.data) {
-            creatorName = creator.data.fullname;
-          }
+          if (creator.data) creatorName = creator.data.fullname;
         } catch (err) {
           console.warn('Could not fetch creator name:', err);
         }
 
-        // Send notifications to each collaborator (excluding the creator)
         const notificationPromises = collaborators.map(async (collaboratorId) => {
-          try {
-            // Don't send notification to the creator themselves
-            if (String(collaboratorId) === String(createdBy)) {
-              return;
-            }
+          if (String(collaboratorId) === String(createdBy)) return;
 
+          try {
             await this.notificationService.createCollaborationInviteNotification({
               taskTitle: task.title,
               inviterName: creatorName,
               deadline: task.deadline,
               receivedBy: collaboratorId
             });
-
-
-            console.log(`✅ Sent invite notification to collaborator ${collaboratorId} for new task`);
           } catch (notifError) {
             console.error(`Failed to send notification to ${collaboratorId}:`, notifError);
-            // Don't fail the whole request if notification fails
           }
         });
 
@@ -218,36 +239,69 @@ class TaskController {
       res.status(201).json({ task });
     } catch (error) {
       console.error('❌ Error in createTask:', error);
-      console.error('Error stack:', error.stack);
       this.handleError(res, error, 400);
     }
   }
   async updateTask(req, res) {
     try {
-      const task = await this.taskService.updateTask(req.params.id, req.body);
-      
-      // Log activity if updatedBy is provided
-      if (req.body.updatedBy) {
+      const taskId = req.params.id;
+      const updates = req.body;
+
+      // Get the task before update
+      const oldTask = await this.taskService.getByIdEnriched(taskId);
+
+      // Update the task
+      const task = await this.taskService.updateTask(taskId, updates);
+
+      // ✅ Check if status changed
+      if (updates.status && updates.status !== oldTask.status) {
         try {
-          // Get the task details to check if it's a subtask
-          const fullTask = await this.taskService.getByIdEnriched(req.params.id);
-          const isSubtask = fullTask.parent_task_id !== null && fullTask.parent_task_id !== undefined;
-          
-          // Only log task_update for regular tasks (subtasks use updateSubtask endpoint)
-          if (!isSubtask) {
-            await this.activityService.logActivity({
-              type: 'task_update',
-              description: `Updated task "${task.title || fullTask.title}"`,
-              taskId: req.params.id,
-              userId: req.body.updatedBy
-            });
-          }
+          await this.activityService.logActivity({
+            type: 'status_change',
+            description: `Changed status from "${oldTask.status}" to "${updates.status}" for task "${task.title}"`,
+            taskId: task.id,
+            userId: updates.updatedBy || oldTask.owner
+          });
         } catch (activityError) {
-          console.error('Failed to log task update activity:', activityError);
-          // Don't fail the whole request if activity logging fails
+          console.error('Failed to log status change activity:', activityError);
         }
       }
-      
+
+      // Log general task update if other fields changed
+      const otherChanges = Object.keys(updates).filter(key => key !== 'status');
+      if (otherChanges.length > 0) {
+        try {
+          let description = `Updated task "${task.title}"`;
+          const changes = [];
+
+          if (updates.title && updates.title !== oldTask.title) {
+            changes.push(`title to "${updates.title}"`);
+          }
+          if (updates.description && updates.description !== oldTask.description) {
+            changes.push('description');
+          }
+          if (updates.priority && updates.priority !== oldTask.priority) {
+            changes.push(`priority to ${updates.priority}`);
+          }
+          if (updates.deadline && updates.deadline !== oldTask.deadline) {
+            changes.push('deadline');
+          }
+
+          if (changes.length > 0) {
+            description = `Updated ${changes.join(', ')} for task "${task.title}"`;
+          }
+
+          await this.activityService.logActivity({
+            type: 'task_update',
+            description: description,
+            taskId: task.id,
+            userId: updates.updatedBy || oldTask.owner
+          });
+        } catch (activityError) {
+          console.error('Failed to log task update activity:', activityError);
+        }
+      }
+
       res.json({ task });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -268,6 +322,27 @@ class TaskController {
       );
 
       res.json({ subtasks: enrichedSubtasks, count: enrichedSubtasks.length });
+    } catch (error) {
+      this.handleError(res, error, 400);
+    }
+  }
+  // In your createSubtask method (if you have one)
+  async createSubtask(req, res) {
+    try {
+      const subtask = await this.taskService.createSubtask(req.body);
+
+      try {
+        await this.activityService.logActivity({
+          type: 'subtask_action',
+          description: `Created subtask "${subtask.title}"`,
+          taskId: subtask.parent_task_id,
+          userId: req.body.createdBy
+        });
+      } catch (activityError) {
+        console.error('Failed to log subtask creation activity:', activityError);
+      }
+
+      res.status(201).json({ subtask });
     } catch (error) {
       this.handleError(res, error, 400);
     }
@@ -309,7 +384,37 @@ class TaskController {
 
   async assignTask(req, res) {
     try {
+      const { taskId, assigneeId, assignedBy } = req.body;
+
+      // Assign the task
       const task = await this.taskService.assignTask(req.body);
+      try {
+        // Get assignee's name
+        let assigneeName = `User #${assigneeId}`;
+        try {
+          const assignee = await this.taskService.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', assigneeId)
+            .single();
+
+          if (assignee.data) {
+            assigneeName = assignee.data.fullname;
+          }
+        } catch (err) {
+          console.warn('Could not fetch assignee name:', err);
+        }
+
+        await this.activityService.logActivity({
+          type: 'task_assignment',
+          description: `Assigned task "${task.title}" to ${assigneeName}`,
+          taskId: task.id,
+          userId: assignedBy || task.owner
+        });
+      } catch (activityError) {
+        console.error('Failed to log task assignment activity:', activityError);
+      }
+
       res.json({ task });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -341,9 +446,6 @@ class TaskController {
 
       // Get task details and inviter info for notifications
       const task = await this.taskService.getByIdEnriched(taskId);
-
-      // Debug: Log the task details to check parent_task_id
-      console.log('🔍 Task details:', { id: task.id, title: task.title, parent_task_id: task.parent_task_id, isSubtask: !!task.parent_task_id });
 
       // Get inviter profile (default to task owner if not provided)
       const inviterIdToUse = inviterId || task.owner;

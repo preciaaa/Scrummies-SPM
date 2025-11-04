@@ -19,14 +19,12 @@ const filters = ref({
 // Define all possible activity types for the filter dropdown
 const activityTypes = [
   { value: 'task_creation', label: 'Task Created' },
-  { value: 'project_creation', label: 'Project Created' }, // ✅ Add this
+  { value: 'project_creation', label: 'Project Created' },
   { value: 'task_update', label: 'Task Updated/Edited' },
   { value: 'status_change', label: 'Status Change' },
   { value: 'task_assignment', label: 'Task Assigned' },
   { value: 'subtask_action', label: 'Subtask Action' },
   { value: 'project_invitation', label: 'Project Invite' },
-  { value: 'deadline_warning', label: 'Upcoming Deadline' },
-  { value: 'overdue_task', label: 'Overdue Deadline' },
 ]
 // --- Data Fetching ---
 
@@ -185,11 +183,12 @@ function getActivityIcon(type) {
 function getActivityClass(type) {
   switch (type) {
     case 'overdue_task': return 'activity-error'
+    case 'subtask_action': return 'activity-subtask';
     case 'deadline_warning': return 'activity-warning'
     case 'status_change': return 'activity-success'
     case 'task_update': return 'activity-info'
     case 'task_creation': 
-    case 'project_creation': // ✅ Add this
+    case 'project_creation': 
     case 'task_assignment': return 'activity-creation'
     case 'project_invitation': return 'activity-success'
     default: return 'activity-default'
@@ -849,6 +848,10 @@ onMounted(() => {
 
   .activity-card {
     flex-wrap: wrap;
+  }
+  .activity-subtask {
+    border-left: 4px solid #9b59b6; /* purple accent */
+    background: rgba(155, 89, 182, 0.1);
   }
 
   .activity-badge {

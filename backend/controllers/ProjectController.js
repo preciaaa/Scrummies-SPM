@@ -134,7 +134,40 @@ class ProjectController {
 
   async addCollaborator(req, res) {
     try {
+      const { project_id, collaborator_id, invitedBy } = req.body;
+
+      // Add collaborator to project
       const projectCollaborator = await this.projectService.addCollaborator(req.body);
+
+      try {
+        // Get project and collaborator details
+        const project = await this.projectService.getById(project_id);
+
+        let collaboratorName = `User #${collaborator_id}`;
+        try {
+          const collaborator = await this.projectService.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', collaborator_id)
+            .single();
+
+          if (collaborator.data) {
+            collaboratorName = collaborator.data.fullname;
+          }
+        } catch (err) {
+          console.warn('Could not fetch collaborator name:', err);
+        }
+
+        await this.activityService.logActivity({
+          type: 'project_invitation',
+          description: `Invited ${collaboratorName} to project "${project.title}"`,
+          taskId: null, // No task for project invitations
+          userId: invitedBy || project.owner
+        });
+      } catch (activityError) {
+        console.error('Failed to log project invitation activity:', activityError);
+      }
+
       res.status(201).json({ project_collaborator: projectCollaborator });
     } catch (error) {
       this.handleError(res, error);
@@ -144,12 +177,40 @@ class ProjectController {
   async inviteCollaborator(req, res) {
     try {
       const { projectId } = req.params;
-      const { collaborator_id } = req.body;
+      const { collaborator_id, invitedBy } = req.body;
 
       const invitation = await this.projectService.inviteCollaborator({
         project_id: projectId,
         collaborator_id
       });
+
+      try {
+        const project = await this.projectService.getById(projectId);
+
+        let collaboratorName = `User #${collaborator_id}`;
+        try {
+          const collaborator = await this.projectService.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', collaborator_id)
+            .single();
+
+          if (collaborator.data) {
+            collaboratorName = collaborator.data.fullname;
+          }
+        } catch (err) {
+          console.warn('Could not fetch collaborator name:', err);
+        }
+
+        await this.activityService.logActivity({
+          type: 'project_invitation',
+          description: `Invited ${collaboratorName} to project "${project.title}"`,
+          taskId: null,
+          userId: invitedBy || project.owner
+        });
+      } catch (activityError) {
+        console.error('Failed to log project invitation activity:', activityError);
+      }
 
       res.status(201).json(invitation);
     } catch (error) {
