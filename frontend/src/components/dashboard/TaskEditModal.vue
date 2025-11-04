@@ -516,8 +516,7 @@ async function save() {
       deadline: isOwner.value && form.deadline ? new Date(form.deadline).toISOString() : (props.task.deadline || null),
       status: form.status,
       completed_datetime: updatedTask.completed_datetime,
-      owner: props.task.owner,
-      updatedBy: props.currentUserId, // Add for activity logging
+      owner: props.task.owner
     }
 
     // Use correct endpoint based on task type
