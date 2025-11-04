@@ -67,10 +67,10 @@ async function handleSignIn() {
       <button type="submit" class="btn-login">Log in</button>
     </form>
 
-    <p class="signup-link">
+    <!-- <p class="signup-link">
       Don’t have an account yet?
       <a href="#" @click.prevent="$emit('switchTab', 'signup')">Create account</a>
-    </p>
+    </p> -->
 
     <!-- Popup modal -->
     <div v-if="showPopup" class="popup-overlay">

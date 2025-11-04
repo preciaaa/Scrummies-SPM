@@ -4,7 +4,6 @@ export const ROLES = {
   MANAGER: 'manager',
   DIRECTOR: 'director',
   HR: 'hr',
-  INTERN: 'intern'
 }
 
 export const PERMISSIONS = {
@@ -85,11 +84,6 @@ export const ROLE_PERMISSIONS = {
     PERMISSIONS.MODIFY_ROLES,
     PERMISSIONS.VIEW_REPORTS,
     PERMISSIONS.VIEW_ACTIVITY_LOGS
-  ],
-  
-  [ROLES.INTERN]: [
-    PERMISSIONS.VIEW_OWN_TASKS,
-    PERMISSIONS.CREATE_TASKS
   ]
 }
 

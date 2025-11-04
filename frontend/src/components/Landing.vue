@@ -1,7 +1,6 @@
 <script setup>
 import { ref } from 'vue'
 import Login from './Login.vue'
-import SignUp from './SignUp.vue'
 
 const activeTab = ref('login')
 const currentSlide = ref(0)
@@ -65,7 +64,7 @@ setInterval(() => {
 
       <div class="form-area">
         <Login v-if="activeTab === 'login'" @switchTab="activeTab = $event" />
-        <SignUp v-else @switchTab="activeTab = $event" />
+        <!-- <SignUp v-else @switchTab="activeTab = $event" /> -->
       </div>
 
     </div>

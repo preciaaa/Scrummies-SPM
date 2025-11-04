@@ -4,7 +4,7 @@
     <div class="card-body">
       <!-- Tabs -->
       <ul class="nav nav-tabs mb-3">
-        <li class="nav-item" v-if="[1, 2].includes(props.roleId)">
+        <li class="nav-item" v-if="props.roleId<3">
           <button
             class="nav-link"
             :class="{ active: tab === 'unassigned', 'tab-active-primary': tab === 'unassigned' }"

@@ -2,6 +2,22 @@
   <div class="employees-container">
     <div class="header-section">     
       <h1>Employees Overview</h1>
+
+      <!-- Add Employee button - only visible to managers/admins -->
+      <button 
+        v-if="isHR"
+        @click="showSignupModal = true"
+        class="btn btn-success signup-btn"
+        title="Add new employee"
+      >
+        <i class="bi bi-person-plus"></i> Add Employee
+      </button>
+
+      <!-- SignUp modal -->
+      <SignUp 
+        v-if="showSignupModal" 
+        @close="showSignupModal = false" 
+      />
       
       <!-- Export button - only visible to managers -->
       <button 
@@ -246,6 +262,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useAuthStore } from '../services/authStore.js'
+import SignUp from './SignUp.vue';
 import { hasPermission, PERMISSIONS, ROLES } from '../utils/rbac.js'
 import axios from 'axios'
 import { jsPDF } from 'jspdf'
@@ -255,6 +272,7 @@ import * as XLSX from 'xlsx'
 // Get user ID from sessionStorage
 const storedProfile = sessionStorage.getItem('profile')
 const userIdFromStorage = storedProfile ? JSON.parse(storedProfile)?.id : null
+const showSignupModal = ref(false)
 
 // State for full user profile
 const fullUserProfile = ref(null)
@@ -264,6 +282,7 @@ const error = ref(null)
 // Auth store
 const authStore = useAuthStore()
 const currentUser = computed(() => fullUserProfile.value || authStore.userProfile.value)
+const isHR = computed(() => Number(currentUser.value?.department_id) === 3)
 
 // Permission check
 const canExportReports = computed(() => {
@@ -278,7 +297,7 @@ const canExportReports = computed(() => {
       1: 'director',
       2: 'manager',
       3: 'employee',
-      4: 'intern'
+      4: 'hr'
     }
     userRole = roleMap[currentUser.value.role_id] || ''
   }
@@ -490,17 +509,17 @@ async function fetchEmployees() {
       1: 'Director',
       2: 'Manager',
       3: 'Employee',
-      4: 'Intern'
     };
 
    
 
     // Check if user is HR (department_id === 3)
     const isHR = user.department_id === 3;
+    const isMD = user.department_id === 0;
 
     let allProfiles = [];
 
-    if (isHR) {
+    if (isHR || isMD) {
       // HR: Fetch all company employees
      
       const res = await axios.get(`http://localhost:5000/api/tasks/company/${user.id}/employees`);
@@ -566,14 +585,12 @@ async function fetchEmployees() {
           department_id: p.department_id,
           department: deptMatch?.name || 'N/A'
         };
-      });
-    
-   
+      }); 
 
   } catch (error) {
     console.error('❌ Error fetching employees:', error);
     if (error.response?.status === 403) {
-      showNotification('Access denied. Only HR can view all company employees.', 'error');
+      showNotification('Access denied. Only HR or MD can view all company employees.', 'error');
     }
   } finally {
     loading.value = false;

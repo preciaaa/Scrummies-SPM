@@ -86,7 +86,6 @@ function mapRoleToString(profile) {
       1: ROLES.DIRECTOR,   // Director
       2: ROLES.MANAGER,    // Manager
       3: ROLES.EMPLOYEE,   // Employee
-      4: ROLES.INTERN      // Intern
     }
     return roleMapping[profile.role_id] || ROLES.EMPLOYEE
   }

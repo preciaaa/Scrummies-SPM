@@ -779,7 +779,8 @@ class TaskService {
       throw this.createError('User not found', 404);
     }
 
-    return data.department_id === 3; // HR department
+    // Allow both HR (dept 3) and MD (dept 0)
+    return data.department_id === 3 || data.department_id === 0;
   }
 
   // Get all tasks across the company (for HR)
@@ -850,7 +851,16 @@ class TaskService {
     return { message: `Collaborator removed from ${subtasks.length} subtasks` };
   }
 
+  async isMDUser(userId) {
+    const { data, error } = await this.supabase
+      .from('profiles')
+      .select('role_id')
+      .eq('id', userId)
+      .single();
 
+    if (error || !data) return false;
+    return data.role_id === 'MD'; // Or whatever value you store for MD in your database
+  }
   // Get all project IDs that a user owns or collaborates in
   async getProjectsForUser(userId) {
     console.log("🔍 [getProjectsForUser] userId =", userId);

@@ -1781,7 +1781,7 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
       if (a.id === currentUser.id) return -1
       if (b.id === currentUser.id) return 1
 
-      const roleOrder = { 'director': 1, 'manager': 2, 'employee': 3, 'intern': 4 }
+      const roleOrder = { 'director': 1, 'manager': 2, 'employee': 3}
       const aRole = (a.role?.name || 'employee').toLowerCase()
       const bRole = (b.role?.name || 'employee').toLowerCase()
 
@@ -1963,7 +1963,7 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
   }
 
   try {
-    // 🔎 Get direct reports (employees + interns)
+    // 🔎 Get direct reports (employees)
     const { data: teamUsersRaw, error: teamError } = await supabase
       .from('profiles')
       .select(`
@@ -1980,7 +1980,7 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
         )
       `)
       .eq('department_id', departmentId)
-      .in('role_id', [3, 4]) // employees & interns
+      .in('role_id', [3]) // employees 
 
     if (teamError) throw teamError
 

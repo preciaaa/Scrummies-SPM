@@ -1,9 +1,25 @@
 import ReportService from '../services/ReportService.js';
 
-const configuredOrgReportDepartment =
+// --- CHANGED: Updated this entire section ---
+// Get configured depts from env var (e.g., "HR and Admin,MD,Finance")
+const configuredOrgReportDeptsStr =
   (process.env.REPORT_ORG_ALLOWED_DEPARTMENT || '').trim();
-const ALLOWED_ORG_REPORT_DEPARTMENT =
-  configuredOrgReportDepartment || 'HR and Admin';
+
+// Define the default list (original case for display)
+const defaultAllowedDepts = ['HR and Admin', 'MD'];
+
+// Determine the list to use (original case)
+const allowedDeptsList = configuredOrgReportDeptsStr
+  ? configuredOrgReportDeptsStr.split(',').map(dept => dept.trim())
+  : defaultAllowedDepts;
+
+// Create a lowercase version for logical checks
+const ALLOWED_ORG_REPORT_DEPARTMENTS_CHECK = allowedDeptsList.map(dept => dept.toLowerCase());
+
+// Create a string for display in error messages (e.g., "HR and Admin or MD")
+const ALLOWED_DEPARTMENTS_DISPLAY_STRING = allowedDeptsList.join(' or ');
+// --- END OF CHANGES ---
+
 
 class ReportController {
   constructor() {
@@ -137,11 +153,11 @@ class ReportController {
    */
   generatePersonalReport = async (req, res) => {
     try {
-      const { 
-        userId, 
-        fromDate, 
-        toDate, 
-        includeProjectTasks, 
+      const {
+        userId,
+        fromDate,
+        toDate,
+        includeProjectTasks,
         includeNonProjectTasks,
         outputFormat = 'pdf',
         requestingUserId // ID of user making the request
@@ -219,9 +235,9 @@ class ReportController {
    */
   generateDepartmentReport = async (req, res) => {
     try {
-      const { 
-        fromDate, 
-        toDate, 
+      const {
+        fromDate,
+        toDate,
         outputFormat = 'pdf',
         requestingUserId // ID of director making the request
       } = req.body;
@@ -258,7 +274,7 @@ class ReportController {
       });
     } catch (error) {
       console.error('Error generating department report:', error);
-      
+
       // Handle specific error status codes
       const statusCode = error.statusCode || 500;
       res.status(statusCode).json({
@@ -307,10 +323,10 @@ class ReportController {
    */
   generateProjectReport = async (req, res) => {
     try {
-      const { 
+      const {
         projectId,
-        fromDate, 
-        toDate, 
+        fromDate,
+        toDate,
         outputFormat = 'pdf',
         requestingUserId // ID of user making the request
       } = req.body;
@@ -348,7 +364,7 @@ class ReportController {
       });
     } catch (error) {
       console.error('Error generating project report:', error);
-      
+
       // Handle specific error status codes
       const statusCode = error.statusCode || 500;
       res.status(statusCode).json({
@@ -365,9 +381,9 @@ class ReportController {
    */
   generateTeamReport = async (req, res) => {
     try {
-      const { 
-        fromDate, 
-        toDate, 
+      const {
+        fromDate,
+        toDate,
         outputFormat = 'pdf',
         requestingUserId // ID of manager making the request
       } = req.body;
@@ -404,7 +420,7 @@ class ReportController {
       });
     } catch (error) {
       console.error('Error generating team report:', error);
-      
+
       // Handle specific error status codes
       const statusCode = error.statusCode || 500;
       res.status(statusCode).json({
@@ -421,11 +437,11 @@ class ReportController {
    */
   generateOrganizationSummary = async (req, res) => {
     try {
-      const { 
-        fromDate, 
-        toDate, 
+      const {
+        fromDate,
+        toDate,
         outputFormat = 'pdf',
-        requestingUserId 
+        requestingUserId
       } = req.body;
 
       // Validate required fields
@@ -439,7 +455,7 @@ class ReportController {
       if (!requestingUserId) {
         return res.status(400).json({
           success: false,
-          message: 'Missing requestingUserId - unable to verify HR access'
+          message: 'Missing requestingUserId - unable to verify HR/MD access'
         });
       }
 
@@ -461,19 +477,23 @@ class ReportController {
       if (userError || !user) {
         return res.status(403).json({
           success: false,
-          message: `Unable to verify user permissions for ${ALLOWED_ORG_REPORT_DEPARTMENT} access`
+          // --- CHANGED: Updated error message to use new display string ---
+          message: `Unable to verify user permissions for ${ALLOWED_DEPARTMENTS_DISPLAY_STRING} access`
         });
       }
 
       const userDepartmentName = user?.department?.name?.trim();
 
-      // Check if user belongs to the configured department by name
-      if (!userDepartmentName || userDepartmentName.toLowerCase() !== ALLOWED_ORG_REPORT_DEPARTMENT.toLowerCase()) {
+      // --- CHANGED: This is the main logic fix ---
+      // Check if user's department is in the allowed list (case-insensitive)
+      if (!userDepartmentName || !ALLOWED_ORG_REPORT_DEPARTMENTS_CHECK.includes(userDepartmentName.toLowerCase())) {
         return res.status(403).json({
           success: false,
-          message: `Access denied. This report is only available to ${ALLOWED_ORG_REPORT_DEPARTMENT} department.`
+          // --- CHANGED: Updated error message to show all allowed departments ---
+          message: `Access denied. This report is only available to the ${ALLOWED_DEPARTMENTS_DISPLAY_STRING} department(s).`
         });
       }
+      // --- END OF CHANGES ---
 
       console.log(`📊 Organization report requested by: ${user.fullname} (${user.email})`);
 
@@ -495,7 +515,7 @@ class ReportController {
       });
     } catch (error) {
       console.error('Error generating organization summary report:', error);
-      
+
       // Handle specific error status codes
       const statusCode = error.statusCode || 500;
       res.status(statusCode).json({
@@ -507,4 +527,3 @@ class ReportController {
 }
 
 export default ReportController;
-

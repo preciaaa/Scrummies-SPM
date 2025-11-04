@@ -18,12 +18,6 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
-      path: '/activity',
-      name: 'activity',
-      component: () => import('../components/Activity.vue'),
-      meta: { requiresAuth: true }
-    },
-    {
       path: '/employees',
       name: 'employees',
       component: () => import('../components/Employees.vue'),
@@ -53,7 +47,7 @@ const router = createRouter({
       path: '/calendar/personal',
       name: 'PersonalCalendar',
       component: () => import('../views/calendar/PersonalCalendar.vue'),
-      meta: { requiresAuth: true, allowedRoles: ['director', 'manager', 'employee', 'intern', 'hr'] }
+      meta: { requiresAuth: true, allowedRoles: ['director', 'manager', 'employee', 'hr'] }
     },
     {
       path: '/calendar/department',
@@ -121,7 +115,7 @@ router.beforeEach(async (to, from, next) => {
           userRole = userProfile.role.name.toLowerCase()
         } else if (userProfile?.role_id) {
           // Map role_id to role name - corrected mapping based on backend
-          const roleMapping = { 1: 'director', 2: 'manager', 3: 'employee', 4: 'intern' }
+          const roleMapping = { 1: 'director', 2: 'manager', 3: 'employee' }
           userRole = roleMapping[userProfile.role_id]
         }
         
