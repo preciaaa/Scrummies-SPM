@@ -53,21 +53,19 @@ docker compose up
 
 ```
 
-### Run functional tests using Playwright
+### Run functional tests
 ```sh
-# 1. Install Playwright
-npm install --save-dev @playwright/test
-npx playwright install
+# Depending on which folder you want to run your functional tests, cd into frontend/backend accordingly
+cd frontend
 
-# 2. Start your servers (in separate terminals)
-cd backend && npm start
-cd frontend && npm run dev
+# Running the test itself
+npm run test
 
-# 3. Run tests (from root directory)
-npx playwright test backend/tests/functional/
+# Running normal coverage test
+npm run test:coverage
 
-# 4. View results
-npx playwright show-report
+# Running the coverage report in html
+start frontend\coverage\index.html
 ```
 
 ### Run backend integration tests

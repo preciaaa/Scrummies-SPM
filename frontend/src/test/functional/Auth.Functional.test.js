@@ -4,17 +4,14 @@ import { nextTick } from 'vue'
 import Login from '@/components/Login.vue'
 import SignUp from '@/components/SignUp.vue'
 
-// Mock router
 const mockRouter = {
   push: vi.fn()
 }
 
-// Mock vue-router
 vi.mock('vue-router', () => ({
   useRouter: () => mockRouter
 }))
 
-// Mock authStore
 const mockAuthStore = {
   login: vi.fn(),
   signup: vi.fn()
@@ -24,7 +21,6 @@ vi.mock('@/services/authStore.js', () => ({
   useAuthStore: () => mockAuthStore
 }))
 
-// Mock supabase for SignUp component
 vi.mock('@/services/supabase.js', () => ({
   default: {
     from: vi.fn(() => ({
@@ -37,10 +33,6 @@ vi.mock('@/services/supabase.js', () => ({
     }))
   }
 }))
-
-// ========================================
-// FACTORY FUNCTIONS
-// ========================================
 
 const createUser = (id, fullname, email, roleId = 3, departmentId = 10) => ({
   id,
@@ -77,10 +69,6 @@ const createDepartment = (id, name) => ({
   name
 })
 
-// ========================================
-// MOCK DATA
-// ========================================
-
 const mockUsers = {
   employee: createUser('user-001', 'John Doe', 'john@company.com', 3, 10),
   manager: createUser('user-002', 'Jane Smith', 'jane@company.com', 2, 10),
@@ -99,10 +87,6 @@ const mockDepartments = [
   createDepartment(30, 'Sales')
 ]
 
-// ========================================
-// HELPER FUNCTIONS
-// ========================================
-
 const setupLogin = () => {
   return mount(Login, {
     global: {
@@ -114,7 +98,6 @@ const setupLogin = () => {
 }
 
 const setupSignUp = (roles = mockRoles, departments = mockDepartments) => {
-  // Mock the supabase import dynamically
   const mockSupabase = {
     from: vi.fn((table) => {
       if (table === 'role') {
@@ -184,10 +167,6 @@ describe('Auth Functional Tests', () => {
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
-
-  // ========================================
-  // LOGIN - SUCCESSFUL AUTHENTICATION
-  // ========================================
 
   describe('Login - Successful Authentication', () => {
     it('should login with valid credentials', async () => {

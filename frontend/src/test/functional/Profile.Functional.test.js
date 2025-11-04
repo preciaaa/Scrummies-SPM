@@ -5,7 +5,6 @@ import Employees from '@/components/Employees.vue'
 import SignUp from '@/components/SignUp.vue'
 import axios from 'axios'
 
-// Mock RBAC utilities
 vi.mock('@/utils/rbac.js', () => ({
   PERMISSIONS: {
     VIEW_REPORTS: 'view_reports',
@@ -14,7 +13,6 @@ vi.mock('@/utils/rbac.js', () => ({
     VIEW_OWN_TASKS: 'view_own_tasks'
   },
   hasPermission: vi.fn((userRole, permission) => {
-    // Directors (1) and Managers (2) can VIEW_REPORTS
     if (permission === 'view_reports') {
       return userRole === 'director' || userRole === 'manager'
     }
@@ -24,11 +22,9 @@ vi.mock('@/utils/rbac.js', () => ({
   getMaxPriority: vi.fn(() => '1')
 }))
 
-// Mock axios
 vi.mock('axios')
 const mockedAxios = axios
 
-// Mock Supabase
 vi.mock('@/services/supabase.js', () => ({
   authService: {
     getSession: vi.fn().mockResolvedValue(null),
@@ -62,14 +58,12 @@ vi.mock('@/services/supabase.js', () => ({
   }
 }))
 
-// Mock vue-router
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: vi.fn()
   })
 }))
 
-// Mock authStore
 const mockAuthStore = {
   userProfile: { value: null },
   signup: vi.fn(),
@@ -84,7 +78,6 @@ vi.mock('@/services/authStore.js', () => ({
   useAuthStore: () => mockAuthStore
 }))
 
-// Mock jsPDF and xlsx for export tests
 vi.mock('jspdf', () => ({
   jsPDF: vi.fn(() => ({
     text: vi.fn(),
@@ -105,10 +98,6 @@ vi.mock('xlsx', () => ({
   },
   writeFile: vi.fn()
 }))
-
-// ========================================
-// FACTORY FUNCTIONS
-// ========================================
 
 const createProfile = (id, fullname, roleId, departmentId, options = {}) => ({
   id,
@@ -134,7 +123,7 @@ const createTask = (id, title, assigneeId, status, options = {}) => ({
 })
 
 const getRoleName = (roleId) => {
-  const roleMap = { 1: 'Director', 2: 'Manager', 3: 'Employee', 4: 'Intern' }
+  const roleMap = { 1: 'Director', 2: 'Manager', 3: 'Employee', 5: 'HR' }
   return roleMap[roleId] || 'Unknown'
 }
 
@@ -156,9 +145,8 @@ const mockSessionStorage = () => {
   }
 }
 
-// Helper to setup axios mocks for profile loading
 const setupProfileMocks = (profile, employees = [], tasks = []) => {
-  mockedAxios.get.mockResolvedValueOnce({ data: { profile } }) // fetchCurrentUserProfile
+  mockedAxios.get.mockResolvedValueOnce({ data: { profile } })
   mockedAxios.get.mockResolvedValueOnce({ data: { departments: [
     { dept_id: 1, name: 'Sales' },
     { dept_id: 2, name: 'Consultancy' },
@@ -167,34 +155,25 @@ const setupProfileMocks = (profile, employees = [], tasks = []) => {
     { dept_id: 5, name: 'IT' },
     { dept_id: 6, name: 'Engineering Operation' },
     { dept_id: 7, name: 'System Solutioning' }
-  ] } }) // fetchDepartments
-  mockedAxios.get.mockResolvedValueOnce({ data: { profiles: employees } }) // fetchEmployees
+  ] } })
+  mockedAxios.get.mockResolvedValueOnce({ data: { profiles: employees } })
   
-  // Mock project fetching for employee/intern roles
   const role = profile.role?.name?.toLowerCase() || getRoleName(profile.role_id).toLowerCase()
-  if (role === 'employee' || role === 'intern') {
-    mockedAxios.get.mockResolvedValueOnce({ data: { projects: [] } }) // getProjectsForCurrentUser
+  if (role === 'employee') {
+    mockedAxios.get.mockResolvedValueOnce({ data: { projects: [] } })
   }
   
-  // Mock task fetching for each employee during initialization
   employees.forEach(employee => {
-    // Mock user tasks endpoint
     mockedAxios.get.mockResolvedValueOnce({ data: { tasks: tasks.filter(t => t.assignee_id === employee.id) } })
-    // Mock project tasks endpoint
     mockedAxios.get.mockResolvedValueOnce({ data: { tasks: [] } })
   })
   
-  // Mock fetchAllTasks call based on user role
   if (role === 'manager' || role === 'director') {
-    mockedAxios.get.mockResolvedValueOnce({ data: { tasks } }) // fetchAllTasks
+    mockedAxios.get.mockResolvedValueOnce({ data: { tasks } })
   } else {
-    mockedAxios.get.mockResolvedValueOnce({ data: { tasks } }) // fetchAllTasks for employee
+    mockedAxios.get.mockResolvedValueOnce({ data: { tasks } })
   }
 }
-
-// ========================================
-// TEST SUITE
-// ========================================
 
 describe('Profile Functional Tests', () => {
   let sessionStorageMock
@@ -209,14 +188,10 @@ describe('Profile Functional Tests', () => {
     vi.clearAllMocks()
   })
 
-  // ========================================
-  // PROFILE DISPLAY & LISTING
-  // ========================================
-
   describe('Profile Display & Listing', () => {
     it('should display employees list correctly', async () => {
       const mockProfiles = [
-        createProfile('user-001', 'Alice Smith', 3, 5), // Employee role (3) not Manager
+        createProfile('user-001', 'Alice Smith', 3, 5),
         createProfile('user-002', 'Bob Jones', 3, 5)
       ]
       const managerProfile = createProfile('mgr-001', 'Manager User', 2, 5)
@@ -245,7 +220,7 @@ describe('Profile Functional Tests', () => {
 
     it('should display role and department information', async () => {
       const mockProfiles = [
-        createProfile('user-001', 'Alice Smith', 3, 5, { // Changed to Employee (3)
+        createProfile('user-001', 'Alice Smith', 3, 5, {
           role: { role_id: 3, name: 'Employee' },
           department: { dept_id: 5, name: 'IT' }
         })
@@ -269,13 +244,11 @@ describe('Profile Functional Tests', () => {
       
       const wrapper = mount(Employees)
       
-      // Loading state should be false initially (set in data)
       expect(wrapper.vm.loading).toBe(false)
 
       setupProfileMocks(userProfile, [])
       await flushPromises()
 
-      // Should still be false after loading completes
       expect(wrapper.vm.loading).toBe(false)
     })
 
@@ -292,10 +265,6 @@ describe('Profile Functional Tests', () => {
       expect(wrapper.text()).toContain('Solo Employee')
     })
   })
-
-  // ========================================
-  // ROLE-BASED ACCESS CONTROL
-  // ========================================
 
   describe('Role-Based Access Control', () => {
     it('should show export button for Directors', async () => {
@@ -333,20 +302,7 @@ describe('Profile Functional Tests', () => {
       const wrapper = mount(Employees)
       await flushPromises()
 
-      // After loading, fullUserProfile should be set, making canExportReports work
       expect(wrapper.vm.fullUserProfile.role_id).toBe(3)
-      expect(wrapper.vm.canExportReports).toBe(false)
-    })
-
-    it('should hide export button for Interns', async () => {
-      const internProfile = createProfile('int-001', 'Intern User', 4, 1)
-
-      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'int-001' }))
-      setupProfileMocks(internProfile, [])
-
-      const wrapper = mount(Employees)
-      await flushPromises()
-
       expect(wrapper.vm.canExportReports).toBe(false)
     })
 
@@ -363,15 +319,14 @@ describe('Profile Functional Tests', () => {
       const wrapper = mount(Employees)
       await flushPromises()
 
-      // Directors should see department members (managers and employees shown)
-      expect(wrapper.vm.employees.length).toBe(2) // Manager and Employee
+      expect(wrapper.vm.employees.length).toBe(2)
     })
 
     it('should filter employees based on Manager role', async () => {
       const managerProfile = createProfile('mgr-001', 'Manager User', 2, 5)
       const mockProfiles = [
         createProfile('emp-001', 'Employee User', 3, 5),
-        createProfile('int-001', 'Intern User', 4, 5)
+        createProfile('emp-002', 'Employee User 2', 3, 5)
       ]
 
       sessionStorageMock.setItem('profile', JSON.stringify({ id: 'mgr-001' }))
@@ -380,14 +335,9 @@ describe('Profile Functional Tests', () => {
       const wrapper = mount(Employees)
       await flushPromises()
 
-      // Managers should see employees and interns
-      expect(wrapper.vm.employees.length).toBe(2) // Employee and Intern
+      expect(wrapper.vm.employees.length).toBe(2)
     })
   })
-
-  // ========================================
-  // TASK STATISTICS
-  // ========================================
 
   describe('Task Statistics', () => {
     it('should display task counts correctly', async () => {
@@ -451,11 +401,6 @@ describe('Profile Functional Tests', () => {
       expect(wrapper.vm.getEmployeeTaskCount('emp-001', 'completed')).toBe(1)
     })
   })
-
-  // ========================================
-  // EMPLOYEE TASK VIEWING
-  // ========================================
-
   describe('Employee Task Viewing', () => {
     it('should open task modal when viewing employee tasks', async () => {
       const mockProfile = createProfile('emp-001', 'Employee User', 3, 1)
@@ -578,10 +523,6 @@ describe('Profile Functional Tests', () => {
     })
   })
 
-  // ========================================
-  // PROFILE SEARCH & FILTERING
-  // ========================================
-
   describe('Profile Search & Filtering', () => {
     it('should filter profiles by department', () => {
       const profiles = [
@@ -638,10 +579,6 @@ describe('Profile Functional Tests', () => {
       expect(searchResults[0].fullname).toBe('Alice Smith')
     })
   })
-
-  // ========================================
-  // SIGNUP COMPONENT TESTS
-  // ========================================
 
   describe('SignUp Component', () => {
     it('should render signup form', () => {
@@ -712,17 +649,12 @@ describe('Profile Functional Tests', () => {
     it('should load roles and departments', async () => {
       const wrapper = mount(SignUp)
       
-      // Roles and departments should be loaded
       await flushPromises()
       
       expect(wrapper.vm.roles).toBeDefined()
       expect(wrapper.vm.departments).toBeDefined()
     })
   })
-
-  // ========================================
-  // ERROR HANDLING
-  // ========================================
 
   describe('Error Handling', () => {
     it('should handle profile fetch error gracefully', async () => {
@@ -776,10 +708,6 @@ describe('Profile Functional Tests', () => {
     })
   })
 
-  // ========================================
-  // DATE FORMATTING
-  // ========================================
-
   describe('Date Formatting', () => {
     it('should format dates correctly', () => {
       const wrapper = mount(Employees)
@@ -808,10 +736,6 @@ describe('Profile Functional Tests', () => {
     })
   })
 
-  // ========================================
-  // PROFILE DATA VALIDATION
-  // ========================================
-
   describe('Profile Data Validation', () => {
     it('should validate complete profile structure', () => {
       const validProfile = createProfile('u1', 'Test User', 2, 1)
@@ -824,12 +748,11 @@ describe('Profile Functional Tests', () => {
     })
 
     it('should validate role ID range', () => {
-      const validRoleIds = [1, 2, 3, 4]
+      const validRoleIds = [1, 2, 3, 5]
       
       validRoleIds.forEach(roleId => {
         const profile = createProfile('u1', 'Test', roleId, 1)
-        expect(profile.role_id).toBeGreaterThanOrEqual(1)
-        expect(profile.role_id).toBeLessThanOrEqual(4)
+        expect([1, 2, 3, 5]).toContain(profile.role_id)
       })
     })
 
@@ -849,10 +772,6 @@ describe('Profile Functional Tests', () => {
       expect(profile.email).toMatch(/@company\.com$/)
     })
   })
-
-  // ========================================
-  // TASK BADGE STYLING
-  // ========================================
 
   describe('Task Badge Styling', () => {
     it('should return correct badge class for task status', async () => {
@@ -885,10 +804,6 @@ describe('Profile Functional Tests', () => {
     })
   })
 
-  // ========================================
-  // EXPORT FUNCTIONALITY
-  // ========================================
-
   describe('Export Functionality', () => {
     it('should open export modal for authorized users', async () => {
       const managerProfile = createProfile('mgr-001', 'Manager', 2, 1)
@@ -920,10 +835,6 @@ describe('Profile Functional Tests', () => {
       expect(wrapper.vm.showExportModal).toBe(false)
     })
   })
-
-  // ========================================
-  // EDGE CASES
-  // ========================================
 
   describe('Edge Cases', () => {
     it('should handle empty employee name', () => {
@@ -992,10 +903,6 @@ describe('Profile Functional Tests', () => {
     })
   })
 
-  // ========================================
-  // INTEGRATION SCENARIOS
-  // ========================================
-
   describe('Integration Scenarios', () => {
     it('should complete full workflow: load profile, fetch employees, view tasks', async () => {
       const managerProfile = createProfile('mgr-001', 'Manager User', 2, 5)
@@ -1014,13 +921,10 @@ describe('Profile Functional Tests', () => {
       const wrapper = mount(Employees)
       await flushPromises()
 
-      // Profile loaded
       expect(wrapper.vm.fullUserProfile).toEqual(managerProfile)
 
-      // Employees loaded
       expect(wrapper.vm.employees.length).toBe(2)
 
-      // View employee tasks
       wrapper.vm.viewEmployeeTasks(mockProfiles[0])
       await nextTick()
 
@@ -1041,17 +945,667 @@ describe('Profile Functional Tests', () => {
 
       expect(wrapper.vm.canExportReports).toBe(false)
 
-      // Create a completely new profile object with manager role
       const managerProfile = createProfile('emp-001', 'Employee', 2, 1, {
         role: { role_id: 2, name: 'Manager' }
       })
       
-      // Replace the entire fullUserProfile object (this is how Vue reactivity works)
       wrapper.vm.fullUserProfile = managerProfile
       
       await nextTick()
 
       expect(wrapper.vm.canExportReports).toBe(true)
+    })
+  })
+
+  describe('HR Role Functionality', () => {
+    it('should load all company employees for HR role', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Admin', 5, 3)
+      const mockEmployees = [
+        createProfile('emp-001', 'Employee 1', 3, 1),
+        createProfile('emp-002', 'Employee 2', 3, 2)
+      ]
+
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      
+      mockedAxios.get.mockResolvedValueOnce({ data: { profile: hrProfile } })
+      mockedAxios.get.mockResolvedValueOnce({ data: { departments: [
+        { dept_id: 1, name: 'Sales' },
+        { dept_id: 2, name: 'Consultancy' },
+        { dept_id: 3, name: 'HR and Admin' }
+      ] } })
+      mockedAxios.get.mockResolvedValueOnce({ data: { employees: mockEmployees } })
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      expect(wrapper.vm.employees.length).toBeGreaterThanOrEqual(0)
+    })
+
+    it('should show access denied for non-HR trying to access HR endpoints', async () => {
+      const employeeProfile = createProfile('emp-001', 'Employee', 3, 1)
+
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'emp-001' }))
+      
+      mockedAxios.get.mockResolvedValueOnce({ data: { profile: employeeProfile } })
+      mockedAxios.get.mockResolvedValueOnce({ data: { departments: [] } })
+      mockedAxios.get.mockRejectedValueOnce({ 
+        response: { status: 403 },
+        message: 'Access denied'
+      })
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      expect(wrapper.exists()).toBe(true)
+    })
+  })
+
+  describe('Export Report Functionality', () => {
+    it('should handle PDF export correctly', async () => {
+      const managerProfile = createProfile('mgr-001', 'Manager', 2, 1, {
+        role: { role_id: 2, name: 'Manager' }
+      })
+
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'mgr-001' }))
+      setupProfileMocks(managerProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportOptions = { format: 'pdf' }
+      wrapper.vm.exportFilters = {
+        includeCompleted: true,
+        includeOngoing: true,
+        includeUnassigned: true,
+        includeUnderReview: true
+      }
+
+      expect(wrapper.vm.exportOptions.format).toBe('pdf')
+    })
+
+    it('should handle Excel export correctly', async () => {
+      const managerProfile = createProfile('mgr-001', 'Manager', 2, 1, {
+        role: { role_id: 2, name: 'Manager' }
+      })
+
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'mgr-001' }))
+      setupProfileMocks(managerProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportOptions = { format: 'xlsx' }
+      
+      expect(wrapper.vm.exportOptions.format).toBe('xlsx')
+    })
+
+    it('should filter export data based on selected filters', async () => {
+      const managerProfile = createProfile('mgr-001', 'Manager', 2, 1)
+
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'mgr-001' }))
+      setupProfileMocks(managerProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportFilters = {
+        includeCompleted: true,
+        includeOngoing: false,
+        includeUnassigned: false,
+        includeUnderReview: false
+      }
+
+      expect(wrapper.vm.exportFilters.includeCompleted).toBe(true)
+      expect(wrapper.vm.exportFilters.includeOngoing).toBe(false)
+    })
+  })
+
+  describe('Department Filtering', () => {
+    it('should correctly map department IDs to names', async () => {
+      const mockProfiles = [
+        createProfile('u1', 'User 1', 3, 1),
+        createProfile('u2', 'User 2', 3, 5)
+      ]
+      const managerProfile = createProfile('mgr-001', 'Manager', 2, 1)
+
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'mgr-001' }))
+      setupProfileMocks(managerProfile, mockProfiles)
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const deptName = getDepartmentName(5)
+      expect(deptName).toBe('IT')
+    })
+
+    it('should handle unknown department IDs', () => {
+      const deptName = getDepartmentName(999)
+      expect(deptName).toBe('Unknown')
+    })
+  })
+
+  describe('Task Status Filtering', () => {
+    it('should filter tasks by under review status', async () => {
+      const mockTasks = [
+        createTask(1, 'Task 1', 'emp-001', 'under review'),
+        createTask(2, 'Task 2', 'emp-001', 'ongoing'),
+        createTask(3, 'Task 3', 'emp-001', 'under review')
+      ]
+
+      const employeeProfile = createProfile('emp-001', 'Employee', 3, 1)
+      
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'emp-001' }))
+      setupProfileMocks(employeeProfile, [])
+      
+      const wrapper = mount(Employees)
+      await flushPromises()
+      
+      wrapper.vm.selectedEmployee = { id: 'emp-001' }
+      wrapper.vm.employeeTasksMap['emp-001'] = mockTasks
+      wrapper.vm.selectedTaskStatus = 'under review'
+
+      const filteredTasks = wrapper.vm.filteredEmployeeTasks
+
+      expect(filteredTasks.length).toBe(2)
+      expect(filteredTasks.every(t => t.status === 'under review')).toBe(true)
+    })
+
+    it('should handle tasks with no deadline', async () => {
+      const employeeProfile = createProfile('emp-001', 'Employee', 3, 1)
+      
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'emp-001' }))
+      setupProfileMocks(employeeProfile, [])
+      
+      const wrapper = mount(Employees)
+      await flushPromises()
+      
+      const taskNoDeadline = createTask(1, 'Task No Deadline', 'emp-001', 'ongoing', {
+        deadline: null
+      })
+
+      expect(wrapper.vm.isOverdue(taskNoDeadline)).toBeFalsy()
+      expect(wrapper.vm.isDueSoon(taskNoDeadline)).toBeFalsy()
+    })
+
+    it('should identify completed tasks correctly', async () => {
+      const completedTask = createTask(1, 'Completed Task', 'emp-001', 'completed', {
+        completed_datetime: new Date().toISOString()
+      })
+
+      expect(completedTask.status).toBe('completed')
+      expect(completedTask.completed_datetime).toBeTruthy()
+    })
+  })
+
+  describe('Employee Projects', () => {
+    it('should load projects for employee role', async () => {
+      const employeeProfile = createProfile('emp-001', 'Employee', 3, 1)
+      
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'emp-001' }))
+      
+      mockedAxios.get.mockResolvedValueOnce({ data: { profile: employeeProfile } })
+      mockedAxios.get.mockResolvedValueOnce({ data: { departments: [] } })
+      mockedAxios.get.mockResolvedValueOnce({ data: { profiles: [] } })
+      mockedAxios.get.mockResolvedValueOnce({ data: { projects: [
+        { id: 'proj-1', title: 'Project 1' }
+      ] } })
+      
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      expect(wrapper.exists()).toBe(true)
+    })
+  })
+
+  describe('Style Helper Functions', () => {
+    it('should return correct role badge class for director', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const directorClass = wrapper.vm.getRoleBadgeClass('Director')
+      expect(directorClass).toBe('role-director')
+    })
+
+    it('should return correct role badge class for manager', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const managerClass = wrapper.vm.getRoleBadgeClass('Manager')
+      expect(managerClass).toBe('role-manager')
+    })
+
+    it('should return correct role badge class for employee', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const employeeClass = wrapper.vm.getRoleBadgeClass('Employee')
+      expect(employeeClass).toBe('role-employee')
+    })
+
+    it('should return default role badge class for unknown role', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const defaultClass = wrapper.vm.getRoleBadgeClass('Unknown')
+      expect(defaultClass).toBe('role-default')
+    })
+
+    it('should return correct task badge class for completed status', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const completedClass = wrapper.vm.getTaskBadgeClass('Completed')
+      expect(completedClass).toBe('status-completed')
+    })
+
+    it('should return correct task badge class for ongoing status', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const ongoingClass = wrapper.vm.getTaskBadgeClass('Ongoing')
+      expect(ongoingClass).toBe('status-ongoing')
+    })
+
+    it('should return correct task badge class for under review status', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const reviewClass = wrapper.vm.getTaskBadgeClass('Under Review')
+      expect(reviewClass).toBe('status-review')
+    })
+
+    it('should return correct task badge class for unassigned status', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const unassignedClass = wrapper.vm.getTaskBadgeClass('Unassigned')
+      expect(unassignedClass).toBe('status-unassigned')
+    })
+
+    it('should return default task badge class for unknown status', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const defaultClass = wrapper.vm.getTaskBadgeClass('Unknown')
+      expect(defaultClass).toBe('status-default')
+    })
+  })
+
+  describe('Date Formatting', () => {
+    it('should format valid date correctly', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const formatted = wrapper.vm.formatDate('2025-10-20')
+      expect(formatted).not.toBe('—')
+      expect(formatted).toBeTruthy()
+    })
+
+    it('should return dash for null date', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const formatted = wrapper.vm.formatDate(null)
+      expect(formatted).toBe('—')
+    })
+
+    it('should return dash for invalid date', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const formatted = wrapper.vm.formatDate('invalid-date')
+      expect(formatted).toBe('—')
+    })
+  })
+
+  describe('Export Modal Controls', () => {
+    it('should control export modal state', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.showExportModal = true
+      await nextTick()
+
+      expect(wrapper.vm.showExportModal).toBe(true)
+
+      wrapper.vm.showExportModal = false
+      await nextTick()
+
+      expect(wrapper.vm.showExportModal).toBe(false)
+    })
+
+    it('should reset export filters', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportFilters = {
+        departmentId: '1',
+        dateRangeStart: '2025-01-01',
+        dateRangeEnd: '2025-12-31'
+      }
+
+      wrapper.vm.exportFilters = {
+        departmentId: '',
+        dateRangeStart: '',
+        dateRangeEnd: ''
+      }
+      await nextTick()
+
+      expect(wrapper.vm.exportFilters.departmentId).toBe('')
+      expect(wrapper.vm.exportFilters.dateRangeStart).toBe('')
+      expect(wrapper.vm.exportFilters.dateRangeEnd).toBe('')
+    })
+  })
+
+  describe('Export Report Data Structure', () => {
+    it('should have export filters with correct properties', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      expect(wrapper.vm.exportFilters).toBeDefined()
+      expect(wrapper.vm.exportOptions).toBeDefined()
+    })
+
+    it('should have export options with format selection', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      expect(wrapper.vm.exportOptions.format).toBeDefined()
+    })
+  })
+
+  describe('Export Format Selection', () => {
+    it('should set export format to PDF', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportOptions.format = 'pdf'
+
+      expect(wrapper.vm.exportOptions.format).toBe('pdf')
+    })
+
+    it('should set export format to XLSX', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportOptions.format = 'xlsx'
+
+      expect(wrapper.vm.exportOptions.format).toBe('xlsx')
+    })
+  })
+
+  describe('Task Deadline Helpers', () => {
+    it('should identify overdue task', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const yesterday = new Date()
+      yesterday.setDate(yesterday.getDate() - 1)
+
+      const overdueTask = createTask(1, 'Overdue Task', 'emp-001', 'ongoing', {
+        deadline: yesterday.toISOString().split('T')[0]
+      })
+
+      expect(wrapper.vm.isOverdue(overdueTask)).toBe(true)
+    })
+
+    it('should identify task due soon', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const tomorrow = new Date()
+      tomorrow.setDate(tomorrow.getDate() + 1)
+
+      const dueSoonTask = createTask(1, 'Due Soon Task', 'emp-001', 'ongoing', {
+        deadline: tomorrow.toISOString().split('T')[0]
+      })
+
+      expect(wrapper.vm.isDueSoon(dueSoonTask)).toBe(true)
+    })
+
+    it('should return false for task without deadline', async () => {
+      const hrProfile = createProfile('hr-001', 'HR Manager', 4, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'hr-001' }))
+      setupProfileMocks(hrProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const taskNoDeadline = createTask(1, 'No Deadline Task', 'emp-001', 'ongoing', {
+        deadline: null
+      })
+
+      expect(wrapper.vm.isDueSoon(taskNoDeadline)).toBe(false)
+      expect(wrapper.vm.isOverdue(taskNoDeadline)).toBeFalsy()
+    })
+  })
+
+  describe('Employee Export Functionality - PDF', () => {
+    it('should generate PDF filename correctly', async () => {
+      const directorProfile = createProfile('dir-001', 'Director', 1, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'dir-001' }))
+      setupProfileMocks(directorProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      const filename = wrapper.vm.generateFileName()
+      expect(filename).toContain('Employee_Performance_Report')
+    })
+
+    it('should handle empty data in PDF export', async () => {
+      const directorProfile = createProfile('dir-001', 'Director', 1, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'dir-001' }))
+      setupProfileMocks(directorProfile, [])
+
+      mockedAxios.get.mockResolvedValueOnce({ 
+        data: {
+          success: true,
+          data: {
+            employees: [],
+            summary: {
+              totalEmployees: 0,
+              totalProjected: 0,
+              totalInProgress: 0,
+              totalUnderReview: 0,
+              totalCompleted: 0,
+              grandTotal: 0
+            }
+          }
+        }
+      })
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportOptions.format = 'pdf'
+      
+      await wrapper.vm.exportReport()
+      await flushPromises()
+
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+  })
+
+  describe('Employee Export Functionality - XLSX', () => {
+    it('should handle empty data in XLSX export', async () => {
+      const directorProfile = createProfile('dir-001', 'Director', 1, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'dir-001' }))
+      setupProfileMocks(directorProfile, [])
+
+      mockedAxios.get.mockResolvedValueOnce({ 
+        data: {
+          success: true,
+          data: {
+            employees: [],
+            summary: {}
+          }
+        }
+      })
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportOptions.format = 'xlsx'
+      
+      await wrapper.vm.exportReport()
+      await flushPromises()
+
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+
+    it('should include filters in XLSX export', async () => {
+      const directorProfile = createProfile('dir-001', 'Director', 1, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'dir-001' }))
+      setupProfileMocks(directorProfile, [])
+
+      mockedAxios.get.mockResolvedValueOnce({ 
+        data: {
+          success: true,
+          data: {
+            employees: [],
+            summary: {}
+          }
+        }
+      })
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.exportOptions.format = 'xlsx'
+      wrapper.vm.exportFilters.dateRangeStart = '2025-01-01'
+      wrapper.vm.exportFilters.dateRangeEnd = '2025-12-31'
+      wrapper.vm.exportFilters.departmentId = '1'
+      
+      await wrapper.vm.exportReport()
+      await flushPromises()
+
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+  })
+
+  describe('Employee Export Error Handling', () => {
+    it('should handle export errors gracefully', async () => {
+      const directorProfile = createProfile('dir-001', 'Director', 1, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'dir-001' }))
+      setupProfileMocks(directorProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      // Mock the export API call to return an error response after component initialization
+      mockedAxios.get.mockResolvedValueOnce({
+        data: {
+          success: false
+          // No message field, so it should use the default error message
+        }
+      })
+
+      wrapper.vm.exportOptions.format = 'pdf'
+      
+      try {
+        await wrapper.vm.generateReportData()
+        expect.fail('Should have thrown an error')
+      } catch (error) {
+        // When success is false and no message is provided, it uses the default message
+        expect(error.message).toBe('Failed to generate report')
+      }
+
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+
+    it('should close export modal after export', async () => {
+      const directorProfile = createProfile('dir-001', 'Director', 1, 1)
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'dir-001' }))
+      setupProfileMocks(directorProfile, [])
+
+      const wrapper = mount(Employees)
+      await flushPromises()
+
+      wrapper.vm.showExportModal = true
+      wrapper.vm.closeExportModal()
+
+      expect(wrapper.vm.showExportModal).toBe(false)
     })
   })
 })

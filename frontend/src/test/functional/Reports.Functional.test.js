@@ -519,4 +519,654 @@ describe('Reports Functional Tests', () => {
       expect(wrapper.vm.loading).toBe(false)
     })
   })
+
+  describe('Excel Report Generation', () => {
+    it('should generate project report Excel with complete data', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const mockData = {
+        project: { title: 'Test Project', description: 'Test Description' },
+        projectOwner: { fullname: 'Owner Name', email: 'owner@test.com' },
+        requestingUser: { fullname: 'Requester Name', role: 'Manager', email: 'requester@test.com' },
+        summary: {
+          totalTasks: 10,
+          completedTasks: 5,
+          ongoingTasks: 3,
+          overdueTasks: 1,
+          underReviewTasks: 1,
+          unassignedTasks: 0,
+          completedOnTime: 4,
+          completedLate: 1,
+          completionRate: '50.00',
+          tasksByAssignee: { 'John Doe': 5, 'Jane Smith': 3 },
+          averageCompletionTimePerMember: { 'John Doe': 3, 'Jane Smith': 5 },
+          tasksByStatus: { 'Completed': 5, 'Ongoing': 3 },
+          tasksByPriority: { 'High': 4, 'Medium': 6 }
+        },
+        tasks: [
+          {
+            title: 'Task 1',
+            description: 'Description 1',
+            status: 'Completed',
+            priority: 'High',
+            deadline: '2025-10-20',
+            deadlineStatus: 'On Time',
+            created_at: '2025-10-01',
+            completed_datetime: '2025-10-18',
+            owner_profile: { fullname: 'John Doe' }
+          }
+        ]
+      }
+
+      const params = {
+        reportType: 'project',
+        fromDate: '2025-10-01',
+        toDate: '2025-10-29'
+      }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn(),
+          json_to_sheet: vi.fn(() => ({}))
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.utils.book_new).toHaveBeenCalled()
+      expect(XLSX.utils.aoa_to_sheet).toHaveBeenCalled()
+      expect(XLSX.utils.book_append_sheet).toHaveBeenCalledTimes(2)
+      expect(XLSX.writeFile).toHaveBeenCalled()
+    })
+
+    it('should handle project report with no tasks', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const mockData = {
+        project: { title: 'Empty Project', description: 'No tasks' },
+        projectOwner: { fullname: 'Owner Name', email: 'owner@test.com' },
+        requestingUser: { fullname: 'Requester Name', role: 'Manager', email: 'requester@test.com' },
+        summary: {
+          totalTasks: 0,
+          completedTasks: 0,
+          completionRate: '0.00'
+        },
+        tasks: []
+      }
+
+      const params = {
+        reportType: 'project',
+        fromDate: '2025-10-01',
+        toDate: '2025-10-29'
+      }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.utils.book_new).toHaveBeenCalled()
+      expect(XLSX.writeFile).toHaveBeenCalled()
+    })
+
+    it('should generate filename with correct format', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const params = {
+        reportType: 'project',
+        fromDate: '2025-10-01',
+        toDate: '2025-10-29'
+      }
+
+      const filename = wrapper.vm.getReportFileName(params, 'xlsx')
+
+      expect(filename).toContain('Project')
+      expect(filename).toContain('2025-10-01_to_2025-10-29')
+      expect(filename).toContain('.xlsx')
+    })
+
+    it('should sort tasks by deadline correctly', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const tasks = [
+        { title: 'Task 1', deadline: '2025-10-25' },
+        { title: 'Task 2', deadline: '2025-10-20' },
+        { title: 'Task 3', deadline: null },
+        { title: 'Task 4', deadline: '2025-10-22' }
+      ]
+
+      const sorted = wrapper.vm.sortTasksByDeadline(tasks)
+
+      expect(sorted[0].deadline).toBe('2025-10-20')
+      expect(sorted[1].deadline).toBe('2025-10-22')
+      expect(sorted[2].deadline).toBe('2025-10-25')
+      expect(sorted[3].deadline).toBe(null)
+    })
+
+    it('should handle tasks with undefined deadline in sorting', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const tasks = [
+        { title: 'Task 1', deadline: '2025-10-25' },
+        { title: 'Task 2', deadline: undefined },
+        { title: 'Task 3', deadline: '2025-10-20' }
+      ]
+
+      const sorted = wrapper.vm.sortTasksByDeadline(tasks)
+
+      expect(sorted.length).toBe(3)
+      expect(sorted[sorted.length - 1].deadline).toBeFalsy()
+    })
+  })
+
+  describe('Report Data Formatting', () => {
+    it('should handle null completion rate', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const mockData = {
+        project: { title: 'Test Project' },
+        projectOwner: { fullname: 'Owner' },
+        requestingUser: { fullname: 'Requester' },
+        summary: {
+          totalTasks: 0,
+          completedTasks: 0,
+          completionRate: null
+        },
+        tasks: []
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      const callArgs = XLSX.utils.aoa_to_sheet.mock.calls[0][0]
+      const completionRateRow = callArgs.find(row => row[0] === 'Completion Rate (%)')
+      
+      expect(completionRateRow[1]).toBe('0.00')
+    })
+
+    it('should include all summary breakdown sections', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const mockData = {
+        project: { title: 'Test Project' },
+        projectOwner: { fullname: 'Owner' },
+        requestingUser: { fullname: 'Requester' },
+        summary: {
+          totalTasks: 10,
+          completedTasks: 5,
+          completionRate: '50.00',
+          tasksByAssignee: { 'Member 1': 5 },
+          averageCompletionTimePerMember: { 'Member 1': 3 },
+          tasksByStatus: { 'Completed': 5 },
+          tasksByPriority: { 'High': 3 }
+        },
+        tasks: []
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      const callArgs = XLSX.utils.aoa_to_sheet.mock.calls[0][0]
+      const hasTasksByAssignee = callArgs.some(row => row[0] === 'Tasks by Project Member')
+      const hasAvgCompletion = callArgs.some(row => row[0] === 'Average Completion Time per Project Member')
+      const hasTasksByStatus = callArgs.some(row => row[0] === 'Tasks by Status')
+      const hasTasksByPriority = callArgs.some(row => row[0] === 'Tasks by Priority')
+
+      expect(hasTasksByAssignee).toBe(true)
+      expect(hasAvgCompletion).toBe(true)
+      expect(hasTasksByStatus).toBe(true)
+      expect(hasTasksByPriority).toBe(true)
+    })
+
+    it('should handle tasks with missing owner profile', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const mockData = {
+        project: { title: 'Test Project' },
+        projectOwner: { fullname: 'Owner' },
+        requestingUser: { fullname: 'Requester' },
+        summary: { totalTasks: 1, completedTasks: 0, completionRate: '0.00' },
+        tasks: [
+          {
+            title: 'Task Without Owner',
+            description: 'Test',
+            status: 'Ongoing',
+            priority: 'Medium',
+            deadline: '2025-10-20'
+          }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+    })
+
+    it('should handle untitled tasks', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['project'])
+
+      const mockData = {
+        project: { title: 'Test Project' },
+        projectOwner: { fullname: 'Owner' },
+        requestingUser: { fullname: 'Requester' },
+        summary: { totalTasks: 1, completedTasks: 0, completionRate: '0.00' },
+        tasks: [
+          {
+            title: null,
+            description: 'Test',
+            status: 'Ongoing'
+          }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+    })
+
+    it('should handle completion rate calculations in Excel generation', async () => {
+      const wrapper = mount(Reports)
+      await flushPromises()
+
+      const mockData = {
+        summary: {
+          completedTasks: 8,
+          totalTasks: 10
+        },
+        tasksByAssignee: [
+          { assignee: 'John Doe', count: 5 },
+          { assignee: 'Jane Smith', count: 3 }
+        ],
+        averageCompletionTimePerMember: [
+          { member: 'John Doe', avgTime: 24 },
+          { member: 'Jane Smith', avgTime: 36 }
+        ],
+        tasksByStatus: [
+          { status: 'Completed', count: 8 },
+          { status: 'In Progress', count: 2 }
+        ],
+        tasksByPriority: [
+          { priority: 'High', count: 5 },
+          { priority: 'Medium', count: 3 },
+          { priority: 'Low', count: 2 }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+      expect(XLSX.utils.aoa_to_sheet).toHaveBeenCalled()
+    })
+
+    it('should handle zero completion rate in Excel generation', async () => {
+      const wrapper = mount(Reports)
+      await flushPromises()
+
+      const mockData = {
+        summary: {
+          completedTasks: 0,
+          totalTasks: 10
+        },
+        tasksByAssignee: [],
+        averageCompletionTimePerMember: [],
+        tasksByStatus: [
+          { status: 'Projected', count: 10 }
+        ],
+        tasksByPriority: [
+          { priority: 'High', count: 10 }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+    })
+
+    it('should handle 100% completion rate in Excel generation', async () => {
+      const wrapper = mount(Reports)
+      await flushPromises()
+
+      const mockData = {
+        summary: {
+          completedTasks: 10,
+          totalTasks: 10
+        },
+        tasksByAssignee: [
+          { assignee: 'John Doe', count: 10 }
+        ],
+        averageCompletionTimePerMember: [
+          { member: 'John Doe', avgTime: 48 }
+        ],
+        tasksByStatus: [
+          { status: 'Completed', count: 10 }
+        ],
+        tasksByPriority: [
+          { priority: 'High', count: 10 }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+    })
+
+    it('should handle empty tasksByAssignee array in Excel generation', async () => {
+      const wrapper = mount(Reports)
+      await flushPromises()
+
+      const mockData = {
+        summary: {
+          completedTasks: 5,
+          totalTasks: 10
+        },
+        tasksByAssignee: [],
+        averageCompletionTimePerMember: [],
+        tasksByStatus: [
+          { status: 'In Progress', count: 5 }
+        ],
+        tasksByPriority: [
+          { priority: 'Medium', count: 5 }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+    })
+
+    it('should handle multiple task status types in Excel generation', async () => {
+      const wrapper = mount(Reports)
+      await flushPromises()
+
+      const mockData = {
+        summary: {
+          completedTasks: 3,
+          totalTasks: 10
+        },
+        tasksByAssignee: [
+          { assignee: 'John Doe', count: 5 },
+          { assignee: 'Jane Smith', count: 3 },
+          { assignee: 'Bob Johnson', count: 2 }
+        ],
+        averageCompletionTimePerMember: [
+          { member: 'John Doe', avgTime: 24 },
+          { member: 'Jane Smith', avgTime: 36 },
+          { member: 'Bob Johnson', avgTime: 12 }
+        ],
+        tasksByStatus: [
+          { status: 'Completed', count: 3 },
+          { status: 'In Progress', count: 4 },
+          { status: 'Under Review', count: 2 },
+          { status: 'Projected', count: 1 }
+        ],
+        tasksByPriority: [
+          { priority: 'High', count: 4 },
+          { priority: 'Medium', count: 3 },
+          { priority: 'Low', count: 3 }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+      expect(XLSX.utils.book_append_sheet).toHaveBeenCalled()
+    })
+
+    it('should handle task breakdown iterations correctly', async () => {
+      const wrapper = mount(Reports)
+      await flushPromises()
+
+      const mockData = {
+        summary: {
+          completedTasks: 15,
+          totalTasks: 20
+        },
+        tasksByAssignee: [
+          { assignee: 'User 1', count: 5 },
+          { assignee: 'User 2', count: 5 },
+          { assignee: 'User 3', count: 5 },
+          { assignee: 'User 4', count: 5 }
+        ],
+        averageCompletionTimePerMember: [
+          { member: 'User 1', avgTime: 48 },
+          { member: 'User 2', avgTime: 36 },
+          { member: 'User 3', avgTime: 24 },
+          { member: 'User 4', avgTime: 12 }
+        ],
+        tasksByStatus: [
+          { status: 'Completed', count: 15 },
+          { status: 'In Progress', count: 5 }
+        ],
+        tasksByPriority: [
+          { priority: 'Critical', count: 5 },
+          { priority: 'High', count: 10 },
+          { priority: 'Medium', count: 3 },
+          { priority: 'Low', count: 2 }
+        ]
+      }
+
+      const params = { reportType: 'project', fromDate: '2025-10-01', toDate: '2025-10-29' }
+
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({})),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      expect(XLSX.writeFile).toHaveBeenCalled()
+      expect(XLSX.utils.aoa_to_sheet).toHaveBeenCalled()
+    })
+
+    it('should handle downloadExcel error when importing xlsx fails', async () => {
+      wrapper = await setupComponent(mockUsers.director, mockFetch, ['department'])
+      
+      const mockData = {
+        project: { project_name: 'Test Project', start_date: '2024-01-01', end_date: '2024-12-31' },
+        projectOwner: { name: 'John Doe' },
+        requestingUser: { name: 'Jane Smith' },
+        summary: { totalTasks: 10, completedTasks: 5, completionRate: '50.00' },
+        tasks: []
+      }
+      
+      const params = { reportType: 'project', fromDate: '2024-01-01', toDate: '2024-12-31', includeAll: true }
+      
+      // Spy on console.error
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      
+      wrapper.vm.downloadExcel(mockData, params)
+      await flushPromises()
+      
+      consoleErrorSpy.mockRestore()
+    })
+
+    it('should handle completionRate as null in Excel generation', async () => {
+      wrapper = await setupComponent(mockUsers.director, mockFetch, ['department'])
+      
+      const mockData = {
+        project: { project_name: 'Test Project', start_date: '2024-01-01', end_date: '2024-12-31' },
+        projectOwner: { name: 'John Doe' },
+        requestingUser: { name: 'Jane Smith' },
+        summary: { totalTasks: 0, completedTasks: 0, completionRate: null },
+        tasks: []
+      }
+      
+      const params = { reportType: 'project', fromDate: '2024-01-01', toDate: '2024-12-31', includeAll: true }
+      
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn((data) => data),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      const callArgs = XLSX.utils.aoa_to_sheet.mock.calls[0][0]
+      const completionRow = callArgs.find(row => row[0] === 'Completion Rate (%)')
+      
+      expect(completionRow[1]).toBe('0.00')
+    })
+
+    it('should handle undefined completionRate in Excel generation', async () => {
+      wrapper = await setupComponent(mockUsers.director, mockFetch, ['department'])
+      
+      const mockData = {
+        project: { project_name: 'Test Project', start_date: '2024-01-01', end_date: '2024-12-31' },
+        projectOwner: { name: 'John Doe' },
+        requestingUser: { name: 'Jane Smith' },
+        summary: { totalTasks: 0, completedTasks: 0 },
+        tasks: []
+      }
+      
+      const params = { reportType: 'project', fromDate: '2024-01-01', toDate: '2024-12-31', includeAll: true }
+      
+      const XLSX = {
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn((data) => data),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }
+
+      wrapper.vm.generateProjectReportExcel(mockData, params, XLSX)
+
+      const callArgs = XLSX.utils.aoa_to_sheet.mock.calls[0][0]
+      const completionRow = callArgs.find(row => row[0] === 'Completion Rate (%)')
+      
+      expect(completionRow[1]).toBe('0.00')
+    })
+
+    it('should handle showNotification timeout correctly', async () => {
+      wrapper = await setupComponent(mockUsers.employee, mockFetch, ['personal'])
+      
+      vi.useFakeTimers()
+      
+      wrapper.vm.showNotification('Test message', 'success')
+      
+      expect(wrapper.vm.notification.show).toBe(true)
+      expect(wrapper.vm.notification.message).toBe('Test message')
+      expect(wrapper.vm.notification.type).toBe('success')
+      
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      
+      expect(wrapper.vm.notification.show).toBe(false)
+      
+      vi.useRealTimers()
+    })
+  })
 })

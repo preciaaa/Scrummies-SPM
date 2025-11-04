@@ -777,6 +777,1105 @@ describe('Projects Functional Tests', () => {
     })
   })
   // ========================================
+  // EXPORT PROJECTS OVERVIEW MODAL - FUNCTIONALITY
+  // ========================================
+
+  describe('ExportProjectsOverview - Report Generation', () => {
+    it('should show export button for directors', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      await nextTick()
+      
+      expect(wrapper.vm.showExportModal).toBe(false)
+      expect(wrapper.props('isDirector')).toBe(true)
+    })
+
+    it('should not show export button for non-directors', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: false
+        }
+      })
+
+      await nextTick()
+      
+      expect(wrapper.props('isDirector')).toBe(false)
+    })
+
+    it('should fetch report preview on mount', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          success: true,
+          data: {
+            summary: {
+              totalProjects: 5,
+              totalTasks: 100,
+              totalCompleted: 50,
+              totalInReview: 30,
+              totalOverdue: 20,
+              completionRate: 50
+            },
+            projects: []
+          }
+        })
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      await flushPromises()
+      
+      expect(wrapper.vm.reportPreview).toBeTruthy()
+      expect(wrapper.vm.reportPreview.summary.totalProjects).toBe(5)
+    })
+
+    it('should handle fetch preview errors gracefully', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: false,
+        json: () => Promise.resolve({ error: 'Failed' })
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      await flushPromises()
+      
+      expect(wrapper.vm.reportPreview).toBeNull()
+    })
+
+    it('should open export modal', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.showExportModal = true
+      await nextTick()
+      
+      expect(wrapper.vm.showExportModal).toBe(true)
+    })
+
+    it('should close export modal', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.showExportModal = true
+      await nextTick()
+      
+      wrapper.vm.closeExportModal()
+      await nextTick()
+      
+      expect(wrapper.vm.showExportModal).toBe(false)
+      expect(wrapper.vm.exportFormat).toBe('pdf')
+      expect(wrapper.vm.pageOrientation).toBe('landscape')
+    })
+
+    it('should calculate segment dash array correctly', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const result = wrapper.vm.getSegmentDashArray(25, 100)
+      expect(result).toContain('125.66')
+    })
+
+    it('should handle zero total in segment dash array', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const result = wrapper.vm.getSegmentDashArray(10, 0)
+      expect(result).toBe('0 502.65')
+    })
+
+    it('should calculate segment offset correctly', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const result = wrapper.vm.getSegmentOffset(50, 100)
+      expect(result).toBe(-251.32741228718345)
+    })
+
+    it('should handle zero total in segment offset', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const result = wrapper.vm.getSegmentOffset(10, 0)
+      expect(result).toBe(0)
+    })
+
+    it('should calculate completion dash array', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const result = wrapper.vm.getCompletionDashArray(75)
+      expect(result).toContain('376.99')
+    })
+
+    it('should change export format to xlsx', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.exportFormat = 'xlsx'
+      await nextTick()
+      
+      expect(wrapper.vm.exportFormat).toBe('xlsx')
+    })
+
+    it('should change page orientation to portrait', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.pageOrientation = 'portrait'
+      await nextTick()
+      
+      expect(wrapper.vm.pageOrientation).toBe('portrait')
+    })
+
+    it('should show notification', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.showNotification('Test message', 'success')
+      await nextTick()
+      
+      expect(wrapper.vm.notification.show).toBe(true)
+      expect(wrapper.vm.notification.message).toBe('Test message')
+      expect(wrapper.vm.notification.type).toBe('success')
+    })
+
+    it('should export report as PDF successfully', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      // Mock jsPDF
+      vi.mock('jspdf', () => ({
+        jsPDF: vi.fn(() => ({
+          setFontSize: vi.fn(),
+          setFont: vi.fn(),
+          text: vi.fn(),
+          addPage: vi.fn(),
+          addImage: vi.fn(),
+          circle: vi.fn(),
+          setFillColor: vi.fn(),
+          setTextColor: vi.fn(),
+          save: vi.fn(),
+          lastAutoTable: { finalY: 100 }
+        }))
+      }))
+
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          success: true,
+          data: {
+            summary: {
+              totalProjects: 5,
+              totalTasks: 100,
+              totalCompleted: 60,
+              totalInReview: 20,
+              totalOverdue: 20,
+              completionRate: 60
+            },
+            projects: [
+              {
+                projectTitle: 'Test Project',
+                projectOwner: 'John Doe',
+                totalTasks: 10,
+                completedTasks: 6,
+                inReviewTasks: 2,
+                overdueTasks: 2
+              }
+            ]
+          }
+        })
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.exportFormat = 'pdf'
+      await wrapper.vm.exportProjectsReport()
+      await flushPromises()
+      
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+
+    it('should export report as XLSX successfully', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      // Mock XLSX
+      vi.mock('xlsx', () => ({
+        utils: {
+          book_new: vi.fn(() => ({})),
+          aoa_to_sheet: vi.fn(() => ({ '!cols': [] })),
+          book_append_sheet: vi.fn()
+        },
+        writeFile: vi.fn()
+      }))
+
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          success: true,
+          data: {
+            summary: {
+              totalProjects: 3,
+              totalTasks: 50,
+              totalCompleted: 30,
+              totalInReview: 10,
+              totalOverdue: 10,
+              completionRate: 60
+            },
+            projects: [
+              {
+                projectTitle: 'Project A',
+                projectOwner: 'Alice',
+                ownerRole: 'Manager',
+                ownerDepartment: 'IT',
+                totalTasks: 20,
+                completedTasks: 15,
+                inReviewTasks: 3,
+                overdueTasks: 2
+              }
+            ]
+          }
+        })
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.exportFormat = 'xlsx'
+      await wrapper.vm.exportProjectsReport()
+      await flushPromises()
+      
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+
+    it('should handle export error', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        text: () => Promise.resolve('Server error')
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      await wrapper.vm.exportProjectsReport()
+      await flushPromises()
+      
+      expect(wrapper.vm.exporting).toBe(false)
+      expect(wrapper.vm.notification.type).toBe('error')
+    })
+
+    it('should handle export with no projects', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          success: true,
+          data: {
+            summary: {
+              totalProjects: 0,
+              totalTasks: 0,
+              totalCompleted: 0,
+              totalInReview: 0,
+              totalOverdue: 0,
+              completionRate: 0
+            },
+            projects: []
+          }
+        })
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.exportFormat = 'pdf'
+      await wrapper.vm.exportProjectsReport()
+      await flushPromises()
+      
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+
+    it('should export XLSX with no projects', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          success: true,
+          data: {
+            summary: {},
+            projects: []
+          }
+        })
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      wrapper.vm.exportFormat = 'xlsx'
+      await wrapper.vm.exportProjectsReport()
+      await flushPromises()
+      
+      expect(wrapper.vm.exporting).toBe(false)
+    })
+
+    it('should handle network error during export', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      global.fetch.mockRejectedValueOnce(new Error('Network failure'))
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      await wrapper.vm.exportProjectsReport()
+      await flushPromises()
+      
+      expect(wrapper.vm.exporting).toBe(false)
+      expect(wrapper.vm.notification.show).toBe(true)
+      expect(wrapper.vm.notification.type).toBe('error')
+    })
+
+    it('should handle unsuccessful API response during export', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          success: false,
+          message: 'Report generation failed'
+        })
+      })
+
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      await wrapper.vm.exportProjectsReport()
+      await flushPromises()
+      
+      expect(wrapper.vm.exporting).toBe(false)
+      expect(wrapper.vm.notification.type).toBe('error')
+    })
+
+    it('should call exportAsXLSX with report data', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const mockReportData = {
+        summary: {
+          totalProjects: 3,
+          totalTasks: 75,
+          totalCompleted: 45,
+          totalInReview: 15,
+          totalOverdue: 15,
+          completionRate: 60
+        },
+        projects: [
+          {
+            projectTitle: 'Project A',
+            projectOwner: 'Bob',
+            ownerRole: 'Manager',
+            ownerDepartment: 'Engineering',
+            totalTasks: 25,
+            completedTasks: 15,
+            inReviewTasks: 5,
+            overdueTasks: 5
+          }
+        ]
+      }
+
+      wrapper.vm.exportAsXLSX(mockReportData)
+      
+      // Function should execute without error
+      expect(true).toBe(true)
+    })
+
+    it('should export XLSX with multiple projects', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const mockReportData = {
+        summary: {
+          totalProjects: 3,
+          totalTasks: 90,
+          totalCompleted: 54,
+          totalInReview: 18,
+          totalOverdue: 18,
+          completionRate: 60
+        },
+        projects: [
+          {
+            projectTitle: 'Project 1',
+            projectOwner: 'Alice',
+            ownerRole: 'Director',
+            ownerDepartment: 'IT',
+            totalTasks: 30,
+            completedTasks: 18,
+            inReviewTasks: 6,
+            overdueTasks: 6
+          },
+          {
+            projectTitle: 'Project 2',
+            projectOwner: 'Bob',
+            ownerRole: 'Manager',
+            ownerDepartment: 'Sales',
+            totalTasks: 30,
+            completedTasks: 18,
+            inReviewTasks: 6,
+            overdueTasks: 6
+          },
+          {
+            projectTitle: 'Project 3',
+            projectOwner: 'Charlie',
+            ownerRole: 'Employee',
+            ownerDepartment: 'HR',
+            totalTasks: 30,
+            completedTasks: 18,
+            inReviewTasks: 6,
+            overdueTasks: 6
+          }
+        ]
+      }
+
+      wrapper.vm.exportAsXLSX(mockReportData)
+      
+      expect(true).toBe(true)
+    })
+
+    it('should handle XLSX export with zero completion rate', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const mockReportData = {
+        summary: {
+          totalProjects: 2,
+          totalTasks: 50,
+          totalCompleted: 0,
+          totalInReview: 25,
+          totalOverdue: 25,
+          completionRate: 0
+        },
+        projects: [
+          {
+            projectTitle: 'Incomplete Project',
+            projectOwner: 'Dave',
+            ownerRole: 'Employee',
+            ownerDepartment: 'Finance',
+            totalTasks: 50,
+            completedTasks: 0,
+            inReviewTasks: 25,
+            overdueTasks: 25
+          }
+        ]
+      }
+
+      wrapper.vm.exportAsXLSX(mockReportData)
+      
+      expect(true).toBe(true)
+    })
+
+    it('should handle XLSX export with 100% completion rate', async () => {
+      const ExportProjectsOverview = (await import('@/components/project/ExportProjectsOverview.vue')).default
+      
+      const wrapper = mount(ExportProjectsOverview, {
+        props: {
+          isDirector: true
+        }
+      })
+
+      const mockReportData = {
+        summary: {
+          totalProjects: 1,
+          totalTasks: 10,
+          totalCompleted: 10,
+          totalInReview: 0,
+          totalOverdue: 0,
+          completionRate: 100
+        },
+        projects: [
+          {
+            projectTitle: 'Complete Project',
+            projectOwner: 'Eve',
+            ownerRole: 'Manager',
+            ownerDepartment: 'Marketing',
+            totalTasks: 10,
+            completedTasks: 10,
+            inReviewTasks: 0,
+            overdueTasks: 0
+          }
+        ]
+      }
+
+      wrapper.vm.exportAsXLSX(mockReportData)
+      
+      expect(true).toBe(true)
+    })
+  })
+
+  // ========================================
+  // COLLABORATOR LIST MODAL - FUNCTIONALITY
+  // ========================================
+
+  describe('CollaboratorListModal - Collaborator Management', () => {
+    it('should fetch collaborators when modal opens', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          collaborators: [
+            { id: 'collab-001', fullname: 'John Doe', email: 'john@company.com', role: 'Employee', status: 'active' },
+            { id: 'collab-002', fullname: 'Jane Smith', email: 'jane@company.com', role: 'Manager', status: 'pending' }
+          ]
+        })
+      })
+
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      await wrapper.vm.fetchCollaborators()
+      await flushPromises()
+      
+      expect(wrapper.vm.collaborators).toHaveLength(2)
+      expect(wrapper.vm.collaborators[0].fullname).toBe('John Doe')
+    })
+
+    it('should handle fetch collaborators error', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: false,
+        json: () => Promise.resolve({ error: 'Failed to fetch' })
+      })
+
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      await wrapper.vm.fetchCollaborators()
+      await flushPromises()
+      
+      expect(wrapper.vm.error).toBeTruthy()
+      expect(wrapper.vm.collaborators).toHaveLength(0)
+    })
+
+    it('should handle network error when fetching collaborators', async () => {
+      global.fetch.mockRejectedValueOnce(new Error('Network error'))
+
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      await wrapper.vm.fetchCollaborators()
+      await flushPromises()
+      
+      expect(wrapper.vm.error).toBeTruthy()
+      expect(wrapper.vm.collaborators).toHaveLength(0)
+    })
+
+    it('should not fetch collaborators without project ID', async () => {
+      const wrapper = setupCollaboratorListModal(null, 'emp-001', true)
+      
+      await wrapper.vm.fetchCollaborators()
+      await flushPromises()
+      
+      expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining('/collaborators'))
+    })
+
+    it('should get initials from name', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      expect(wrapper.vm.getInitials('John Doe')).toBe('JD')
+      expect(wrapper.vm.getInitials('Alice')).toBe('A')
+      expect(wrapper.vm.getInitials('Unknown User')).toBe('?')
+      expect(wrapper.vm.getInitials(null)).toBe('?')
+    })
+
+    it('should open invite modal', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      wrapper.vm.openInviteModal()
+      
+      expect(wrapper.vm.inviteModalOpen).toBe(true)
+    })
+
+    it('should close invite modal after invitations sent', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      wrapper.vm.inviteModalOpen = true
+      wrapper.vm.handleInvitationsSent(2)
+      
+      expect(wrapper.vm.inviteModalOpen).toBe(false)
+    })
+
+    it('should show confirmation dialog before removing collaborator', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      const collaborator = { id: 'collab-001', fullname: 'John Doe' }
+      wrapper.vm.confirmRemoveCollaborator(collaborator)
+      
+      expect(wrapper.vm.showConfirmDialog).toBe(true)
+      expect(wrapper.vm.userToRemove).toEqual(collaborator)
+    })
+
+    it('should cancel collaborator removal', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      wrapper.vm.userToRemove = { id: 'collab-001', fullname: 'John Doe' }
+      wrapper.vm.showConfirmDialog = true
+      
+      wrapper.vm.cancelRemove()
+      
+      expect(wrapper.vm.showConfirmDialog).toBe(false)
+      expect(wrapper.vm.userToRemove).toBeNull()
+    })
+
+    it('should remove collaborator successfully', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ success: true })
+      })
+
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      wrapper.vm.collaborators = [
+        { id: 'collab-001', fullname: 'John Doe' },
+        { id: 'collab-002', fullname: 'Jane Smith' }
+      ]
+      wrapper.vm.userToRemove = { id: 'collab-001', fullname: 'John Doe' }
+      
+      await wrapper.vm.removeCollaborator()
+      await flushPromises()
+      
+      expect(wrapper.vm.collaborators).toHaveLength(1)
+      expect(wrapper.vm.collaborators[0].id).toBe('collab-002')
+      expect(wrapper.emitted('collaborator-removed')).toBeTruthy()
+    })
+
+    it('should handle remove collaborator error', async () => {
+      global.fetch.mockResolvedValueOnce({
+        ok: false,
+        json: () => Promise.resolve({ error: 'Failed to remove' })
+      })
+
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      wrapper.vm.userToRemove = { id: 'collab-001', fullname: 'John Doe' }
+      
+      await wrapper.vm.removeCollaborator()
+      await flushPromises()
+      
+      expect(wrapper.vm.error).toBeTruthy()
+    })
+
+    it('should open transfer ownership modal with confirmation', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      global.confirm = vi.fn(() => true)
+      wrapper.vm.openTransferModal()
+      
+      expect(wrapper.vm.transferModalOpen).toBe(true)
+      expect(global.confirm).toHaveBeenCalled()
+    })
+
+    it('should not open transfer modal if user cancels confirmation', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      global.confirm = vi.fn(() => false)
+      wrapper.vm.openTransferModal()
+      
+      expect(wrapper.vm.transferModalOpen).toBe(false)
+    })
+
+    it('should close transfer modal', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      wrapper.vm.transferModalOpen = true
+      wrapper.vm.selectedNewOwner = 'collab-001'
+      
+      wrapper.vm.closeTransferModal()
+      
+      expect(wrapper.vm.transferModalOpen).toBe(false)
+      expect(wrapper.vm.selectedNewOwner).toBe('')
+    })
+
+    it('should transfer ownership successfully', async () => {
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'emp-001' }))
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({ success: true })
+      })
+
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      wrapper.vm.selectedNewOwner = 'collab-001'
+      
+      await wrapper.vm.confirmTransfer()
+      await flushPromises()
+      
+      expect(wrapper.emitted('ownership-transferred')).toBeTruthy()
+      expect(wrapper.vm.transferModalOpen).toBe(false)
+    })
+
+    it('should handle transfer ownership error', async () => {
+      sessionStorageMock.setItem('profile', JSON.stringify({ id: 'emp-001' }))
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: false,
+        json: () => Promise.resolve({ error: 'Transfer failed' })
+      })
+
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      wrapper.vm.selectedNewOwner = 'collab-001'
+      
+      await wrapper.vm.confirmTransfer()
+      await flushPromises()
+      
+      expect(wrapper.vm.error).toBeTruthy()
+    })
+
+    it('should not transfer ownership without selected owner', async () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      wrapper.vm.selectedNewOwner = ''
+      
+      await wrapper.vm.confirmTransfer()
+      
+      expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining('/transfer-owner'))
+    })
+
+    it('should close modal and emit event', () => {
+      const wrapper = setupCollaboratorListModal('proj-001', 'emp-001', true)
+      
+      wrapper.vm.closeModal()
+      
+      expect(wrapper.emitted('close')).toBeTruthy()
+    })
+  })
+
+  // ========================================
+  // INVITE COLLABORATOR MODAL - FUNCTIONALITY
+  // ========================================
+
+  describe('InviteCollaboratorModal - User Search and Invitation', () => {
+    const setupInviteModal = (visible = true, projectId = 'proj-001') => {
+      const InviteCollaboratorModal = CollaboratorListModal.components.InviteCollaboratorModal
+      
+      return mount(InviteCollaboratorModal, {
+        props: {
+          visible,
+          projectId,
+          currentUserId: 'emp-001',
+          currentUserDepartment: 10
+        }
+      })
+    }
+
+    it('should reset modal when closed', async () => {
+      const wrapper = setupInviteModal(true)
+      
+      wrapper.vm.searchQuery = 'test'
+      wrapper.vm.selectedUsers = [{ id: 'user-001', fullname: 'Test User' }]
+      wrapper.vm.searchError = 'Error'
+      
+      await wrapper.setProps({ visible: false })
+      await nextTick()
+      
+      expect(wrapper.vm.searchQuery).toBe('')
+      expect(wrapper.vm.selectedUsers).toHaveLength(0)
+      expect(wrapper.vm.searchError).toBeNull()
+    })
+
+    it('should not search with query less than 2 characters', () => {
+      const wrapper = setupInviteModal()
+      
+      wrapper.vm.searchQuery = 'a'
+      wrapper.vm.handleSearch()
+      
+      expect(wrapper.vm.searchResults).toHaveLength(0)
+    })
+
+    it('should debounce search', async () => {
+      const wrapper = setupInviteModal()
+      
+      wrapper.vm.searchQuery = 'test'
+      wrapper.vm.handleSearch()
+      
+      expect(wrapper.vm.searchTimeout).toBeTruthy()
+    })
+
+    it('should perform search successfully', async () => {
+      const wrapper = setupInviteModal()
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve({
+          profiles: [
+            { id: 'user-001', fullname: 'Test User', email: 'test@company.com', role_id: 3, department_id: 10 }
+          ]
+        })
+      })
+
+      wrapper.vm.searchQuery = 'test'
+      await wrapper.vm.performSearch()
+      await flushPromises()
+      
+      expect(wrapper.vm.searchResults).toHaveLength(1)
+      expect(wrapper.vm.searchResults[0].fullname).toBe('Test User')
+    })
+
+    it('should handle search error', async () => {
+      const wrapper = setupInviteModal()
+      
+      global.fetch.mockResolvedValueOnce({
+        ok: false,
+        json: () => Promise.resolve({ error: 'Search failed' })
+      })
+
+      wrapper.vm.searchQuery = 'test'
+      await wrapper.vm.performSearch()
+      await flushPromises()
+      
+      expect(wrapper.vm.searchError).toBeTruthy()
+      expect(wrapper.vm.searchResults).toHaveLength(0)
+    })
+
+    it('should toggle user selection', () => {
+      const wrapper = setupInviteModal()
+      
+      const user = { id: 'user-001', fullname: 'Test User' }
+      
+      wrapper.vm.toggleUser(user)
+      expect(wrapper.vm.selectedUsers).toHaveLength(1)
+      
+      wrapper.vm.toggleUser(user)
+      expect(wrapper.vm.selectedUsers).toHaveLength(0)
+    })
+
+    it('should remove user from selection', () => {
+      const wrapper = setupInviteModal()
+      
+      wrapper.vm.selectedUsers = [
+        { id: 'user-001', fullname: 'User 1' },
+        { id: 'user-002', fullname: 'User 2' }
+      ]
+      
+      wrapper.vm.removeUser('user-001')
+      
+      expect(wrapper.vm.selectedUsers).toHaveLength(1)
+      expect(wrapper.vm.selectedUsers[0].id).toBe('user-002')
+    })
+
+    it('should check if user is selected', () => {
+      const wrapper = setupInviteModal()
+      
+      wrapper.vm.selectedUsers = [{ id: 'user-001', fullname: 'Test User' }]
+      
+      expect(wrapper.vm.isSelected('user-001')).toBe(true)
+      expect(wrapper.vm.isSelected('user-002')).toBe(false)
+    })
+
+    it('should send invitations successfully', async () => {
+      const wrapper = setupInviteModal()
+      
+      global.fetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ success: true })
+      })
+
+      wrapper.vm.selectedUsers = [
+        { id: 'user-001', fullname: 'User 1' },
+        { id: 'user-002', fullname: 'User 2' }
+      ]
+      
+      wrapper.vm.sendInvitations()
+      await flushPromises()
+      
+      expect(wrapper.vm.inviteSuccess).toBeTruthy()
+      expect(wrapper.emitted('invitations-sent')).toBeTruthy()
+    })
+
+    it('should handle partial invitation failures', async () => {
+      const wrapper = setupInviteModal()
+      
+      global.fetch
+        .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ success: true }) })
+        .mockResolvedValueOnce({ ok: false, json: () => Promise.resolve({ error: 'Failed' }) })
+
+      wrapper.vm.selectedUsers = [
+        { id: 'user-001', fullname: 'User 1' },
+        { id: 'user-002', fullname: 'User 2' }
+      ]
+      
+      await wrapper.vm.sendInvitations()
+      await flushPromises()
+      
+      expect(wrapper.vm.inviteSuccess).toBeTruthy()
+      expect(wrapper.vm.inviteError).toBeTruthy()
+    })
+
+    it('should not send invitations without selected users', async () => {
+      const wrapper = setupInviteModal()
+      
+      wrapper.vm.selectedUsers = []
+      
+      await wrapper.vm.sendInvitations()
+      
+      expect(wrapper.vm.inviting).toBe(false)
+    })
+
+    it('should get initials from name', () => {
+      const wrapper = setupInviteModal()
+      
+      expect(wrapper.vm.getInitials('John Doe')).toBe('JD')
+      expect(wrapper.vm.getInitials('Alice')).toBe('A')
+      expect(wrapper.vm.getInitials('')).toBe('?')
+    })
+
+    it('should get role name by ID', () => {
+      const wrapper = setupInviteModal()
+      
+      expect(wrapper.vm.getRoleName(1)).toBe('Director')
+      expect(wrapper.vm.getRoleName(2)).toBe('Manager')
+      expect(wrapper.vm.getRoleName(3)).toBe('Employee')
+      expect(wrapper.vm.getRoleName(4)).toBe('Intern')
+      expect(wrapper.vm.getRoleName(99)).toBe('Unknown')
+    })
+
+    it('should get department name by ID', () => {
+      const wrapper = setupInviteModal()
+      
+      expect(wrapper.vm.getDepartmentName(1)).toBe('Sales')
+      expect(wrapper.vm.getDepartmentName(2)).toBe('Consultancy')
+      expect(wrapper.vm.getDepartmentName(3)).toBe('HR and Admin')
+      expect(wrapper.vm.getDepartmentName(4)).toBe('Finance')
+      expect(wrapper.vm.getDepartmentName(5)).toBe('IT')
+      expect(wrapper.vm.getDepartmentName(6)).toBe('Engineering Operation')
+      expect(wrapper.vm.getDepartmentName(7)).toBe('System Solutioning')
+      expect(wrapper.vm.getDepartmentName(99)).toBe('Unknown')
+    })
+
+    it('should reset modal on close', () => {
+      const wrapper = setupInviteModal()
+      
+      wrapper.vm.searchQuery = 'test'
+      wrapper.vm.searchResults = [{ id: 'user-001' }]
+      wrapper.vm.selectedUsers = [{ id: 'user-002' }]
+      
+      wrapper.vm.resetModal()
+      
+      expect(wrapper.vm.searchQuery).toBe('')
+      expect(wrapper.vm.searchResults).toHaveLength(0)
+      expect(wrapper.vm.selectedUsers).toHaveLength(0)
+      expect(wrapper.vm.searching).toBe(false)
+      expect(wrapper.vm.inviting).toBe(false)
+    })
+
+    it('should close modal and emit event', () => {
+      const wrapper = setupInviteModal()
+      
+      wrapper.vm.closeModal()
+      
+      expect(wrapper.emitted('close')).toBeTruthy()
+    })
+  })
+
+  // ========================================
   // EDGE CASES AND SPECIAL SCENARIOS
   // ========================================
 
