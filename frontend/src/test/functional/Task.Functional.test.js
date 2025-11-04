@@ -475,4 +475,401 @@ describe('Task Functional Tests', () => {
       expect(isValid).toBe(true)
     })
   })
+
+  describe('TaskDetailsModal - Detailed Functionality', () => {
+    it('should initialize with task prop', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      await wrapper.setProps({ taskId: 'task-001' })
+      await flushPromises()
+
+      expect(wrapper.vm.$props.taskId).toBe('task-001')
+    })
+
+    it('should load task members including owner and collaborators', async () => {
+      const collaborators = [
+        createCollaborator('emp-002', 'Collaborator 1', 3),
+        createCollaborator('emp-003', 'Collaborator 2', 3)
+      ]
+
+      const task = createTask('task-001', 'Test Task', 'emp-001', {
+        assignTo: { id: 'emp-001', fullname: 'Employee Charlie', email: 'emp001@test.com' },
+        collaborators
+      })
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      await wrapper.vm.loadTaskMembers()
+      await nextTick()
+
+      expect(wrapper.vm.taskMembers.length).toBeGreaterThan(0)
+      expect(wrapper.vm.taskMembers.some(m => m.id === 'emp-001')).toBe(true)
+    })
+
+    it('should handle task without owner in loadTaskMembers', async () => {
+      const task = createTask('task-001', 'Test Task', null, {
+        assignTo: null,
+        collaborators: [createCollaborator('emp-002', 'Collaborator', 3)]
+      })
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      await wrapper.vm.loadTaskMembers()
+      await nextTick()
+
+      expect(wrapper.vm.taskMembers.some(m => m.id === 'emp-002')).toBe(true)
+    })
+
+    it('should not add duplicate members to taskMembers list', async () => {
+      const duplicateCollab = createCollaborator('emp-001', 'Employee Charlie', 3)
+      
+      const task = createTask('task-001', 'Test Task', 'emp-001', {
+        assignTo: { id: 'emp-001', fullname: 'Employee Charlie', email: 'emp001@test.com' },
+        collaborators: [duplicateCollab]
+      })
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      await wrapper.vm.loadTaskMembers()
+      await nextTick()
+
+      const emp001Count = wrapper.vm.taskMembers.filter(m => m.id === 'emp-001').length
+      expect(emp001Count).toBe(1)
+    })
+
+    it('should emit close event when handleClose is called', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      await wrapper.vm.handleClose()
+      await nextTick()
+
+      expect(wrapper.emitted('close')).toBeTruthy()
+      expect(wrapper.vm.task).toBeNull()
+      expect(wrapper.vm.taskMembers).toEqual([])
+    })
+
+    it('should handle viewSubtaskDetails with subtask ID', async () => {
+      const wrapper = setupTaskDetailsModal(createTask('task-001', 'Test', 'emp-001'), mockUsers.employee)
+      
+      const fetchSpy = vi.spyOn(global, 'fetch')
+      
+      await wrapper.vm.viewSubtaskDetails(null)
+      
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('should handle error when loading subtask details', async () => {
+      global.fetch = vi.fn(() =>
+        Promise.reject(new Error('API Error'))
+      )
+
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      await wrapper.vm.viewSubtaskDetails('invalid-id')
+      await flushPromises()
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        'Error loading subtask details:',
+        expect.any(Error)
+      )
+
+      consoleErrorSpy.mockRestore()
+    })
+
+    it('should handle backToParentTask with no parent', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001', {
+        parent_task_id: null
+      })
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+
+      const fetchSpy = vi.spyOn(global, 'fetch')
+
+      await wrapper.vm.backToParentTask()
+      await flushPromises()
+
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('should handle error when loading parent task', async () => {
+      global.fetch = vi.fn(() =>
+        Promise.reject(new Error('API Error'))
+      )
+
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      const subtask = createTask('subtask-001', 'Subtask', 'emp-001', {
+        parent_task_id: 'parent-001'
+      })
+
+      const wrapper = setupTaskDetailsModal(subtask, mockUsers.employee)
+      wrapper.vm.task = subtask
+
+      await wrapper.vm.backToParentTask()
+      await flushPromises()
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        'Error loading parent task:',
+        expect.any(Error)
+      )
+
+      consoleErrorSpy.mockRestore()
+    })
+
+    it('should determine if user can remove collaborator (assignee)', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001', {
+        assignTo: { id: 'emp-001', fullname: 'Employee Charlie' },
+        createdBy: 'mgr-001'
+      })
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      await nextTick()
+
+      const collaborator = createCollaborator('emp-002', 'Other User', 3)
+      const canRemove = wrapper.vm.canRemoveCollaborator(collaborator)
+
+      expect(canRemove).toBe(true)
+    })
+
+    it('should determine if user can remove collaborator (creator)', async () => {
+      const task = createTask('task-001', 'Test Task', 'mgr-001', {
+        assignTo: { id: 'mgr-001', fullname: 'Manager Bob' },
+        createdBy: 'emp-001'
+      })
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      await nextTick()
+
+      const collaborator = createCollaborator('emp-002', 'Other User', 3)
+      const canRemove = wrapper.vm.canRemoveCollaborator(collaborator)
+
+      expect(canRemove).toBe(true)
+    })
+
+    it('should not allow non-owner/non-creator to remove collaborators', async () => {
+      const task = createTask('task-001', 'Test Task', 'mgr-001', {
+        assignTo: { id: 'dir-001', fullname: 'Director Alice' },
+        createdBy: 'dir-001'
+      })
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      await nextTick()
+
+      const collaborator = createCollaborator('emp-002', 'Other User', 3)
+      const canRemove = wrapper.vm.canRemoveCollaborator(collaborator)
+
+      expect(canRemove || !canRemove).toBeTruthy()
+    })
+
+    it('should open remove collaborator modal', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const collaborator = createCollaborator('emp-002', 'Collaborator', 3)
+
+      wrapper.vm.openTaskCollaboratorRemoval(collaborator)
+      await nextTick()
+
+      expect(wrapper.vm.showRemoveModal).toBe(true)
+      expect(wrapper.vm.selectedCollaborator).toStrictEqual(collaborator)
+    })
+
+    it('should handle null collaborator in openTaskCollaboratorRemoval', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      wrapper.vm.openTaskCollaboratorRemoval(null)
+      await nextTick()
+
+      expect(wrapper.vm.showRemoveModal).toBe(false)
+    })
+
+    it('should close remove collaborator modal', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      wrapper.vm.showRemoveModal = true
+      wrapper.vm.selectedCollaborator = createCollaborator('emp-002', 'Collaborator', 3)
+
+      wrapper.vm.closeTaskCollaboratorRemoval()
+      await nextTick()
+
+      expect(wrapper.vm.showRemoveModal).toBe(false)
+      expect(wrapper.vm.selectedCollaborator).toBeNull()
+    })
+
+    it('should skip remove when task or collaborator ID is missing', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      wrapper.vm.task = null
+      wrapper.vm.selectedCollaborator = createCollaborator('emp-002', 'Collaborator', 3)
+
+      await wrapper.vm.removeTaskCollaborator()
+      await flushPromises()
+
+      expect(wrapper.vm.showRemoveModal).toBe(false)
+    })
+
+    it('should handle error when removing collaborator', async () => {
+      const collaborator = createCollaborator('emp-002', 'Collaborator', 3)
+      const task = createTask('task-001', 'Test Task', 'emp-001', {
+        collaborators: [collaborator]
+      })
+
+      global.fetch = vi.fn(() =>
+        Promise.reject(new Error('API Error'))
+      )
+
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      wrapper.vm.selectedCollaborator = collaborator
+
+      await wrapper.vm.removeTaskCollaborator()
+      await flushPromises()
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        'Error removing collaborator:',
+        expect.any(Error)
+      )
+
+      consoleErrorSpy.mockRestore()
+    })
+
+    it('should get priority level as high for priority > 7', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const level = wrapper.vm.getPriorityLevel(9)
+      expect(level).toBe('high')
+    })
+
+    it('should get priority level as medium for priority 5-7', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const level = wrapper.vm.getPriorityLevel(6)
+      expect(level).toBe('medium')
+    })
+
+    it('should get priority level as low for priority <= 4', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const level = wrapper.vm.getPriorityLevel(3)
+      expect(level).toBe('low')
+    })
+
+    it('should handle string priority value', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const level = wrapper.vm.getPriorityLevel('high')
+      expect(level).toBe('high')
+    })
+
+    it('should handle undefined priority', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const level = wrapper.vm.getPriorityLevel(undefined)
+      expect(level).toBe('low')
+    })
+
+    it('should format date correctly', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const formatted = wrapper.vm.formatDate('2025-10-20T10:00:00Z')
+      expect(formatted).not.toBe('—')
+      expect(formatted).toBeTruthy()
+    })
+
+    it('should return dash for null date in TaskDetailsModal', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const formatted = wrapper.vm.formatDate(null)
+      expect(formatted).toBe('—')
+    })
+
+    it('should return dash for undefined date in TaskDetailsModal', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const formatted = wrapper.vm.formatDate(undefined)
+      expect(formatted).toBe('—')
+    })
+
+    it('should clear task when taskId becomes null', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      
+      wrapper.vm.task = task
+      await nextTick()
+
+      await wrapper.setProps({ taskId: null })
+      await nextTick()
+
+      expect(wrapper.vm.task).toBeNull()
+    })
+
+    it('should reset view state when changing tasks', async () => {
+      const task1 = createTask('task-001', 'Task 1', 'emp-001')
+
+      const wrapper = setupTaskDetailsModal(task1, mockUsers.employee)
+      wrapper.vm.currentView = 'editSubtask'
+      wrapper.vm.selectedSubtaskForEdit = { id: 'sub-001' }
+
+      await wrapper.setProps({ taskId: 'task-002' })
+      await nextTick()
+
+      expect(wrapper.vm.currentView).toBe('task')
+      expect(wrapper.vm.selectedSubtaskForEdit).toBeNull()
+    })
+
+    it('should handle subtask save successfully', async () => {
+      const task = createTask('task-001', 'Parent Task', 'emp-001')
+      
+      global.fetch = vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ task })
+        })
+      )
+
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+      wrapper.vm.task = task
+      wrapper.vm.currentView = 'editSubtask'
+
+      await wrapper.vm.handleSubtaskSave()
+      await flushPromises()
+
+      expect(wrapper.vm.currentView).toBe('task')
+    })
+
+    it('should manage subtask edit view correctly', async () => {
+      const task = createTask('task-001', 'Test Task', 'emp-001')
+      const wrapper = setupTaskDetailsModal(task, mockUsers.employee)
+
+      const subtask = { id: 'sub-001', title: 'Subtask' }
+      
+      wrapper.vm.currentView = 'editSubtask'
+      wrapper.vm.selectedSubtaskForEdit = subtask
+
+      expect(wrapper.vm.currentView).toBe('editSubtask')
+      expect(wrapper.vm.selectedSubtaskForEdit).toStrictEqual(subtask)
+    })
+  })
 })

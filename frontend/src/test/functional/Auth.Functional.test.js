@@ -3,17 +3,14 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import Login from '@/components/Login.vue'
 
-// Mock router
 const mockRouter = {
   push: vi.fn()
 }
 
-// Mock vue-router
 vi.mock('vue-router', () => ({
   useRouter: () => mockRouter
 }))
 
-// Mock authStore
 const mockAuthStore = {
   login: vi.fn()
 }
@@ -22,9 +19,18 @@ vi.mock('@/services/authStore.js', () => ({
   useAuthStore: () => mockAuthStore
 }))
 
-// ========================================
-// FACTORY FUNCTIONS
-// ========================================
+vi.mock('@/services/supabase.js', () => ({
+  default: {
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        order: vi.fn(() => ({
+          data: [],
+          error: null
+        }))
+      }))
+    }))
+  }
+}))
 
 const createUser = (id, fullname, email, roleId = 3, departmentId = 10) => ({
   id,
@@ -61,10 +67,6 @@ const createDepartment = (id, name) => ({
   name
 })
 
-// ========================================
-// MOCK DATA
-// ========================================
-
 const mockUsers = {
   employee: createUser('user-001', 'John Doe', 'john@company.com', 3, 10),
   manager: createUser('user-002', 'Jane Smith', 'jane@company.com', 2, 10),
@@ -83,15 +85,52 @@ const mockDepartments = [
   createDepartment(30, 'Sales')
 ]
 
-// ========================================
-// HELPER FUNCTIONS
-// ========================================
-
 const setupLogin = () => {
   return mount(Login, {
     global: {
       mocks: {
         $router: mockRouter
+      }
+    }
+  })
+}
+
+const setupSignUp = (roles = mockRoles, departments = mockDepartments) => {
+  const mockSupabase = {
+    from: vi.fn((table) => {
+      if (table === 'role') {
+        return {
+          select: vi.fn(() => ({
+            order: vi.fn(() => Promise.resolve({ data: roles, error: null }))
+          }))
+        }
+      }
+      if (table === 'department') {
+        return {
+          select: vi.fn(() => ({
+            order: vi.fn(() => Promise.resolve({ data: departments, error: null }))
+          }))
+        }
+      }
+      return {
+        select: vi.fn(() => ({
+          order: vi.fn(() => Promise.resolve({ data: [], error: null }))
+        }))
+      }
+    })
+  }
+
+  vi.doMock('@/services/supabase.js', () => ({
+    default: mockSupabase
+  }))
+
+  return mount(SignUp, {
+    global: {
+      mocks: {
+        $router: mockRouter
+      },
+      provide: {
+        [Symbol.for('router')]: mockRouter
       }
     }
   })
@@ -117,10 +156,6 @@ describe('Auth Functional Tests', () => {
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
-
-  // ========================================
-  // LOGIN - SUCCESSFUL AUTHENTICATION
-  // ========================================
 
   describe('Login - Successful Authentication', () => {
     it('should login with valid credentials', async () => {
