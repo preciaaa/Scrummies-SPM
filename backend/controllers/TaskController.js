@@ -146,10 +146,18 @@ class TaskController {
       }
 
       const task = await this.taskService.createTask(req.body);
+      
+      // Log activity - differentiate between task and subtask creation
       try {
+        const isSubtask = req.body.parent_task_id !== null && req.body.parent_task_id !== undefined;
+        const activityType = isSubtask ? 'subtask_action' : 'task_creation';
+        const actionDescription = isSubtask 
+          ? `Created subtask "${task.title}"` 
+          : `Created task "${task.title}"`;
+        
         await this.activityService.logActivity({
-          type: 'task_creation',
-          description: `Created task "${task.title}"`,
+          type: activityType,
+          description: actionDescription,
           taskId: task.id,
           userId: req.body.createdBy
         });
@@ -217,6 +225,29 @@ class TaskController {
   async updateTask(req, res) {
     try {
       const task = await this.taskService.updateTask(req.params.id, req.body);
+      
+      // Log activity if updatedBy is provided
+      if (req.body.updatedBy) {
+        try {
+          // Get the task details to check if it's a subtask
+          const fullTask = await this.taskService.getByIdEnriched(req.params.id);
+          const isSubtask = fullTask.parent_task_id !== null && fullTask.parent_task_id !== undefined;
+          
+          // Only log task_update for regular tasks (subtasks use updateSubtask endpoint)
+          if (!isSubtask) {
+            await this.activityService.logActivity({
+              type: 'task_update',
+              description: `Updated task "${task.title || fullTask.title}"`,
+              taskId: req.params.id,
+              userId: req.body.updatedBy
+            });
+          }
+        } catch (activityError) {
+          console.error('Failed to log task update activity:', activityError);
+          // Don't fail the whole request if activity logging fails
+        }
+      }
+      
       res.json({ task });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -245,6 +276,22 @@ class TaskController {
   async updateSubtask(req, res) {
     try {
       const subtask = await this.taskService.updateSubtask(req.params.id, req.body);
+      
+      // Log activity for subtask update
+      if (req.body.updatedBy) {
+        try {
+          await this.activityService.logActivity({
+            type: 'subtask_action',
+            description: `Updated subtask "${subtask.title}"`,
+            taskId: req.params.id,
+            userId: req.body.updatedBy
+          });
+        } catch (activityError) {
+          console.error('Failed to log subtask update activity:', activityError);
+          // Don't fail the whole request if activity logging fails
+        }
+      }
+      
       res.json({ subtask });
     } catch (error) {
       this.handleError(res, error, 400);

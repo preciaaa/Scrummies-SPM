@@ -517,9 +517,15 @@ async function save() {
       status: form.status,
       completed_datetime: updatedTask.completed_datetime,
       owner: props.task.owner,
+      updatedBy: props.currentUserId, // Add for activity logging
     }
 
-    const res = await fetch(`http://localhost:5000/api/tasks/${updatedTask.id}`, {
+    // Use correct endpoint based on task type
+    const endpoint = isSubtask.value 
+      ? `http://localhost:5000/api/tasks/subtask/${updatedTask.id}`
+      : `http://localhost:5000/api/tasks/${updatedTask.id}`;
+
+    const res = await fetch(endpoint, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(apiPayload),
