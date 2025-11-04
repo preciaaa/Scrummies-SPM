@@ -1,10 +1,12 @@
 ﻿import TaskService from '../services/TaskService.js';
 import NotificationService from '../services/NotificationService.js';
+import ActivityService from '../services/ActivityService.js';
 
 class TaskController {
-  constructor({ taskService = new TaskService(), notificationService = new NotificationService() } = {}) {
+  constructor({ taskService = new TaskService(), notificationService = new NotificationService(), activityService = new ActivityService() } = {}) {
     this.taskService = taskService;
     this.notificationService = notificationService;
+    this.activityService = activityService;
 
     this.getTasksIncludingCollaborator = this.getTasksIncludingCollaborator.bind(this);
     this.getUserTasks = this.getUserTasks.bind(this);
@@ -24,6 +26,7 @@ class TaskController {
     this.getDepartmentUsers = this.getDepartmentUsers.bind(this);
     this.getCompanyTasks = this.getCompanyTasks.bind(this);
     this.getCompanyEmployees = this.getCompanyEmployees.bind(this);
+
 
 
   }
@@ -132,12 +135,6 @@ class TaskController {
   }
 
   async createTask(req, res) {
-    console.log('🚀 createTask called');
-    console.log('📦 Request body:', JSON.stringify(req.body, null, 2));
-    console.log('📍 Request method:', req.method);
-    console.log('🔗 Request URL:', req.url);
-    console.log('🔗 Request path:', req.path);
-
     try {
       // Validate required fields
       if (!req.body.title) {
@@ -148,11 +145,18 @@ class TaskController {
         return res.status(400).json({ error: 'createdBy is required' });
       }
 
-      console.log('✅ Validation passed, calling taskService.createTask');
-
       const task = await this.taskService.createTask(req.body);
-
-      console.log('✅ Task created:', task.id);
+      try {
+        await this.activityService.logActivity({
+          type: 'task_creation',
+          description: `Created task "${task.title}"`,
+          taskId: task.id,
+          userId: req.body.createdBy
+        });
+      } catch (activityError) {
+        console.error('Failed to log activity:', activityError);
+        // Don't fail the whole request if activity logging fails
+      }
 
       // Send notifications to invited collaborators
       const { collaborators, createdBy } = req.body;
@@ -190,6 +194,7 @@ class TaskController {
               deadline: task.deadline,
               receivedBy: collaboratorId
             });
+
 
             console.log(`✅ Sent invite notification to collaborator ${collaboratorId} for new task`);
           } catch (notifError) {

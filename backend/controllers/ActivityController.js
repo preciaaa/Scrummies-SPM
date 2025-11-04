@@ -1,5 +1,7 @@
 ﻿// /controllers/ActivityController.js
 
+import ProjectController from '../controllers/ProjectController.js';
+import ProjectService from '../services/ProjectService.js';
 import ActivityService from '../services/ActivityService.js';
 
 class ActivityController {
@@ -17,26 +19,34 @@ class ActivityController {
       error: error.message,
     });
   }
-  
+
   async logActivity(req, res) {
     try {
       const { type, description, taskId, userId } = req.body;
-      
-      // Basic validation
-      if (!type || !description || !taskId || !userId) {
-        return this.handleError(res, new Error('Missing required fields: type, description, taskId, and userId.'), 400);
+
+      // ✅ Updated validation - taskId is optional for project activities
+      if (!type || !description || !userId) {
+        return this.handleError(
+          res,
+          new Error('Missing required fields: type, description, and userId.'),
+          400
+        );
       }
-      
+
       // Call the service method
-      const newLog = await this.ActivityService.logActivity({ 
-        type, 
-        description, 
-        taskId: parseInt(taskId),
-        userId: parseInt(userId) 
+      const newLog = await this.ActivityService.logActivity({
+        type,
+        description,
+        taskId: taskId ? parseInt(taskId) : null, // ✅ Allow null for projects
+        userId: parseInt(userId)
       });
-      
+
       if (newLog.success === false) {
-          return this.handleError(res, new Error(newLog.message || 'Activity log insertion failed.'), 500);
+        return this.handleError(
+          res,
+          new Error(newLog.message || 'Activity log insertion failed.'),
+          500
+        );
       }
 
       return res.status(201).json({
@@ -61,17 +71,17 @@ class ActivityController {
         endDate: req.query.endDate
         // Note: The frontend sends the filter names defined in the ViewActivity.vue script
       };
-      
+
       // 2. Await the service call
       const activities = await this.ActivityService.getActivities(filters);
-      
+
       // 3. Send the successful JSON response
       return res.json({
         success: true,
         activities: activities,
         count: activities.length
       });
-      
+
     } catch (error) {
       this.handleError(res, error, 500);
     }

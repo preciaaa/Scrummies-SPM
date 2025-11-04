@@ -1,17 +1,5 @@
 <template>
   <div class="projects-container">
-    <!-- Debug Info - Always show for testing -->
-    <!-- <div style="background: #fff3cd; padding: 15px; margin-bottom: 20px; border-radius: 4px; font-size: 13px; border: 2px solid #ffc107;">
-      <strong>🔍 Debug Info:</strong><br>
-      Current User ID: {{ currentUser?.id || 'Not loaded' }}<br>
-      User Profile Loaded: {{ userProfile ? 'Yes ✅' : 'No ❌' }}<br>
-      User Profile Role ID: {{ userProfile?.role_id || 'Not available' }}<br>
-      Is Director Check: {{ isDirector ? 'Yes ✅' : 'No ❌' }}<br>
-      Button Should Show: {{ isDirector ? 'YES ✅' : 'NO ❌' }}<br>
-      <button @click="manualFetchProfile" class="btn btn-primary mt-2">
-        🔄 Refresh Profile
-      </button>
-    </div> -->
 
     <div class="header">
       <div>

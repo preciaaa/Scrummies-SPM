@@ -15,28 +15,32 @@ class ActivityService {
     error.statusCode = status;
     return error;
   }
-  
-  async logActivity({ type, description, taskId, userId }) {
+
+  async logActivity({ type, description, taskId = null, userId }) {
     try {
-      if (!type || !description || !taskId || !userId) {
-        // Ensure inputs are correctly cast if necessary, though Supabase handles simple types well
+      if (!type || !description || !userId) {
         const missing = [];
         if (!type) missing.push('type');
         if (!description) missing.push('description');
-        if (!taskId) missing.push('taskId');
         if (!userId) missing.push('userId');
-        throw this.createError(`Missing required fields for logging activity: ${missing.join(', ')}`, 400);
+        throw this.createError(`Missing required fields: ${missing.join(', ')}`, 400);
+      }
+
+      const insertData = {
+        type,
+        description,
+        user_id: userId,
+        timestamp: new Date().toISOString()
+      };
+
+      // Only add task_id if it's provided
+      if (taskId !== null && taskId !== undefined) {
+        insertData.task_id = taskId;
       }
 
       const { data, error } = await this.supabase
         .from(this.tableName)
-        .insert({
-          type,
-          description,
-          task_id: taskId,
-          user_id: userId,
-          timestamp: new Date().toISOString() // Set current timestamp
-        })
+        .insert(insertData)
         .select('*')
         .single();
 
@@ -44,17 +48,17 @@ class ActivityService {
         console.error('Supabase insert error in logActivity:', error);
         throw this.createError(error.message, error.status || 500);
       }
-      
+
       console.log(`Activity logged: [${type}] for Task #${taskId}`);
       return data;
 
     } catch (err) {
       console.error('logActivity failed:', err);
       // Log the error but return non-blocking result for main transactions
-      return { success: false, message: `Failed to log activity: ${err.message}` }; 
+      return { success: false, message: `Failed to log activity: ${err.message}` };
     }
   }
-  
+
   async getActivities(filters = {}) {
     try {
       let query = this.supabase
@@ -76,12 +80,12 @@ class ActivityService {
       if (filters.type) {
         query = query.eq('type', filters.type);
       }
-      
+
       // Filter by Task ID (must convert to integer if passed as string from URL/frontend)
       if (filters.taskId && !isNaN(parseInt(filters.taskId))) {
         query = query.eq('task_id', parseInt(filters.taskId));
       }
-      
+
       // Filter by User ID (must convert to integer)
       if (filters.userId && !isNaN(parseInt(filters.userId))) {
         query = query.eq('user_id', parseInt(filters.userId));
@@ -95,7 +99,7 @@ class ActivityService {
       }
 
       const { data, error } = await query;
-      
+
       if (error) {
         console.error('Supabase select error in getActivities:', error);
         throw this.createError(error.message, error.status || 500);
@@ -107,7 +111,7 @@ class ActivityService {
         timestamp: activity.timestamp,
         type: activity.type,
         // The description should be ready to display
-        description: activity.description, 
+        description: activity.description,
         taskId: activity.task_id,
         userId: activity.user_id,
         taskTitle: activity.task?.title || 'Unknown Task',

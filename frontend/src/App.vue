@@ -124,7 +124,7 @@ async function handleLogout() {
 </script>
 
 <template>
-    <div id="app">x
+    <div id="app">
         <!-- Header -->
         <header v-if="isAuthenticated && !loading" class="app-header">
             <div class="container">
