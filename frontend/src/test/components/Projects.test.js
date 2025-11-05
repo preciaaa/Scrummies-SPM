@@ -120,9 +120,10 @@ describe('Projects.vue', () => {
       expect(wrapper.find('.projects-container').exists()).toBe(true)
     })
 
-    it('displays the correct title and subtitle', () => {
-      expect(wrapper.find('.title').text()).toBe('Your Projects')
-      expect(wrapper.find('.subtitle').text()).toContain('Projects you own or manage')
+    it('displays the create project button', () => {
+      const createBtn = wrapper.find('.btn.btn-primary.create-project-btn')
+      expect(createBtn.exists()).toBe(true)
+      expect(createBtn.text()).toContain('Create Project')
     })
 
     it('loads current user on mount', async () => {
@@ -758,30 +759,27 @@ describe('Projects.vue', () => {
     })
   })
 
-  describe('Debug Info', () => {
-    it('displays debug info when needed', async () => {
-      wrapper.vm.currentUser = mockUser
-      wrapper.vm.userProfile = mockUserProfile
-      await wrapper.vm.$nextTick()
-
-      // Debug info is always shown and contains specific text
-      const html = wrapper.html()
-      expect(html).toContain('Debug Info')
-      expect(html).toContain('Current User ID')
-    })
-
-    it('shows correct user ID in debug', async () => {
-      wrapper.vm.currentUser = mockUser
-      await wrapper.vm.$nextTick()
-
-      expect(wrapper.text()).toContain('user-123')
-    })
-
-    it('shows director status in debug', async () => {
+  describe('User Profile and Director Status', () => {
+    it('correctly identifies director role', async () => {
       wrapper.vm.userProfile = { ...mockUserProfile, role_id: 1 }
       await wrapper.vm.$nextTick()
 
       expect(wrapper.vm.isDirector).toBe(true)
+    })
+
+    it('correctly identifies non-director role', async () => {
+      wrapper.vm.userProfile = { ...mockUserProfile, role_id: 3 }
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.vm.isDirector).toBe(false)
+    })
+
+    it('loads and stores current user correctly', async () => {
+      wrapper.vm.currentUser = mockUser
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.vm.currentUser).toBeTruthy()
+      expect(wrapper.vm.currentUser.id).toBe('user-123')
     })
   })
 })

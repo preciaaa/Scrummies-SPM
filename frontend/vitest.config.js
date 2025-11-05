@@ -8,7 +8,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/test/setup.js',
-    include: ['src/test/functional/**/*.test.{js,ts,vue}'],
+    include: ['src/test/**/*.test.{js,ts,vue}'],
     // Ensure tests exit after completion
     watch: false,
     // Test configuration
