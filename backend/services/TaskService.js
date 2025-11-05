@@ -461,7 +461,6 @@ class TaskService {
         throw this.createError('Failed to complete subtasks', 500);
       }
 
-      console.log(`✅ Completed ${subtasks.length} subtask(s) for parent task ${parentTaskId}`);
       return { message: `Completed ${subtasks.length} subtask(s)`, count: subtasks.length };
     } catch (err) {
       console.error('Error completing subtasks:', err);
@@ -863,7 +862,7 @@ class TaskService {
   }
   // Get all project IDs that a user owns or collaborates in
   async getProjectsForUser(userId) {
-    console.log("🔍 [getProjectsForUser] userId =", userId);
+
 
     const { data: ownedProjects, error: ownedError } = await this.supabase
       .from('project')
@@ -889,7 +888,7 @@ class TaskService {
     ]);
 
     const projectIdsArray = Array.from(allProjectIds);
-    console.log("✅ [getProjectsForUser] Found project IDs:", projectIdsArray);
+ 
     return projectIdsArray;
   }
 

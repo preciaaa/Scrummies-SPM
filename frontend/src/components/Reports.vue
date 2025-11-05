@@ -1,16 +1,5 @@
 <template>
   <div class="reports-container">
-    <!-- Debug Info -->
-    <div v-if="showDebugInfo" style="background: #fff3cd; padding: 15px; margin-bottom: 20px; border-radius: 4px; font-size: 13px; border: 2px solid #ffc107;">
-      <strong>🔍 Debug Info:</strong><br>
-      Current User: {{ currentUser?.fullname || 'Not loaded' }}<br>
-      User Role ID: {{ currentUser?.role_id || 'Not available' }}<br>
-      Resolved Role: {{ resolvedRole || 'Not available' }}<br>
-      Department ID: {{ currentUser?.department_id || 'Not available' }}<br>
-      Is HR or MD: {{ isHR || isMD ? 'Yes ✅' : 'No ❌' }}<br>
-      Available Projects: {{ availableProjects.length }}<br>
-      Can Select Others: {{ canSelectOtherUsers ? 'Yes ✅' : 'No ❌' }}<br>
-    </div>
 
     <div class="header">
       <div>

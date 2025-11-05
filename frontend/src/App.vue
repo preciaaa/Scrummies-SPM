@@ -131,6 +131,7 @@ async function handleLogout() {
                 <h1 class="brand">Smart Task Management System</h1>
                 <nav class="nav-links">
                     <router-link to="/home">Home</router-link>
+                    <router-link  v-if="userProfile.role_id === 0 || userProfile.department_id === 3" to="/activity">Activity</router-link>
                     <router-link to="/employees"> Employees </router-link>
                     <router-link to="/projects"> Projects </router-link>
                     <router-link to="/reports"> Reports </router-link>

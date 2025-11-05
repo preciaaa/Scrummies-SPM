@@ -414,7 +414,7 @@ async function loadProjectCollaborators(projectId: string) {
     
     form.invitedCollaborators = []
     
-    console.log('✅ Loaded project collaborators (including owner):', projectCollaborators.value)
+
   } catch (err) {
     console.error("Failed to load project collaborators:", err)
     projectCollaborators.value = []
@@ -461,15 +461,14 @@ onMounted(async () => {
     await loadProjectCollaborators(form.projectId)
   }
   
-  // 🛑 REMOVED: Duplicated form state logic
-  console.log('TaskForm finished mounting data loads.')
+
 })
 
 function submit() {
   // ... submit logic (unchanged)
   if (!validate()) return
 
-  console.log('🚀 Submitting task with collaborators:', form.invitedCollaborators)
+ 
 
   emit('add-task', {
     title: form.title.trim(),

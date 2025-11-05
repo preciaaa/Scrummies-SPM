@@ -199,7 +199,7 @@ export default {
         const data = await response.json();
         this.searchResults = data.profiles || [];
 
-        console.log('✅ Search results:', this.searchResults);
+
       } catch (error) {
         console.error('❌ Search error:', error);
         this.searchError = error.message;

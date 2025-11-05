@@ -62,7 +62,7 @@ async function createTestTask() {
     });
 
   if (res.status === 200 || res.status === 201) {
-    console.log('Created test task:', res.body.task?.id);
+ 
     const taskId = res.body.task?.id;
     createdTaskIds.push(taskId);
     return taskId;
@@ -75,7 +75,7 @@ async function createTestTask() {
 beforeAll(async () => {
   // Initialize testTaskId before running tests
   testTaskId = await createTestTask();
-  console.log(testTaskId);
+
 });
 
 describe('Comment Management - Functional Tests', () => {

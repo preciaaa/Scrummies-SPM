@@ -48,8 +48,8 @@ describe('Task API integration', () => {
       .get(`/api/tasks/user/${fixture.user.id}`)
       .expect(200);
 
-    expect(Array.isArray(response.body.tasks)).toBe(true);
-    const taskIds = response.body.tasks.map((task) => task.id);
+    expect(Array.isArray(response.body.mainTasks)).toBe(true);
+    const taskIds = response.body.mainTasks.map((task) => task.id);
     expect(taskIds).toContain(fixture.task.id);
   });
 

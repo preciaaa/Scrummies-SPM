@@ -1,29 +1,13 @@
 <template>
   <div class="projects-container">
-    <!-- Debug Info - Always show for testing -->
-    <div style="background: #fff3cd; padding: 15px; margin-bottom: 20px; border-radius: 4px; font-size: 13px; border: 2px solid #ffc107;">
-      <strong>🔍 Debug Info:</strong><br>
-      Current User ID: {{ currentUser?.id || 'Not loaded' }}<br>
-      User Profile Loaded: {{ userProfile ? 'Yes ✅' : 'No ❌' }}<br>
-      User Profile Role ID: {{ userProfile?.role_id || 'Not available' }}<br>
-      Is Director Check: {{ isDirector ? 'Yes ✅' : 'No ❌' }}<br>
-      Button Should Show: {{ isDirector ? 'YES ✅' : 'NO ❌' }}<br>
-      <button @click="manualFetchProfile" class="btn btn-primary mt-2">
-        🔄 Refresh Profile
-      </button>
-    </div>
 
-    <div class="header">
-      <div>
-        <h1 class="title">Your Projects</h1>
-        <p class="subtitle">Projects you own or manage in the IT department</p>
-      </div>
-      <div class="header-actions">
+    <div class="header-actions">
+      <div class="button-group">
         <!-- Export Projects Overview Report Component -->
         <ExportProjectsOverview :is-director="isDirector" />
         
         <button class="btn btn-primary create-project-btn" @click="modalOpen = true">
-          <span class="plus-icon">+</span>
+          <i class="bi bi-plus-lg"></i>
           Create Project
         </button>
       </div>
@@ -184,10 +168,9 @@ export default {
   watch: {
     userProfile: {
       handler(newVal) {
-        console.log('👀 userProfile changed:', newVal);
+   
         if (newVal && newVal.role_id) {
-          console.log('🎯 Role ID detected:', newVal.role_id);
-          console.log('🎯 Is Director:', newVal.role_id === 1);
+    
           // Force component update to ensure button shows
           this.$forceUpdate();
         }
@@ -204,12 +187,12 @@ export default {
   methods: {
     async loadCurrentUser() {
       try {
-        console.log('🔍 Loading current user...');
+    
         
         const userStr = sessionStorage.getItem('profile');
         if (userStr) {
           this.currentUser = JSON.parse(userStr);
-          console.log('✅ User loaded from sessionStorage:', this.currentUser);
+
           return;
         }
 
@@ -229,7 +212,7 @@ export default {
         if (response.ok) {
           const data = await response.json();
           this.currentUser = data.profile;
-          console.log('✅ User loaded from API:', this.currentUser);
+ 
           
           sessionStorage.setItem('user', JSON.stringify(this.currentUser));
         } else {
@@ -266,7 +249,7 @@ export default {
         }
 
         const data = await response.json();
-        console.log('📦 Full API response:', data);
+
 
         if (data.profile) {
           // Use Vue.set to ensure reactivity (for Vue 2)
@@ -282,7 +265,7 @@ export default {
           
           // Force a re-render to ensure UI updates
           this.$nextTick(() => {
-            console.log('🔄 Next tick - isDirector computed:', this.isDirector);
+        
           });
         } else {
           console.warn('⚠️ Failed to load profile data - no profile in response:', data);
@@ -305,7 +288,7 @@ export default {
         if (response.ok) {
           const data = await response.json();
           this.projects = data.projects;
-          console.log('✅ Projects loaded:', this.projects);
+      
         }
       } catch (error) {
         console.error('❌ Error fetching projects:', error);
@@ -313,7 +296,7 @@ export default {
     },
 
     async handleCreate(project) {
-      console.log('Project created:', project);
+
       await this.fetchProjects();
       this.modalOpen = false;
     },
@@ -321,9 +304,7 @@ export default {
     async openCollaboratorsModal(projectId) {
       this.selectedProjectId = projectId;
       this.selectedProject = this.projects.find(p => p.id === projectId);
-      console.log('🔍 Selected project:', this.selectedProject);
-      console.log('👤 Current user:', this.currentUser);
-      console.log('🔑 Is owner:', this.isCurrentUserOwner);
+
       this.collaboratorModalOpen = true;
     },
 
@@ -360,7 +341,6 @@ export default {
   }
 }
 </script>
-
 <style scoped>
 .projects-container {
   padding: 2rem;
@@ -377,8 +357,8 @@ export default {
 
 .header-actions {
   display: flex;
-  gap: 1rem;
-  align-items: center;
+  gap: 0;
+  align-items: stretch;
 }
 
 .title {
@@ -394,19 +374,57 @@ export default {
   margin: 0;
 }
 
-
-.create-project-btn {
-  display: flex;
-  align-items: center;
-  border-radius: 9999px;
-  justify-content: center;
-  width: auto;
-  gap: 0.5em;
+/* Button Group Styles */
+.button-group {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 6px;
 }
 
-.plus-icon {
-  font-size: 1.2em;
-  margin-right: 0.5em;
+.button-group > * {
+  display: contents;
+}
+
+.button-group .btn,
+.button-group :deep(.btn) {
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  height: 40px;
+  box-sizing: border-box;
+  border: 1px solid;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.button-group .btn:not(:last-child),
+.button-group :deep(.btn:not(:last-child)) {
+  border-right: none;
+}
+
+.button-group .btn:first-of-type,
+.button-group :deep(.btn:first-of-type) {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+
+.button-group .btn:last-of-type,
+.button-group :deep(.btn:last-of-type) {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.button-group .btn i,
+.button-group :deep(.btn i) {
+  font-size: 1rem;
 }
 
 /* Search and Filter Bar */
@@ -489,7 +507,7 @@ export default {
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
-/* UPDATED: 3 columns per line */
+/* Projects Grid */
 .projects-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
@@ -497,7 +515,6 @@ export default {
   width: 100%;
 }
 
-/* For exactly 3 columns on larger screens, use media query: */
 @media (min-width: 1200px) {
   .projects-grid {
     grid-template-columns: repeat(3, 1fr);
@@ -724,13 +741,39 @@ export default {
   }
 
   .header-actions {
-    flex-direction: column;
     width: 100%;
   }
 
-  .create-project-btn {
+  .button-group {
     width: 100%;
-    justify-content: center;
+    flex-direction: column;
+  }
+
+  .button-group .btn,
+  .button-group :deep(.btn) {
+    width: 100%;
+    border-radius: 0;
+  }
+
+  .button-group .btn:not(:last-child),
+  .button-group :deep(.btn:not(:last-child)) {
+    border-right: 1px solid;
+    border-bottom: none;
+  }
+
+  .button-group .btn:first-of-type,
+  .button-group :deep(.btn:first-of-type) {
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    border-bottom-left-radius: 0;
+  }
+
+  .button-group .btn:last-of-type,
+  .button-group :deep(.btn:last-of-type) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
   }
 
   .projects-grid {

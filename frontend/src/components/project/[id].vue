@@ -6,10 +6,8 @@
         <div class="header-content">
           <h2>{{ project.project.title }}</h2>
           <p class="description">{{ project.project.description || 'No description available.' }}</p>
-
           <div class="meta">
-            <p><strong>Status:</strong> {{ project.project.status }}</p>
-            <p><strong>Owner:</strong> {{ project.project.owner || 'Unknown' }}</p>
+            <p><strong>Owner:</strong> {{ ownerName }}</p> 
           </div>
         </div>
         
@@ -89,6 +87,7 @@ const project = ref(null)
 const tasks = ref([])
 const isLoading = ref(true)
 const currentUser = ref(null)
+const ownerName = ref('Loading...')
 
 // Task modal
 const showDetailsModal = ref(false)
@@ -143,31 +142,86 @@ const upcomingTasks = computed(() => {
   })
 })
 
+async function fetchOwnerName(ownerId) {
+    if (!ownerId) {
+        ownerName.value = 'System/Unknown'
+        return
+    }
+
+    try {
+        // Use the suggested API endpoint to fetch the profile
+        const res = await fetch(`http://localhost:5000/api/profiles/${ownerId}`)
+        if (!res.ok) {
+            // Include status code in error for better debugging
+            throw new Error(`Failed to fetch profile for ID ${ownerId}. Status: ${res.status}`)
+        }
+        const profile = await res.json()
+        // Use the full name or a suitable fallback
+        ownerName.value = profile.profile.fullname
+    } catch (err) {
+        console.error('Error fetching owner profile:', err)
+        ownerName.value = `Error: User ID ${ownerId}`
+    }
+}
+
 // --- Fetch Project & Tasks ---
 onMounted(async () => {
   try {
-    // Get current user from sessionStorage
+    // 1. Get current user
     const profileStr = sessionStorage.getItem('profile')
     if (!profileStr) throw new Error('No user profile found')
-    currentUser.value = JSON.parse(profileStr)
+    currentUser.value = JSON.parse(profileStr) 
 
-    // Fetch project data
+    // 2. Fetch project data
     if (history.state?.projectData) {
       project.value = history.state.projectData
     } else {
-      const res = await fetch(`/api/projects/${props.id}`)
+      const res = await fetch(`http://localhost:5000/api/projects/${props.id}`)
       project.value = await res.json()
     }
+    
+    // --- OWNER NAME FIX ---
+    const projectData = project.value?.project
+    // 🔑 REVISED: Use projectData.owner field as the ID.
+    const projectOwnerId = projectData?.owner; 
+    
+    if (projectData && projectOwnerId) {
+        // We now call the profile API with the ID obtained from the project data.
+        await fetchOwnerName(projectOwnerId)
+    } else {
+        ownerName.value = 'Owner ID Missing in Project Data'
+    }
 
-    // Fetch tasks for this project
-    const tasksRes = await fetch(`/api/tasks/userTaskByProject?projectId=${props.id}`)
-    const taskData = await tasksRes.json()
-    tasks.value = taskData.task || []
+    // 3. Fetch tasks (already fixed in previous step)
+    const projectId = props.id;
+    const userId = currentUser.value.id; 
+
+    if (!userId) {
+        console.error("Current User ID is missing, cannot fetch tasks.");
+        tasks.value = [];
+        return;
+    }
+    
+    const tasksUrl = `http://localhost:5000/api/tasks/userTaskByProject?projectId=${projectId}&owner=${userId}&createdBy=${userId}`;
+    
+    const tasksRes = await fetch(tasksUrl);
+    
+    if (!tasksRes.ok) {
+        const errorText = await tasksRes.text();
+        console.error(`Task fetch failed with status ${tasksRes.status}.`, errorText);
+        tasks.value = [];
+        return;
+    }
+    
+    const taskData = await tasksRes.json();
+    tasks.value = taskData.task || [];
 
   } catch (err) {
-    console.error('Error loading project:', err)
+    console.error('Error loading project or tasks:', err);
+    ownerName.value = 'Error loading project';
+    tasks.value = [];
   } finally {
-    isLoading.value = false
+    isLoading.value = false;
   }
 })
 </script>

@@ -227,7 +227,7 @@ async function loadComments() {
   try {
     const res = await axios.get(`http://localhost:5000/api/comments/${props.taskId}`)
     comments.value = res.data.comments || []
-    console.log('Loaded comments:', comments.value)
+
   } catch (err) {
     console.error('Error loading comments:', err)
   }
