@@ -310,11 +310,8 @@
         >
           <div class="popover-header">
             <h4 class="task-title">
-              <span
-                class="task-title-text"
-                :title="selectedTaskOriginalTitle"
-              >
-                {{ truncatedSelectedTaskTitle }}
+              <span class="task-title-text task-title-full">
+                {{ selectedTaskFullTitle }}
               </span>
               <span
                 v-if="selectedTask?.extendedProps?.isOverdue"
@@ -327,6 +324,16 @@
                   <path d="M9 4.5c.414 0 .75.336.75.75v4.5a.75.75 0 0 1-1.5 0v-4.5c0-.414.336-.75.75-.75Zm0 7.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" fill="#fff"/>
                 </svg>
               </span>
+              <span
+                v-if="selectedTask?.extendedProps?.isRecurring"
+                class="recurring-indicator recurring-indicator--popover"
+                aria-label="Recurring task"
+                title="Recurring task"
+              >
+                <svg class="recurring-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                  <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" fill="currentColor"/>
+                </svg>
+              </span>
             </h4>
             <button class="close-btn" @click="closeTaskDetails">
               <svg width="18" height="18" viewBox="0 0 24 24">
@@ -336,6 +343,13 @@
           </div>
           
           <div class="popover-content">
+            <!-- Occurrence indicator for recurring tasks -->
+            <div class="detail-row occurrence-info" v-if="selectedTask?.extendedProps?.isRecurring && selectedTask?.extendedProps?.occurrenceIndex !== undefined">
+              <span class="occurrence-badge">
+                Occurrence #{{ selectedTask.extendedProps.occurrenceIndex + 1 }}
+              </span>
+            </div>
+
             <!-- Description first -->
             <div class="detail-row" v-if="selectedTask?.extendedProps?.description">
               <span class="detail-label">📝 Description</span>
@@ -344,10 +358,24 @@
               </div>
             </div>
 
+            <!-- Project Name -->
+            <div class="detail-row" v-if="selectedTask?.extendedProps?.projectId || selectedTask?.extendedProps?.projectTitle">
+              <span class="detail-label">📁 Project</span>
+              <span class="detail-value project-name">{{ selectedTask.extendedProps.projectTitle || 'Project #' + selectedTask.extendedProps.projectId }}</span>
+            </div>
+
             <!-- Then Deadline -->
             <div class="detail-row" v-if="selectedTask?.start">
               <span class="detail-label">📅 Deadline</span>
               <span class="detail-value">{{ formatTaskDateWithTime(selectedTask.start) }}</span>
+            </div>
+
+            <!-- Recurring task info -->
+            <div class="detail-row" v-if="selectedTask?.extendedProps?.isRecurring && selectedTask?.extendedProps?.recurringInterval">
+              <span class="detail-label">🔄 Recurring Task</span>
+              <span class="detail-value recurring-info">
+                Repeats every {{ formatInterval(selectedTask.extendedProps.recurringInterval) }}
+              </span>
             </div>
             
             <!-- Status and Priority on same row -->
@@ -369,6 +397,12 @@
             <div class="detail-row" v-if="selectedTask?.extendedProps?.assigneeName">
               <span class="detail-label">👤 Owner</span>
               <span class="detail-value">{{ selectedTask.extendedProps.assigneeName }}</span>
+            </div>
+
+            <!-- Completed Date -->
+            <div class="detail-row" v-if="selectedTask?.extendedProps?.completedDatetime">
+              <span class="detail-label">✅ Completed On</span>
+              <span class="detail-value">{{ formatTaskDateWithTime(selectedTask.extendedProps.completedDatetime) }}</span>
             </div>
             
             <div class="detail-row">
@@ -416,6 +450,7 @@ const router = useRouter()
 
 const MAX_DISPLAY_TITLE_LENGTH = 9
 const OVERDUE_ICON_SVG = '<svg class="overdue-icon" width="14" height="14" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="8" fill="#D93025"/><path d="M9 4.5c.414 0 .75.336.75.75v4.5a.75.75 0 0 1-1.5 0v-4.5c0-.414.336-.75.75-.75Zm0 7.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" fill="#fff"/></svg>'
+const RECURRING_ICON_SVG = '<svg class="recurring-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" fill="currentColor"/></svg>'
 const PROJECT_EVENT_COLOR = '#4285F4'
 const PROJECT_EVENT_BORDER = '#3367D6'
 const NON_PROJECT_EVENT_COLOR = '#4285F4'
@@ -571,6 +606,10 @@ const selectedTaskOriginalTitle = computed(() =>
   selectedTask.value?.title ||
   ''
 )
+const selectedTaskFullTitle = computed(() => {
+  const originalTitle = selectedTaskOriginalTitle.value
+  return originalTitle || 'Untitled Task'
+})
 const truncatedSelectedTaskTitle = computed(() =>
   truncateTitle(selectedTaskOriginalTitle.value)
 )
@@ -770,6 +809,46 @@ function formatTaskDateWithTime(dateInput) {
   })
 }
 
+function formatInterval(intervalDays) {
+  if (!intervalDays) return 'unknown interval'
+  
+  const days = parseFloat(intervalDays)
+  
+  if (days < 1) {
+    const hours = days * 24
+    if (hours < 1) {
+      const minutes = hours * 60
+      return `${minutes.toFixed(1)} minute${minutes !== 1 ? 's' : ''}`
+    }
+    return `${hours.toFixed(1)} hour${hours !== 1 ? 's' : ''}`
+  }
+  
+  if (days === 1) return '1 day'
+  if (days === 7) return '1 week'
+  if (days === 14) return '2 weeks'
+  if (days === 30 || days === 31) return '1 month'
+  
+  if (days < 7) {
+    return `${days} days`
+  }
+  
+  if (days % 7 === 0) {
+    const weeks = days / 7
+    return `${weeks} week${weeks !== 1 ? 's' : ''}`
+  }
+  
+  if (days >= 30) {
+    const months = Math.floor(days / 30)
+    const remainingDays = days % 30
+    if (remainingDays === 0) {
+      return `${months} month${months !== 1 ? 's' : ''}`
+    }
+    return `${months} month${months !== 1 ? 's' : ''} ${remainingDays} day${remainingDays !== 1 ? 's' : ''}`
+  }
+  
+  return `${days} days`
+}
+
 function handleDateClick(dateInfo) {
   console.log('Date clicked:', dateInfo.dateStr)
   // Could open a "create task" modal for this date
@@ -852,12 +931,12 @@ function getMemberDisplayName(memberId) {
   return member?.name || member?.originalName || null
 }
 
-function updateEventTitleContent(targetEl, originalTitle, isOverdue = false) {
+function updateEventTitleContent(targetEl, originalTitle, isOverdue = false, isRecurring = false) {
   if (!targetEl) return ''
 
   const safeOriginal = originalTitle ? String(originalTitle).trim() : ''
-  // Truncate at 9 characters for overdue tasks, 12 for normal tasks
-  const maxLength = isOverdue ? 9 : 12
+  // Truncate at 9 characters for overdue tasks, 12 for normal tasks, 10 for recurring
+  const maxLength = isOverdue ? 9 : (isRecurring ? 10 : 12)
   const displayTitle = truncateTitle(safeOriginal, maxLength)
 
   targetEl.dataset.originalTitle = safeOriginal
@@ -873,6 +952,16 @@ function updateEventTitleContent(targetEl, originalTitle, isOverdue = false) {
     targetEl.appendChild(indicator)
   }
 
+  // Add recurring indicator before the title (after overdue if present)
+  if (isRecurring) {
+    const indicator = document.createElement('span')
+    indicator.className = 'recurring-indicator recurring-indicator--event'
+    indicator.setAttribute('aria-label', 'Recurring task')
+    indicator.setAttribute('title', 'Recurring task')
+    indicator.innerHTML = RECURRING_ICON_SVG
+    targetEl.appendChild(indicator)
+  }
+
   const textSpan = document.createElement('span')
   textSpan.className = 'event-title-text'
   textSpan.textContent = displayTitle
@@ -880,6 +969,7 @@ function updateEventTitleContent(targetEl, originalTitle, isOverdue = false) {
 
   targetEl.classList.add('event-title-content')
   targetEl.classList.toggle('event-title-content--overdue', isOverdue)
+  targetEl.classList.toggle('event-title-content--recurring', isRecurring)
 
   return displayTitle
 }
@@ -906,12 +996,17 @@ function handleEventMount(info) {
   const element = info.el
   const event = info.event
   const isOverdue = !!event.extendedProps?.isOverdue
+  const isRecurring = !!event.extendedProps?.isRecurring
   const originalTitle = event.extendedProps?.originalTitle || event.title || ''
 
   if (isOverdue) {
     element.classList.add('task-overdue')
   } else {
     element.classList.remove('task-overdue')
+  }
+
+  if (isRecurring) {
+    element.classList.add('task-recurring')
   }
 
   const hasCollaboratorMatch = !!event.extendedProps?.hasCollaboratorMatch
@@ -922,7 +1017,11 @@ function handleEventMount(info) {
   toggleCollaboratorBadge(element, hasCollaboratorMatch)
 
   // Tooltip summarises key metadata for quick hover peek
-  element.title = originalTitle + '\nAssignee: ' + (event.extendedProps.assigneeName || 'Unassigned') + '\nStatus: ' + (event.extendedProps.status || 'Unknown')
+  let tooltipText = originalTitle + '\nAssignee: ' + (event.extendedProps.assigneeName || 'Unassigned') + '\nStatus: ' + (event.extendedProps.status || 'Unknown')
+  if (isRecurring) {
+    tooltipText += '\n🔄 Recurring task'
+  }
+  element.title = tooltipText
 
   // Rebuild event body for week/day views to surface richer context
   if (info.view.type.startsWith('timeGrid')) {
@@ -962,7 +1061,7 @@ function handleEventMount(info) {
 
       const titleEl = document.createElement('div')
       titleEl.className = 'event-main-title'
-      updateEventTitleContent(titleEl, originalTitle, isOverdue)
+      updateEventTitleContent(titleEl, originalTitle, isOverdue, isRecurring)
       container.appendChild(titleEl)
 
       const metaItems = []
@@ -995,7 +1094,7 @@ function handleEventMount(info) {
     }
   } else {
     const titleEl = element.querySelector('.fc-event-title')
-    updateEventTitleContent(titleEl, originalTitle, isOverdue)
+    updateEventTitleContent(titleEl, originalTitle, isOverdue, isRecurring)
   }
 
   // Add task count badge if there are multiple tasks
@@ -1513,6 +1612,9 @@ async function loadProjectCalendarData(currentUser) {
     if (isOverdue) {
       eventClasses.push('task-overdue')
     }
+    if (task.isRecurringTask) {
+      eventClasses.push('task-recurring')
+    }
 
     const isOwner = normalizeMemberId(task.owner) === currentUserIdNormalized
     const isCollaborator = Array.isArray(task.collaborators)
@@ -1535,6 +1637,7 @@ async function loadProjectCalendarData(currentUser) {
         assigneeId: assigneeId,
         assigneeName: assigneeName,
         projectId: task.project_id,
+        projectTitle: task.project?.title || null,
         taskCount: 1,
         collaborators: task.collaborators || [],
         createdBy: task.createdBy,
@@ -1545,10 +1648,33 @@ async function loadProjectCalendarData(currentUser) {
         originalTitle,
         taskSource: 'project',
         isOwner,
-        isCollaborator
-      }
+        isCollaborator,
+        isRecurring: !!task.isRecurringTask,
+        recurringInterval: task.setInterval,
+        lastRecurredAt: task.last_recurred_at,
+        completedDatetime: task.completed_datetime
+      },
+      _task: task // Keep reference to original task for recurring generation
     }
   })
+
+  // Generate recurring occurrences for all events
+  const eventsWithRecurring = []
+  allEvents.value.forEach(event => {
+    if (event._task && event._task.isRecurringTask) {
+      const occurrences = generateRecurringOccurrences(event._task, event)
+      eventsWithRecurring.push(...occurrences)
+    } else {
+      eventsWithRecurring.push(event)
+    }
+  })
+
+  // Clean up _task reference
+  eventsWithRecurring.forEach(event => {
+    delete event._task
+  })
+
+  allEvents.value = eventsWithRecurring
 
   console.log('Converted calendar events:', allEvents.value)
 
@@ -1697,6 +1823,9 @@ async function loadPersonalCalendarData(currentUser, currentProfile) {
     if (isOverdue) {
       eventClasses.push('task-overdue')
     }
+    if (task.isRecurringTask) {
+      eventClasses.push('task-recurring')
+    }
 
     return {
       id: task.id,
@@ -1725,10 +1854,33 @@ async function loadPersonalCalendarData(currentUser, currentProfile) {
         originalTitle,
         taskSource,
         isOwner,
-        isCollaborator
-      }
+        isCollaborator,
+        isRecurring: !!task.isRecurringTask,
+        recurringInterval: task.setInterval,
+        lastRecurredAt: task.last_recurred_at,
+        completedDatetime: task.completed_datetime
+      },
+      _task: task // Keep reference to original task for recurring generation
     }
   })
+
+  // Generate recurring occurrences for all events
+  const eventsWithRecurring = []
+  allEvents.value.forEach(event => {
+    if (event._task && event._task.isRecurringTask) {
+      const occurrences = generateRecurringOccurrences(event._task, event)
+      eventsWithRecurring.push(...occurrences)
+    } else {
+      eventsWithRecurring.push(event)
+    }
+  })
+
+  // Clean up _task reference
+  eventsWithRecurring.forEach(event => {
+    delete event._task
+  })
+
+  allEvents.value = eventsWithRecurring
 
   return true
 }
@@ -1888,6 +2040,9 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
       if (isOverdue) {
         eventClasses.push('task-overdue')
       }
+      if (task.isRecurringTask) {
+        eventClasses.push('task-recurring')
+      }
 
       const collaborators = collaboratorsByTask
         .filter(tc => tc.task_id === task.id)
@@ -1915,6 +2070,7 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
           assigneeId: ownerId,
           assigneeName,
           projectId: task.project_id,
+          projectTitle: task.project?.title || null,
           taskCount: 1,
           collaborators: collaborators,
           createdBy: task.createdBy,
@@ -1925,10 +2081,33 @@ async function loadDepartmentCalendarData(currentUser, currentProfile) {
           originalTitle,
           taskSource,
           isOwner,
-          isCollaborator
-        }
+          isCollaborator,
+          isRecurring: !!task.isRecurringTask,
+          recurringInterval: task.setInterval,
+          lastRecurredAt: task.last_recurred_at,
+          completedDatetime: task.completed_datetime
+        },
+        _task: task // Keep reference to original task for recurring generation
       }
     })
+
+    // Generate recurring occurrences for all events
+    const eventsWithRecurring = []
+    allEvents.value.forEach(event => {
+      if (event._task && event._task.isRecurringTask) {
+        const occurrences = generateRecurringOccurrences(event._task, event)
+        eventsWithRecurring.push(...occurrences)
+      } else {
+        eventsWithRecurring.push(event)
+      }
+    })
+
+    // Clean up _task reference
+    eventsWithRecurring.forEach(event => {
+      delete event._task
+    })
+
+    allEvents.value = eventsWithRecurring
 
     return true
   } catch (error) {
@@ -2052,6 +2231,17 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
       const isCompleted = (task.status || '').toLowerCase() === 'completed'
       const deadline = task.deadline ? new Date(task.deadline) : null
       const isOverdue = deadline ? deadline < now && !isCompleted : false
+      const eventClasses = [`task-source-non-project`, `task-priority-${priorityBucket}`]
+
+      if (isCompleted) {
+        eventClasses.push('task-completed')
+      }
+      if (isOverdue) {
+        eventClasses.push('task-overdue')
+      }
+      if (task.isRecurringTask) {
+        eventClasses.push('task-recurring')
+      }
 
       return {
         id: task.id,
@@ -2060,7 +2250,7 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
         backgroundColor: priorityColors.backgroundColor,
         borderColor: priorityColors.borderColor,
         textColor: priorityColors.textColor,
-        className: [`task-source-non-project`, `task-priority-${priorityBucket}`].join(' '),
+        className: eventClasses.join(' '),
         extendedProps: {
           description: task.description,
           status: task.status,
@@ -2069,6 +2259,7 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
           assigneeId: ownerId,
           assigneeName,
           projectId: null,
+          projectTitle: null,
           taskCount: 1,
           collaborators: [],
           createdBy: task.createdBy,
@@ -2078,10 +2269,33 @@ async function loadTeamCalendarData(currentUser, currentProfile) {
           originalTitle,
           taskSource: 'non-project',
           isOwner,
-          isCollaborator: false
-        }
+          isCollaborator: false,
+          isRecurring: !!task.isRecurringTask,
+          recurringInterval: task.setInterval,
+          lastRecurredAt: task.last_recurred_at,
+          completedDatetime: task.completed_datetime
+        },
+        _task: task // Keep reference to original task for recurring generation
       }
     })
+
+    // Generate recurring occurrences for all events
+    const eventsWithRecurring = []
+    allEvents.value.forEach(event => {
+      if (event._task && event._task.isRecurringTask) {
+        const occurrences = generateRecurringOccurrences(event._task, event)
+        eventsWithRecurring.push(...occurrences)
+      } else {
+        eventsWithRecurring.push(event)
+      }
+    })
+
+    // Clean up _task reference
+    eventsWithRecurring.forEach(event => {
+      delete event._task
+    })
+
+    allEvents.value = eventsWithRecurring
 
     return true
   } catch (error) {
@@ -2135,6 +2349,64 @@ function getAssigneeName(task, memberLookup) {
   // Check if this assignee is the current user in teamMembers
   const teamMember = teamMembers.value.find(tm => tm.id === assigneeId)
   return teamMember?.name || assignee.fullname || assignee.name
+}
+
+// Generate recurring task occurrences
+function generateRecurringOccurrences(task, baseEvent) {
+  if (!task.isRecurringTask || !task.setInterval || task.setInterval <= 0) {
+    return [baseEvent]
+  }
+
+  const occurrences = []
+  const intervalDays = parseFloat(task.setInterval)
+  const intervalMs = intervalDays * 24 * 60 * 60 * 1000
+
+  // Start from last_recurred_at or created_at
+  const startDate = task.last_recurred_at 
+    ? new Date(task.last_recurred_at) 
+    : new Date(task.created_at)
+
+  // End at deadline if exists, otherwise calculate for 6 months
+  const deadline = task.deadline ? new Date(task.deadline) : null
+  const now = new Date()
+  const sixMonthsFromNow = new Date(now.getTime() + (180 * 24 * 60 * 60 * 1000))
+  const endDate = deadline || sixMonthsFromNow
+
+  // Generate occurrences
+  let currentDate = new Date(startDate)
+  let occurrenceIndex = 0
+  const maxOccurrences = 1000 // Safety limit to prevent infinite loops
+
+  while (currentDate <= endDate && occurrences.length < maxOccurrences) {
+    // Create an occurrence event
+    const isCompleted = (task.status || '').toLowerCase() === 'completed'
+    const isOverdue = currentDate < now && !isCompleted
+    
+    const occurrence = {
+      ...baseEvent,
+      id: `${baseEvent.id}-occurrence-${occurrenceIndex}`,
+      start: currentDate.toISOString(),
+      extendedProps: {
+        ...baseEvent.extendedProps,
+        isRecurring: true,
+        recurringTaskId: task.id,
+        occurrenceIndex,
+        occurrenceDate: currentDate.toISOString(),
+        isOverdue,
+        baseEventId: task.id
+      }
+    }
+
+    occurrences.push(occurrence)
+
+    // Move to next occurrence
+    currentDate = new Date(currentDate.getTime() + intervalMs)
+    occurrenceIndex++
+  }
+
+  console.log(`Generated ${occurrences.length} occurrences for recurring task "${task.title}" (ID: ${task.id})`)
+
+  return occurrences
 }
 
 function groupTasksByDateAndAssignee() {
@@ -2890,6 +3162,12 @@ defineExpose({
   line-height: 1.4;
 }
 
+.task-title-full {
+  max-width: none !important;
+  white-space: normal !important;
+  word-break: break-word;
+}
+
 .overdue-indicator {
   display: inline-flex;
   align-items: center;
@@ -2936,6 +3214,43 @@ defineExpose({
 :deep(.event-title-content--overdue .overdue-indicator--event .overdue-icon) {
   width: 14px;
   height: 14px;
+}
+
+/* Recurring task indicator styling */
+.recurring-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #1a73e8;
+}
+
+.recurring-indicator--popover {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.recurring-indicator--popover .recurring-icon {
+  width: 18px;
+  height: 18px;
+}
+
+:deep(.event-title-content--recurring .recurring-indicator--event) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
+:deep(.event-title-content--recurring .recurring-indicator--event .recurring-icon) {
+  width: 14px;
+  height: 14px;
+  color: #1a73e8;
+}
+
+:deep(.task-recurring) {
+  border-left: 3px solid #1a73e8 !important;
 }
 
 .close-btn {
@@ -3015,6 +3330,44 @@ defineExpose({
   padding: 12px;
   border-radius: 8px;
   border-left: 4px solid #4285f4;
+}
+
+.recurring-info {
+  background: #e8f0fe;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: #1a73e8;
+  font-weight: 500;
+  display: inline-block;
+  border-left: 3px solid #1a73e8;
+}
+
+.occurrence-info {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #e8eaed;
+}
+
+.occurrence-badge {
+  background: linear-gradient(135deg, #1a73e8, #4285f4);
+  color: white;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-block;
+  letter-spacing: 0.3px;
+  box-shadow: 0 2px 4px rgba(26, 115, 232, 0.2);
+}
+
+.project-name {
+  background: #f8f9fa;
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: #5f6368;
+  font-weight: 500;
+  display: inline-block;
+  border-left: 3px solid #34a853;
 }
 
 .status-badge,
