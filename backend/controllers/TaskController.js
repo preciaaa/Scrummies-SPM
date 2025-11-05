@@ -234,8 +234,6 @@ class TaskController {
 
         await Promise.all(notificationPromises);
       }
-
-      console.log('✅ Task creation complete, sending response');
       res.status(201).json({ task });
     } catch (error) {
       console.error('❌ Error in createTask:', error);
@@ -551,7 +549,6 @@ class TaskController {
             isSubtask: !!task.parent_task_id  // Pass whether this is a subtask
           });
 
-          console.log(`✅ Sent invite notification to collaborator ${collaboratorId}`);
         } catch (notifError) {
           console.error(`Failed to send notification to ${collaboratorId}:`, notifError);
           // Don't fail the whole request if notification fails

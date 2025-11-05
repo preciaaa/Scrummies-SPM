@@ -173,7 +173,7 @@ export default {
   watch: {
     visible(isVisible) {
       if (isVisible && this.projectId) {
-        console.log('🔍 Modal opened for project:', this.projectId);
+  
         this.fetchCollaborators();
       } else if (!isVisible) {
         this.error = null;
@@ -181,7 +181,7 @@ export default {
     },
     projectId(newId) {
       if (newId && this.visible) {
-        console.log('🔍 Project ID changed:', newId);
+ 
         this.fetchCollaborators();
       }
     }
@@ -197,11 +197,11 @@ export default {
       this.error = null;
       
       try {
-        console.log('📡 Fetching collaborators for project:', this.projectId);
+   
         
         const response = await fetch(`/api/projects/${this.projectId}/collaborators`);
         
-        console.log('📬 Response status:', response.status);
+  
         
         if (!response.ok) {
           const errorData = await response.json();
@@ -209,14 +209,12 @@ export default {
         }
         
         const data = await response.json();
-        console.log('📦 Received data:', data);
+   
         
         this.collaborators = data.collaborators || [];
-        console.log('✅ Collaborators loaded:', this.collaborators);
+  
         
-        if (this.collaborators.length === 0) {
-          console.log('ℹ️ No collaborators found for this project');
-        }
+      
         
       } catch (error) {
         console.error('❌ Error fetching collaborators:', error);
@@ -239,8 +237,7 @@ export default {
       this.showConfirmDialog = false;
 
       try {
-        console.log('🗑️ Removing collaborator:', this.userToRemove.id);
-
+    
         const response = await fetch(
           `/api/projects/${this.projectId}/collaborators/${this.userToRemove.id}`,
           {
@@ -256,7 +253,7 @@ export default {
           throw new Error(errorData.error || 'Failed to remove collaborator');
         }
 
-        console.log('✅ Collaborator removed successfully');
+
 
         // Remove from local list
         this.collaborators = this.collaborators.filter(
@@ -328,7 +325,7 @@ export default {
     },
 
     handleInvitationsSent(count) {
-      console.log(`✅ ${count} invitation(s) sent`);
+   
       this.inviteModalOpen = false;
       // Refresh collaborators list to show pending invitations
       this.fetchCollaborators();

@@ -17,13 +17,13 @@ class CommentService {
 
   async getAll() {
     try {
-      console.log('Supabase client:', this.supabase);
+ 
       const { data, error } = await this.supabase.from('comment').select('*');
       if (error) {
         console.error('Supabase select error:', error);
         throw this.createError(error.message, error.status || 500);
       }
-      console.log('Comments retrieved:', data);
+    
       return data;
     } catch (err) {
       console.error('getAll failed:', err);

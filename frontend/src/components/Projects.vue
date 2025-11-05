@@ -172,10 +172,9 @@ export default {
   watch: {
     userProfile: {
       handler(newVal) {
-        console.log('👀 userProfile changed:', newVal);
+   
         if (newVal && newVal.role_id) {
-          console.log('🎯 Role ID detected:', newVal.role_id);
-          console.log('🎯 Is Director:', newVal.role_id === 1);
+    
           // Force component update to ensure button shows
           this.$forceUpdate();
         }
@@ -192,12 +191,12 @@ export default {
   methods: {
     async loadCurrentUser() {
       try {
-        console.log('🔍 Loading current user...');
+    
         
         const userStr = sessionStorage.getItem('profile');
         if (userStr) {
           this.currentUser = JSON.parse(userStr);
-          console.log('✅ User loaded from sessionStorage:', this.currentUser);
+
           return;
         }
 
@@ -217,7 +216,7 @@ export default {
         if (response.ok) {
           const data = await response.json();
           this.currentUser = data.profile;
-          console.log('✅ User loaded from API:', this.currentUser);
+ 
           
           sessionStorage.setItem('user', JSON.stringify(this.currentUser));
         } else {
@@ -254,7 +253,7 @@ export default {
         }
 
         const data = await response.json();
-        console.log('📦 Full API response:', data);
+
 
         if (data.profile) {
           // Use Vue.set to ensure reactivity (for Vue 2)
@@ -270,7 +269,7 @@ export default {
           
           // Force a re-render to ensure UI updates
           this.$nextTick(() => {
-            console.log('🔄 Next tick - isDirector computed:', this.isDirector);
+        
           });
         } else {
           console.warn('⚠️ Failed to load profile data - no profile in response:', data);
@@ -293,7 +292,7 @@ export default {
         if (response.ok) {
           const data = await response.json();
           this.projects = data.projects;
-          console.log('✅ Projects loaded:', this.projects);
+      
         }
       } catch (error) {
         console.error('❌ Error fetching projects:', error);
@@ -301,7 +300,7 @@ export default {
     },
 
     async handleCreate(project) {
-      console.log('Project created:', project);
+
       await this.fetchProjects();
       this.modalOpen = false;
     },
@@ -309,9 +308,7 @@ export default {
     async openCollaboratorsModal(projectId) {
       this.selectedProjectId = projectId;
       this.selectedProject = this.projects.find(p => p.id === projectId);
-      console.log('🔍 Selected project:', this.selectedProject);
-      console.log('👤 Current user:', this.currentUser);
-      console.log('🔑 Is owner:', this.isCurrentUserOwner);
+
       this.collaboratorModalOpen = true;
     },
 

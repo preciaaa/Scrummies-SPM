@@ -144,7 +144,7 @@ async function toggleRead(notification) {
     if (!res.ok) throw new Error(`Failed to update notification status: ${res.status}`);
     const updated = await res.json();
     notification.read_status = updated.notification.read_status ?? newStatus;
-    console.log('Toggling notification', notification.id, 'to', newStatus);
+  
   } catch (err) {
     console.error(err);
   }
@@ -176,7 +176,7 @@ async function clearAll() {
       )
     );
     notifications.value = [];
-    console.log("✅ All notifications cleared.");
+
   } catch (err) {
     console.error("❌ Failed to clear notifications:", err);
     alert("Failed to clear notifications. Please try again.");
@@ -193,7 +193,7 @@ async function deleteNotification(id) {
 
     // Remove from local list
     notifications.value = notifications.value.filter(n => n.id !== id);
-    console.log('Deleted notification', id);
+
   } catch (err) {
     console.error(err);
   }

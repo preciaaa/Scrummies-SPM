@@ -49,7 +49,6 @@ class ActivityService {
         throw this.createError(error.message, error.status || 500);
       }
 
-      console.log(`Activity logged: [${type}] for Task #${taskId}`);
       return data;
 
     } catch (err) {

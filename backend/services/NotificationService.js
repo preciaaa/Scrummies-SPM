@@ -281,8 +281,7 @@ class NotificationService {
     const entityType = isSubtask ? 'subtask' : 'task';
     const notificationType = isSubtask ? 'subtask notification' : 'task notification';
     
-    // Debug logging
-    console.log('🔍 Notification details:', { isSubtask, entityType, notificationType, taskTitle });
+ 
     
     const notification = `${inviterName} invited you to collaborate on ${entityType} "${taskTitle}". Due: ${deadlineText}`;
 

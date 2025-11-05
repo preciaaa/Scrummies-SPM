@@ -247,7 +247,7 @@ async function loadTaskCollaborators(taskId: string | number) {
       selectedCollaboratorIds.value.add(c.id)
     })
     
-    console.log('Loaded task collaborators:', collaborators)
+   
   } catch (err) {
     console.error('Failed to load task collaborators:', err)
     currentCollaborators.value = []
@@ -257,12 +257,11 @@ async function loadTaskCollaborators(taskId: string | number) {
 
 async function loadParentTaskCollaborators(parentTaskId: string | number) {
   try {
-    console.log('🔍 Loading collaborators for parent task:', parentTaskId)
+
     const res = await fetch(`http://localhost:5000/api/tasks/${parentTaskId}/collaborators`)
     const data = await res.json()
     projectCollaborators.value = data.collaborators || []
-    console.log('✅ Loaded parent task collaborators (for subtask):', projectCollaborators.value)
-    console.log('📊 Total collaborators loaded:', projectCollaborators.value.length)
+
   } catch (err) {
     console.error('❌ Failed to load parent task collaborators:', err)
     projectCollaborators.value = []
@@ -286,7 +285,7 @@ async function loadProjectCollaborators(projectId: string | number) {
     
     const data = await res.json()
     projectCollaborators.value = data.collaborators || []
-    console.log('Loaded project collaborators:', projectCollaborators.value)
+ 
   } catch (err) {
     console.error('Failed to load project collaborators:', err)
     projectCollaborators.value = []
@@ -310,7 +309,7 @@ async function loadSubtasksCount(taskId: string | number) {
     const data = await res.json()
     const subtasks = data.subtasks || []
     subtaskCount.value = subtasks.length
-    console.log(`Loaded ${subtaskCount.value} subtask(s)`)
+ 
   } catch (err) {
     console.error('Failed to load subtasks:', err)
     subtaskCount.value = 0
@@ -385,7 +384,7 @@ function getChangedFields(): string[] {
 watch(
   () => props.task,
   (t) => {
-    console.log("TaskEditModal received task:", t)
+  
     if (t) {
       form.title = t.title
       form.description = t.description || ""
@@ -610,7 +609,7 @@ async function updateCollaborators(taskId: string | number) {
 
     // Add collaborators with inviter ID
     if (collaboratorsToAdd.value.length > 0) {
-      console.log('➕ Adding collaborators:', collaboratorsToAdd.value, 'to task:', taskId)
+  
       await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -619,10 +618,10 @@ async function updateCollaborators(taskId: string | number) {
           inviterId: props.currentUserId  // Pass current user as inviter
         })
       })
-      console.log('✅ Collaborators added successfully')
+
     }
 
-    console.log('✅ Collaborators updated successfully')
+  
   } catch (err) {
     console.error('Failed to update collaborators:', err)
     throw err
