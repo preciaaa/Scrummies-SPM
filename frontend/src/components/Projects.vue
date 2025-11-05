@@ -1,17 +1,13 @@
 <template>
   <div class="projects-container">
 
-    <div class="header">
-      <div>
-        <h1 class="title">Your Projects</h1>
-        <p class="subtitle">Projects you own or manage in the IT department</p>
-      </div>
-      <div class="header-actions">
+    <div class="header-actions">
+      <div class="button-group">
         <!-- Export Projects Overview Report Component -->
         <ExportProjectsOverview :is-director="isDirector" />
         
         <button class="btn btn-primary create-project-btn" @click="modalOpen = true">
-          <span class="plus-icon">+</span>
+          <i class="bi bi-plus-lg"></i>
           Create Project
         </button>
       </div>
@@ -345,7 +341,6 @@ export default {
   }
 }
 </script>
-
 <style scoped>
 .projects-container {
   padding: 2rem;
@@ -362,8 +357,8 @@ export default {
 
 .header-actions {
   display: flex;
-  gap: 1rem;
-  align-items: center;
+  gap: 0;
+  align-items: stretch;
 }
 
 .title {
@@ -379,19 +374,57 @@ export default {
   margin: 0;
 }
 
-
-.create-project-btn {
-  display: flex;
-  align-items: center;
-  border-radius: 9999px;
-  justify-content: center;
-  width: auto;
-  gap: 0.5em;
+/* Button Group Styles */
+.button-group {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 6px;
 }
 
-.plus-icon {
-  font-size: 1.2em;
-  margin-right: 0.5em;
+.button-group > * {
+  display: contents;
+}
+
+.button-group .btn,
+.button-group :deep(.btn) {
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  height: 40px;
+  box-sizing: border-box;
+  border: 1px solid;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.button-group .btn:not(:last-child),
+.button-group :deep(.btn:not(:last-child)) {
+  border-right: none;
+}
+
+.button-group .btn:first-of-type,
+.button-group :deep(.btn:first-of-type) {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+
+.button-group .btn:last-of-type,
+.button-group :deep(.btn:last-of-type) {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.button-group .btn i,
+.button-group :deep(.btn i) {
+  font-size: 1rem;
 }
 
 /* Search and Filter Bar */
@@ -474,7 +507,7 @@ export default {
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
-/* UPDATED: 3 columns per line */
+/* Projects Grid */
 .projects-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
@@ -482,7 +515,6 @@ export default {
   width: 100%;
 }
 
-/* For exactly 3 columns on larger screens, use media query: */
 @media (min-width: 1200px) {
   .projects-grid {
     grid-template-columns: repeat(3, 1fr);
@@ -709,13 +741,39 @@ export default {
   }
 
   .header-actions {
-    flex-direction: column;
     width: 100%;
   }
 
-  .create-project-btn {
+  .button-group {
     width: 100%;
-    justify-content: center;
+    flex-direction: column;
+  }
+
+  .button-group .btn,
+  .button-group :deep(.btn) {
+    width: 100%;
+    border-radius: 0;
+  }
+
+  .button-group .btn:not(:last-child),
+  .button-group :deep(.btn:not(:last-child)) {
+    border-right: 1px solid;
+    border-bottom: none;
+  }
+
+  .button-group .btn:first-of-type,
+  .button-group :deep(.btn:first-of-type) {
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    border-bottom-left-radius: 0;
+  }
+
+  .button-group .btn:last-of-type,
+  .button-group :deep(.btn:last-of-type) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
   }
 
   .projects-grid {

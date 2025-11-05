@@ -3,32 +3,34 @@
     <div class="header-section">     
       <h1>Employees Overview</h1>
 
-      <!-- Add Employee button - only visible to managers/admins -->
-      <button 
-        v-if="isHR"
-        @click="showSignupModal = true"
-        class="btn btn-success signup-btn"
-        title="Add new employee"
-      >
-        <i class="bi bi-person-plus"></i> Add Employee
-      </button>
+      <div class="button-group">
+        <!-- Add Employee button - only visible to managers/admins -->
+        <button 
+          v-if="isHR"
+          @click="showSignupModal = true"
+          class="btn btn-success signup-btn"
+          title="Add new employee"
+        >
+          <i class="bi bi-person-plus"></i> Add Employee
+        </button>
+        
+        <!-- Export button - only visible to managers -->
+        <button 
+          v-if="canExportReports" 
+          @click="showExportModal = true"
+          class="btn btn-primary export-btn"
+          title="Export employee task reports"
+        >
+          <i class="bi bi-download"></i>
+          Export Employee Reports
+        </button>
+      </div>
 
       <!-- SignUp modal -->
       <SignUp 
         v-if="showSignupModal" 
         @close="showSignupModal = false" 
       />
-      
-      <!-- Export button - only visible to managers -->
-      <button 
-        v-if="canExportReports" 
-        @click="showExportModal = true"
-        class="btn btn-primary export-btn"
-        title="Export employee task reports"
-      >
-        <i class="bi bi-download"></i>
-        Export Employee Reports
-      </button>
     </div>
 
     <!-- Employee list/grid -->
@@ -1495,7 +1497,25 @@ onMounted(async () => {
   color: #495057;
   line-height: 1.5;
 }
+.button-group {
+  display: flex;
+  gap: 0;
+}
 
+.button-group .btn {
+  border-radius: 0;
+}
+
+.button-group .btn:first-child {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+
+.button-group .btn:last-child {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+  border-left: none;
+}
 /* Modal Overlay */
 .modal-overlay {
   position: fixed;
