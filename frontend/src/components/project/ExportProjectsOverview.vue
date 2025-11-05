@@ -2,14 +2,13 @@
   <div>
     <!-- Export Projects Overview Report button - Only for Directors -->
     <button 
-      v-if="isDirector" 
-      class="export-report-btn" 
+      v-if="isDirector"
+      class="btn btn-success"
       @click="showExportModal = true"
-      title="Export All-Projects Overview Report"
     >
-      <span class="icon">📊</span>
-      Export Projects Overview Report
+      <i class="bi bi-download"></i> Export Overview
     </button>
+    
 
     <!-- Export Projects Overview Report Modal -->
     <div v-if="showExportModal" class="modal-overlay" @click.self="closeExportModal">
@@ -712,21 +711,36 @@ export default {
 }
 </script>
 
-<style scoped>
-.export-report-btn {
+<style>
+
+.btn {
   display: flex;
   align-items: center;
-  background-color: #2980b9;
-  color: #fff;
-  font-weight: 600;
-  padding: 0.625rem 1.25rem;
-  border-radius: 9999px;
-  border: none;
-  cursor: pointer;
-  transition: all 0.2s;
+  justify-content: center;
   gap: 0.5rem;
+  white-space: nowrap;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  border: 1px solid;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
 
+.btn i {
+  font-size: 1rem;
+}
+
+.btn-success {
+  background-color: #10b981;
+  border-color: #10b981;
+  color: white;
+}
+
+.btn-success:hover {
+  background-color: #059669;
+  border-color: #059669;
+}
 .export-report-btn:hover {
   background-color: #1f6391;
   transform: translateY(-1px);

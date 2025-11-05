@@ -11,7 +11,6 @@
         </div>
       </div>
       <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-primary">Role: {{ roleMapping[user.role_id] || 'Unknown' }}</span>
       </div>
     </div>
   </header>

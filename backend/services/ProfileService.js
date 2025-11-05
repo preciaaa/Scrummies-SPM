@@ -141,14 +141,13 @@ class ProfileService {
       .eq('id', userId)
       .single();
 
-    console.log('🧩 Fetched user profile for company employees:', userProfile);
 
     if (userError) {
       throw this.createError('Failed to fetch user profile', userError.status || 500);
     }
 
     const deptId = Number(userProfile.department_id);
-    console.log('🧭 department_id (converted to number):', deptId);
+
 
     if (deptId !== 3 && deptId !== 0) {
       throw this.createError(
@@ -165,7 +164,7 @@ class ProfileService {
 
       const searchTerm = query.trim();
 
-      console.log('🔍 Searching profiles with term:', searchTerm, 'for project:', projectId);
+
 
       // Get all profiles matching the search term (by name)
       const { data: profiles, error: searchError } = await this.supabase
@@ -177,8 +176,6 @@ class ProfileService {
         console.error('❌ Search error:', searchError);
         throw this.createError(searchError.message, searchError.status || 500);
       }
-
-      console.log('📦 Found profiles by name:', profiles?.length || 0);
 
       // Fetch emails from auth.users for the profiles
       const profilesWithEmail = await Promise.all((profiles || []).map(async (profile) => {
@@ -197,7 +194,6 @@ class ProfileService {
           user.email && user.email.toLowerCase().includes(searchTerm.toLowerCase())
         );
 
-        console.log('📧 Found users by email:', matchingUsers.length);
 
         // Fetch profiles for users found by email
         for (const user of matchingUsers) {
@@ -219,7 +215,6 @@ class ProfileService {
         }
       }
 
-      console.log('📦 Total profiles found:', profilesWithEmail.length);
 
       // If projectId is provided, exclude users who are already collaborators
       if (projectId) {
@@ -235,7 +230,6 @@ class ProfileService {
 
         const existingIds = new Set((existingCollaborators || []).map(c => c.collaborator_id));
 
-        console.log('📋 Existing collaborator IDs:', Array.from(existingIds));
 
         // Also exclude the project owner
         const { data: project, error: projectError } = await this.supabase
@@ -246,11 +240,11 @@ class ProfileService {
 
         if (!projectError && project) {
           existingIds.add(project.owner);
-          console.log('👤 Project owner:', project.owner);
+      
         }
 
         const filtered = profilesWithEmail.filter(p => !existingIds.has(p.id));
-        console.log('✅ Filtered results:', filtered.length);
+       
         return filtered;
       }
 
@@ -268,8 +262,6 @@ class ProfileService {
 
       const searchTerm = query.trim();
 
-      console.log('🔍 Searching profiles in department:', departmentId, 'with term:', searchTerm, 'for project:', projectId);
-
       // Get all profiles matching the search term in the same department (by name)
       const { data: profiles, error: searchError } = await this.supabase
         .from('profiles')
@@ -282,7 +274,6 @@ class ProfileService {
         throw this.createError(searchError.message, searchError.status || 500);
       }
 
-      console.log('📦 Found profiles in department by name:', profiles?.length || 0);
 
       // Fetch emails from auth.users for the profiles
       const profilesWithEmail = await Promise.all((profiles || []).map(async (profile) => {
@@ -301,7 +292,7 @@ class ProfileService {
           user.email && user.email.toLowerCase().includes(searchTerm.toLowerCase())
         );
 
-        console.log('📧 Found users by email:', matchingUsers.length);
+
 
         // Fetch profiles for users found by email
         for (const user of matchingUsers) {
@@ -324,7 +315,6 @@ class ProfileService {
         }
       }
 
-      console.log('📦 Total profiles found in department:', profilesWithEmail.length);
 
       // If projectId is provided, exclude users who are already collaborators
       if (projectId) {
@@ -340,7 +330,6 @@ class ProfileService {
 
         const existingIds = new Set((existingCollaborators || []).map(c => c.collaborator_id));
 
-        console.log('📋 Existing collaborator IDs:', Array.from(existingIds));
 
         // Also exclude the project owner
         const { data: project, error: projectError } = await this.supabase
@@ -351,11 +340,11 @@ class ProfileService {
 
         if (!projectError && project) {
           existingIds.add(project.owner);
-          console.log('👤 Project owner:', project.owner);
+   
         }
 
         const filtered = profilesWithEmail.filter(p => !existingIds.has(p.id));
-        console.log('✅ Filtered results (department only):', filtered.length);
+
         return filtered;
       }
 

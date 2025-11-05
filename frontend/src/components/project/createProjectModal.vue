@@ -125,7 +125,7 @@ export default {
         // Get department names for display
         const departmentsResponse = await fetch('/api/profiles/departments');
         const departmentsData = await departmentsResponse.json();
-        console.log('📊 Departments data:', departmentsData);
+      
         
         const departmentMap = {};
         
@@ -136,12 +136,11 @@ export default {
           });
         }
         
-        console.log('🗂️ Department map:', departmentMap);
+      
         
         // Map profiles with department names and exclude current user
         const userId = this.getUserId();
-        console.log('👤 Current user ID:', userId);
-        console.log('📋 Raw profiles data:', data.profiles?.slice(0, 2)); // Log first 2 profiles
+ 
         
         this.allMembers = (data.profiles || [])
           .filter(profile => profile.id !== userId)
@@ -159,8 +158,7 @@ export default {
             return a.fullname.localeCompare(b.fullname);
           });
           
-        console.log('✅ Loaded team members from all departments:', this.allMembers.length);
-        console.log('👥 Sample members:', this.allMembers.slice(0, 3)); // Log first 3 members
+ 
         
       } catch (error) {
         console.error('❌ Error loading team members:', error);
@@ -211,7 +209,7 @@ export default {
           owner: String(userId).trim()
         };
         
-        console.log('📤 Frontend sending:', requestBody);
+      
 
         const response = await fetch('/api/projects', {
           method: 'POST',
@@ -225,7 +223,7 @@ export default {
         }
 
         const result = await response.json();
-        console.log('✅ Project created:', result);
+   
 
         // Add collaborators
         if (this.form.teamMembers?.length > 0) {

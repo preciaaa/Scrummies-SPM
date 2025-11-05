@@ -1,9 +1,9 @@
 ﻿import ProjectService from '../services/ProjectService.js';
-
+import ActivityService from '../services/ActivityService.js';
 class ProjectController {
-  constructor({ projectService = new ProjectService() } = {}) {
+  constructor({ projectService = new ProjectService(), activityService = new ActivityService() } = {}) {
     this.projectService = projectService;
-
+    this.activityService = activityService;
     this.listProjects = this.listProjects.bind(this);
     this.listUserProjects = this.listUserProjects.bind(this);
     this.listAllUserProjects = this.listAllUserProjects.bind(this);
@@ -75,6 +75,20 @@ class ProjectController {
   async createProject(req, res) {
     try {
       const project = await this.projectService.create(req.body);
+
+      // ✅ Fix: Use lowercase activityService and add proper error handling
+      try {
+        await this.activityService.logActivity({
+          type: 'project_creation',
+          description: `Created project "${project.title}"`,
+          taskId: null, // Projects don't have taskId
+          userId: req.body.owner // ✅ Use owner from request body, not req.user.id
+        });
+      } catch (activityError) {
+        console.error('Failed to log project creation activity:', activityError);
+        // Don't fail the whole request if activity logging fails
+      }
+
       res.status(201).json({ project });
     } catch (error) {
       this.handleError(res, error, 400);
@@ -120,7 +134,40 @@ class ProjectController {
 
   async addCollaborator(req, res) {
     try {
+      const { project_id, collaborator_id, invitedBy } = req.body;
+
+      // Add collaborator to project
       const projectCollaborator = await this.projectService.addCollaborator(req.body);
+
+      try {
+        // Get project and collaborator details
+        const project = await this.projectService.getById(project_id);
+
+        let collaboratorName = `User #${collaborator_id}`;
+        try {
+          const collaborator = await this.projectService.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', collaborator_id)
+            .single();
+
+          if (collaborator.data) {
+            collaboratorName = collaborator.data.fullname;
+          }
+        } catch (err) {
+          console.warn('Could not fetch collaborator name:', err);
+        }
+
+        await this.activityService.logActivity({
+          type: 'project_invitation',
+          description: `Invited ${collaboratorName} to project "${project.title}"`,
+          taskId: null, // No task for project invitations
+          userId: invitedBy || project.owner
+        });
+      } catch (activityError) {
+        console.error('Failed to log project invitation activity:', activityError);
+      }
+
       res.status(201).json({ project_collaborator: projectCollaborator });
     } catch (error) {
       this.handleError(res, error);
@@ -129,13 +176,41 @@ class ProjectController {
 
   async inviteCollaborator(req, res) {
     try {
-      const { projectId } = req.params;      
-      const { collaborator_id } = req.body;   
+      const { projectId } = req.params;
+      const { collaborator_id, invitedBy } = req.body;
 
       const invitation = await this.projectService.inviteCollaborator({
         project_id: projectId,
         collaborator_id
       });
+
+      try {
+        const project = await this.projectService.getById(projectId);
+
+        let collaboratorName = `User #${collaborator_id}`;
+        try {
+          const collaborator = await this.projectService.supabase
+            .from('profiles')
+            .select('fullname')
+            .eq('id', collaborator_id)
+            .single();
+
+          if (collaborator.data) {
+            collaboratorName = collaborator.data.fullname;
+          }
+        } catch (err) {
+          console.warn('Could not fetch collaborator name:', err);
+        }
+
+        await this.activityService.logActivity({
+          type: 'project_invitation',
+          description: `Invited ${collaboratorName} to project "${project.title}"`,
+          taskId: null,
+          userId: invitedBy || project.owner
+        });
+      } catch (activityError) {
+        console.error('Failed to log project invitation activity:', activityError);
+      }
 
       res.status(201).json(invitation);
     } catch (error) {
@@ -168,10 +243,10 @@ class ProjectController {
     try {
       const { projectId } = req.params;
       const { currentOwnerId, newOwnerId } = req.body || {};
-      const result = await this.projectService.transferOwnership({ 
-        projectId, 
-        currentOwnerId, 
-        newOwnerId 
+      const result = await this.projectService.transferOwnership({
+        projectId,
+        currentOwnerId,
+        newOwnerId
       });
       res.json(result);
     } catch (error) {

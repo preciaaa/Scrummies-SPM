@@ -220,7 +220,7 @@ class ProjectService {
   }
 
   async getCollaborators(projectId) {
-    console.log('🔍 Fetching collaborators for project:', projectId);
+ 
 
     // Fetch all project_collaborator records
     const { data, error } = await this.supabase
@@ -234,7 +234,7 @@ class ProjectService {
     }
 
     if (!data || data.length === 0) {
-      console.log('ℹ️ No collaborators found');
+
       return [];
     }
 
@@ -318,7 +318,7 @@ class ProjectService {
   }
 
   async inviteCollaborator({ project_id, collaborator_id, invited_by=null }) {
-    console.log('inviteCollaborator called', { project_id, collaborator_id, invited_by });
+  
     if (!project_id || !collaborator_id) {
       throw this.createError('project_id and collaborator_id are required', 400);
     }
@@ -365,7 +365,6 @@ class ProjectService {
       throw this.createError(error.message, error.status || 500);
     }
 
-    console.log('✅ Collaborator added:', data);
 
     // Create notification for the invited user
     try {
@@ -375,7 +374,6 @@ class ProjectService {
         received_by: collaborator_id,
         project_id: project_id
       });
-      console.log('✅ Invitation notification created');
       
     } catch (notifError) {
       console.warn('⚠️ Could not create invitation notification:', notifError?.message || notifError);
@@ -385,7 +383,7 @@ class ProjectService {
   }
 
   async getProjectMembers(projectId) {
-    console.log('🔍 Fetching project members for project:', projectId);
+   
 
     // Get project owner
     const { data: project, error: projectError } = await this.supabase
@@ -429,7 +427,7 @@ class ProjectService {
       ...collaborators.map(c => ({ ...c, role: 'collaborator' }))
     ];
 
-    console.log('✅ Project members:', members);
+
     return members;
   }
 
