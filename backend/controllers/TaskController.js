@@ -133,11 +133,11 @@ class TaskController {
       const task = await this.taskService.getByIdEnriched(req.params.id);
 
 
-      if (task.parent_task_id) {
-        return res.status(400).json({
-          error: 'This item is a subtask. Please use the subtask endpoint instead.'
-        });
-      }
+      // if (task.parent_task_id) {
+      //   return res.status(400).json({
+      //     error: 'This item is a subtask. Please use the subtask endpoint instead.'
+      //   });
+      // }
 
       res.json({ task });
     } catch (error) {
@@ -156,15 +156,15 @@ class TaskController {
       }
 
       const task = await this.taskService.createTask(req.body);
-      
+
       // Log activity - differentiate between task and subtask creation
       try {
         const isSubtask = req.body.parent_task_id !== null && req.body.parent_task_id !== undefined;
         const activityType = isSubtask ? 'subtask_action' : 'task_creation';
-        const actionDescription = isSubtask 
-          ? `Created subtask "${task.title}"` 
+        const actionDescription = isSubtask
+          ? `Created subtask "${task.title}"`
           : `Created task "${task.title}"`;
-        
+
         await this.activityService.logActivity({
           type: activityType,
           description: actionDescription,
@@ -299,7 +299,7 @@ class TaskController {
 
           if (changes.length > 0) {
             const description = `Updated ${changes.join(', ')} for task "${task.title}"`;
-            
+
             await this.activityService.logActivity({
               type: 'task_update',
               description: description,
@@ -371,16 +371,16 @@ class TaskController {
 
       // Update the subtask
       const subtask = await this.taskService.updateSubtask(subtaskId, updates);
-      
+
       // Determine the user who made the update
       // Priority: 1) updatedBy from query/request, 2) fallback to owner with warning
       let userId = updatedBy;
-      
+
       if (!userId) {
         console.warn(`⚠️ Missing updatedBy in subtask update for subtask ${subtaskId}. Falling back to owner ${oldSubtask.owner}`);
         userId = oldSubtask.owner;
       }
-      
+
       // ✅ Check if status changed
       if (updates.status && updates.status !== oldSubtask.status) {
         try {
@@ -396,10 +396,10 @@ class TaskController {
       }
 
       // Log general subtask update if other fields changed
-      const otherChanges = Object.keys(updates).filter(key => 
+      const otherChanges = Object.keys(updates).filter(key =>
         key !== 'status' && key !== 'updatedBy' && key !== 'assignerId'
       );
-      
+
       if (otherChanges.length > 0) {
         try {
           const changes = [];
@@ -422,7 +422,7 @@ class TaskController {
 
           if (changes.length > 0) {
             const description = `Updated ${changes.join(', ')} for subtask "${subtask.title}"`;
-            
+
             await this.activityService.logActivity({
               type: 'subtask_action',
               description: description,
@@ -434,7 +434,7 @@ class TaskController {
           console.error('Failed to log subtask update activity:', activityError);
         }
       }
-      
+
       res.json({ subtask });
     } catch (error) {
       this.handleError(res, error, 400);

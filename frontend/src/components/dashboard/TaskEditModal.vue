@@ -225,7 +225,7 @@ function getRoleName(roleId: number | undefined): string {
 // Load task collaborators
 async function loadTaskCollaborators(taskId: string | number) {
   try {
-    const res = await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`)
+    const res = await fetch(`/api/tasks/${taskId}/collaborators`)
     
     if (!res.ok) {
       if (res.status === 404) {
@@ -258,7 +258,7 @@ async function loadTaskCollaborators(taskId: string | number) {
 async function loadParentTaskCollaborators(parentTaskId: string | number) {
   try {
 
-    const res = await fetch(`http://localhost:5000/api/tasks/${parentTaskId}/collaborators`)
+    const res = await fetch(`/api/tasks/${parentTaskId}/collaborators`)
     const data = await res.json()
     projectCollaborators.value = data.collaborators || []
 
@@ -272,7 +272,7 @@ async function loadParentTaskCollaborators(parentTaskId: string | number) {
 // Load project collaborators
 async function loadProjectCollaborators(projectId: string | number) {
   try {
-    const res = await fetch(`http://localhost:5000/api/projects/${projectId}/collaborators`)
+    const res = await fetch(`/api/projects/${projectId}/collaborators`)
     
     if (!res.ok) {
       if (res.status === 404) {
@@ -295,7 +295,7 @@ async function loadProjectCollaborators(projectId: string | number) {
 // Load subtasks count
 async function loadSubtasksCount(taskId: string | number) {
   try {
-    const res = await fetch(`http://localhost:5000/api/tasks/${taskId}/subtasks`)
+    const res = await fetch(`/api/tasks/${taskId}/subtasks`)
     
     if (!res.ok) {
       if (res.status === 404) {
@@ -540,6 +540,18 @@ async function save() {
     const response = await res.json()
     const savedTask = response.task || updatedTask
 
+    // ✅ Update collaborators if owner and there are changes
+    if (isOwner.value && (collaboratorsToAdd.value.length > 0 || collaboratorsToRemove.value.length > 0)) {
+      try {
+        await updateCollaborators(savedTask.id)
+        console.log('✅ Collaborators updated successfully')
+      } catch (collabError) {
+        console.error('Failed to update collaborators:', collabError)
+        alert('⚠️ Task updated but failed to update collaborators')
+      }
+    }
+
+    // Send notifications for field changes
     const changedFields = getChangedFields()
     const finalCollaboratorIds = Array.from(selectedCollaboratorIds.value).map(String)
     let notifyIds: string[] = []
@@ -600,17 +612,24 @@ async function save() {
 
 async function updateCollaborators(taskId: string | number) {
   try {
+    console.log('🔄 Updating collaborators...', {
+      toAdd: collaboratorsToAdd.value,
+      toRemove: collaboratorsToRemove.value
+    })
+
     // Remove collaborators
     for (const collaboratorId of collaboratorsToRemove.value) {
-      await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators/${collaboratorId}`, {
+      const res = await fetch(`/api/tasks/${taskId}/collaborators/${collaboratorId}`, {
         method: 'DELETE'
       })
+      if (!res.ok) {
+        console.error(`Failed to remove collaborator ${collaboratorId}`)
+      }
     }
 
     // Add collaborators with inviter ID
     if (collaboratorsToAdd.value.length > 0) {
-  
-      await fetch(`http://localhost:5000/api/tasks/${taskId}/collaborators`, {
+      const res = await fetch(`/api/tasks/${taskId}/collaborators`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -619,9 +638,16 @@ async function updateCollaborators(taskId: string | number) {
         })
       })
 
+      if (!res.ok) {
+        const errorText = await res.text()
+        throw new Error(`Failed to add collaborators: ${errorText}`)
+      }
     }
 
-  
+    // Reset tracking arrays after successful update
+    collaboratorsToAdd.value = []
+    collaboratorsToRemove.value = []
+    
   } catch (err) {
     console.error('Failed to update collaborators:', err)
     throw err
