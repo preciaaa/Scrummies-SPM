@@ -55,25 +55,25 @@ Download/copy your environment files before running anything:
 ## Login Credentials
 | fullname	| role_id |	department_id | email |	password |
 | --- | :--- | --- | --- | --- |
-| Jack Sim | 1 | 0 | jacksim@company.com | Jack123! |
-| Derek Tan | 1 | 1 | derektan@company.com | Derek123! |
-| Lisa Garcia | 2 | 1 | lisagarcia@company.com | Lisa123! |
-| Robert Johnson | 3 | 1 | robertjohnson@company.com | Robert123! |
-| Ernst Sim | 1 | 2 | ernstsim@company.com | Ernst123! |
-| Mike Chen | 2 | 2 | mikechen@company.com | Mike123! |
-| Sarah Williams | 3 | 2 | sarahwilliams@company.com | Sarah123! |
-| Sally Loh | 1 | 3 | sallyloh@company.com | Sally123! |
-| James Lee | 2 | 3 | jameslee@company.com | James123! |
-| Harry Tan | 3 | 3 | harrytan@company.com | Harry123! |
-| David Yap | 1 | 4 | davidyap@company.com | David123! |
-| Cheryl Loh | 2 | 4 | cherylloh@company.com | Cheryl123! |
-| Oscar Piastri | 3 | 4 | oscarpiastri@company.com | Oscar123! |
-| Peter Yap | 1 | 5 | peteryap@company.com | Peter123! |
-| John Doe | 2 | 5 | johndoe@company.com | John123! |
-| Jane Smith | 3 | 5 | janesmith@company.com | Jane123! |
-| Philip Lee | 1 | 6 | philiplee@company.com | Philip123! |
-| Alex Albon | 2 | 6 | alexalbon@company.com | Alex123! |
-| Carlos Sainz | 3 | 6 | carlossainz@company.com | Carlos123! |
-| Eric Loh | 1 | 7 | ericloh@company.com | Eric123! |
-| George Russell | 2 | 7 | georgerussell@company.com | George123! |
-| Lucy Tan | 3 | 7 | lucytan@company.com | Lucy123! |
+| Jack Sim | director | MD | jacksim@company.com | Jack123! |
+| Derek Tan | director | Sales | derektan@company.com | Derek123! |
+| Lisa Garcia | manager | Sales | lisagarcia@company.com | Lisa123! |
+| Robert Johnson | employee | Sales | robertjohnson@company.com | Robert123! |
+| Ernst Sim | director | Consultancy | ernstsim@company.com | Ernst123! |
+| Mike Chen | manager | Consultancy | mikechen@company.com | Mike123! |
+| Sarah Williams | employee | Consultancy | sarahwilliams@company.com | Sarah123! |
+| Sally Loh | director | HR and Admin | sallyloh@company.com | Sally123! |
+| James Lee | manager | HR and Admin | jameslee@company.com | James123! |
+| Harry Tan | employee | HR and Admin | harrytan@company.com | Harry123! |
+| David Yap | director | Finance | davidyap@company.com | David123! |
+| Cheryl Loh | manager | Finance | cherylloh@company.com | Cheryl123! |
+| Oscar Piastri | employee | Finance | oscarpiastri@company.com | Oscar1s3! |
+| Peter Yap | director | IT | peteryap@company.com | Peter123! |
+| John Doe | manager | IT | johndoe@company.com | John123! |
+| Jane Smith | employee | IT | janesmith@company.com | Jane123! |
+| Philip Lee | director | Engineering Operation | philiplee@company.com | Philip123! |
+| Alex Albon | manager | Engineering Operation | alexalbon@company.com | Alex123! |
+| Carlos Sainz | employee | Engineering Operation | carlossainz@company.com | Carlos123! |
+| Eric Loh | director | System Solutioning | ericloh@company.com | Eric123! |
+| George Russell | manager | System Solutioning | georgerussell@company.com | George123! |
+| Lucy Tan | employee | System Solutioning | lucytan@company.com | Lucy123! |
