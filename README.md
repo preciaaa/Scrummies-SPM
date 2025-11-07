@@ -25,6 +25,7 @@ Download/copy your environment files before running anything:
    cd backend
    npm run dev       # nodemon + Express on http://localhost:5000
    # npm start       # production build
+   npm run dev:test  # run test database
    ```
 
 3. **Run the frontend**
@@ -50,3 +51,29 @@ Download/copy your environment files before running anything:
 | Functional API scripts | `node backend/scripts/testNotifications.js`, files in `backend/scripts/{service,controller}` | Targeted scripts for debugging notifications, controllers, and services. |
 | Playwright end-to-end | From repo root:<br>`npm run test:functional`<br>`npm run test:functional:ui`<br>`npm run test:functional:headed`<br>`npm run test:functional:debug`<br>`npm run test:functional:report` | Tests live in `backend/scripts/functional`. Set `FRONTEND_URL`/`BACKEND_URL` if you do not use the default `http://localhost:{5173,5000}`. Reports go to `playwright-report/` and `test-results/results.json`. |
 
+
+## Login Credentials
+| fullname	| role_id |	department_id | email |	password |
+| --- | :--- | --- | --- | --- |
+| Jack Sim | 1 | 0 | jacksim@company.com | Jack123! |
+| Derek Tan | 1 | 1 | derektan@company.com | Derek123! |
+| Lisa Garcia | 2 | 1 | lisagarcia@company.com | Lisa123! |
+| Robert Johnson | 3 | 1 | robertjohnson@company.com | Robert123! |
+| Ernst Sim | 1 | 2 | ernstsim@company.com | Ernst123! |
+| Mike Chen | 2 | 2 | mikechen@company.com | Mike123! |
+| Sarah Williams | 3 | 2 | sarahwilliams@company.com | Sarah123! |
+| Sally Loh | 1 | 3 | sallyloh@company.com | Sally123! |
+| James Lee | 2 | 3 | jameslee@company.com | James123! |
+| Harry Tan | 3 | 3 | harrytan@company.com | Harry123! |
+| David Yap | 1 | 4 | davidyap@company.com | David123! |
+| Cheryl Loh | 2 | 4 | cherylloh@company.com | Cheryl123! |
+| Oscar Piastri | 3 | 4 | oscarpiastri@company.com | Oscar123! |
+| Peter Yap | 1 | 5 | peteryap@company.com | Peter123! |
+| John Doe | 2 | 5 | johndoe@company.com | John123! |
+| Jane Smith | 3 | 5 | janesmith@company.com | Jane123! |
+| Philip Lee | 1 | 6 | philiplee@company.com | Philip123! |
+| Alex Albon | 2 | 6 | alexalbon@company.com | Alex123! |
+| Carlos Sainz | 3 | 6 | carlossainz@company.com | Carlos123! |
+| Eric Loh | 1 | 7 | ericloh@company.com | Eric123! |
+| George Russell | 2 | 7 | georgerussell@company.com | George123! |
+| Lucy Tan | 3 | 7 | lucytan@company.com | Lucy123! |
